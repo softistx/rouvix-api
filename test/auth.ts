@@ -1,5 +1,5 @@
 import { graphqlClient } from "@softistx/alxia-graphql/testing";
-import { fixedClock, scryptHasher } from "@softistx/janus";
+import { fixedClock } from "@softistx/janus";
 import { createMemoryMailer } from "@softistx/mail";
 import { createApp } from "@/app";
 import { createAuth } from "@/auth/auth";
@@ -17,10 +17,12 @@ import { memorySmsSender } from "~/sms";
 
 // The app with the REAL janus, its stores in the test database: a memory
 // mailer and SMS sender whose outboxes a spec reads, a fixed clock it moves
-// (sessions expire by it) and a cheap hasher; the fake OCR (it reads no word
+// (sessions expire by it) and no janus count of the codes asked per number; the fake OCR (it reads no word
 // unless told), the real in-process blur and a vault of its own key. Each call
 // builds its own, so a spec moving its clock moves no other's.
-export function authApp(options: { throttle?: Throttle } = {}) {
+export function authApp(
+  options: { throttle?: Throttle; janusCodeThrottle?: boolean } = {},
+) {
   const clock = fixedClock(Date.now());
   const mailer = createMemoryMailer();
   const sms = memorySmsSender();
@@ -35,7 +37,7 @@ export function authApp(options: { throttle?: Throttle } = {}) {
   const auth = createAuth({
     db: mongo.db,
     clock,
-    hasher: scryptHasher({ cost: 10 }),
+    ...(options.janusCodeThrottle !== true && { codeThrottle: false as const }),
   });
   const app = createApp({
     auth,

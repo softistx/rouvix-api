@@ -1,10 +1,4 @@
-import {
-  type Clock,
-  janus,
-  type PasswordHasher,
-  scryptHasher,
-  systemClock,
-} from "@softistx/janus";
+import { type Clock, janus, systemClock } from "@softistx/janus";
 import { defineModel, permissions } from "@softistx/janus/permissions";
 import { createMongoAdapter } from "@softistx/janus-mongo";
 import type { Db } from "mongodb";
@@ -16,11 +10,13 @@ export interface AuthOptions {
   db: Db;
   // `fixedClock()` in tests: sessions expire by it.
   clock?: Clock;
-  // scrypt at OWASP's cost by default; a test passes a cheap one.
-  hasher?: PasswordHasher;
   // The app's background (src/shared/background.ts): where what nobody waits
   // for runs from.
   background?: Background;
+  // janus counts the codes asked for one number (5 per 10 minutes); `false`
+  // counts nothing, for a spec that makes accounts through the same number.
+  // Never set by the server.
+  codeThrottle?: false;
 }
 
 // The account: janus's user, with the phone (E.164, normalised by the app
@@ -28,15 +24,21 @@ export interface AuthOptions {
 // the platform and the organisations they belong to: it is global, never
 // owned by an organisation. `suspendedAt` is an ISO date or null (janus keeps
 // JSON): a suspended account still authenticates, so the API can tell it so,
-// and passes no guard (src/auth/guards.ts). The sign-in itself, a code sent to
-// the phone, waits for an upstream janus release; until then the login field
-// only makes the phone unique and findable (`findByLogin`), and no password is
-// ever set.
+// and passes no guard (src/auth/guards.ts). The phone is janus's phone
+// identifier (`phone: { field: "phone", signUp: true }`): a code sent to it
+// signs the account in, and a number nobody holds signs up on its first code.
+// janus creates that account from the number alone, so every other field has
+// a default or is null until the first sign-in sets it: `name` (the display
+// name, asked once) and `countryCode` (from the number's dial code).
 export const Account = z.object({
   phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(120).nullable().default(null),
   locale: z.enum(["fr", "en"]).default("fr"),
-  countryCode: z.string().regex(/^[A-Z]{2}$/),
+  countryCode: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable()
+    .default(null),
   trustScore: z.number().int().min(0).max(100).default(50),
   finderBadge: z.boolean().default(false),
   suspendedAt: z.iso.datetime().nullable().default(null),
@@ -47,7 +49,7 @@ export const Account = z.object({
   emailVerifiedAt: z.iso.datetime().nullable().default(null),
 });
 
-// Janus, wired for rouvix: one account type, whose sessions are read from
+// Janus, wired for rouvix: one account type with no password, whose sessions are read from
 // `Authorization: Bearer` (the BFF keeps the token in its own cookie). Its
 // permissions hold who is what, in janus's relations, over two kinds of
 // object: the one `platform` (admins, moderators) and one `organisation` per
@@ -58,12 +60,12 @@ export function createAuth(options: AuthOptions) {
   const store = createMongoAdapter(options.db);
   const accounts = janus({
     user: Account,
-    password: { login: "phone", normalize: "none" },
+    phone: { field: "phone", signUp: true },
     store: store.store,
     relations: store.relations,
-    hasher: options.hasher ?? scryptHasher(),
     clock,
     session: { lifespan: "30d", renewAfter: "1d" },
+    ...(options.codeThrottle === false && { mail: { throttle: false } }),
   });
   const access = permissions({
     model: defineModel({

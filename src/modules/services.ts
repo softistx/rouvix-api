@@ -13,7 +13,7 @@ import type { Background } from "@/shared/background";
 import type { Now } from "@/shared/dates";
 import type { SmsSender } from "@/sms";
 import type { IdVault } from "@/vault";
-import { AccountsService } from "./accounts";
+import { AccountsService, ProfileService, SignInService } from "./accounts";
 import {
   EmbeddingsService,
   RemotePhotoGuard,
@@ -51,8 +51,9 @@ export interface ServiceDeps {
   mongo: AppMongo;
   auth: Pick<Auth, "accounts" | "permissions">;
   now: Now;
-  // The two ports the sign-in will use, passed explicitly and never
-  // defaulted: the SMS provider and the mailer.
+  // The ports the sign-in sends its code through and the notifications' mail
+  // goes by, passed explicitly and never defaulted: the SMS provider and the
+  // mailer.
   sms: SmsSender;
   mailer: Mailer;
   // The geocoding provider, passed explicitly and never defaulted.
@@ -180,10 +181,13 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     map: new MapService(mongo, { now: rest.now }),
     safePlaces: new SafePlacesService(mongo, countries),
     geocoding: new GeocodingService(rest.geocoder),
-    accounts: new AccountsService(rest.auth, {
+    accounts: new AccountsService(rest.auth),
+    signIn: new SignInService(rest.auth, {
       sms: rest.sms,
-      mailer: rest.mailer,
+      background: rest.background,
+      now: rest.now,
     }),
+    profile: new ProfileService(rest.auth),
     organisations: new OrganisationsService(mongo, rest.auth, relations),
     members: new MembersService(mongo, relations, rest.now),
   };

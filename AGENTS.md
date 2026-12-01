@@ -58,8 +58,9 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   never fields. `src/auth/access.ts` is the `Access` port (`janusAccess` in production,
   `denyAll` by default at `createBase`); the guards in `src/auth/guards.ts` are the only code
   that asks it, and each is called first in a resolver (through the module's `support.ts`).
-- A suspended account (`suspendedAt`) still authenticates, so `viewer` can tell it, and passes
-  every guard's `requireUser`: `accounts.errors.suspended`, 403.
+- A suspended account (`suspendedAt`) cannot sign in (`confirmSignInCode` revokes the session it opened); a
+  session opened before the suspension still reads `viewer`, which tells it, and passes no guard
+  (`requireUser`: `accounts.errors.suspended`, 403).
 - An organisation's guard answers `organisations.errors.organisation-not-found` (404) both for
   an unknown slug and for one the viewer is no member of, then 403 for an agent calling an admin
   operation. Organisation-owned collections declare `tenantField` first and are read and
@@ -70,12 +71,27 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 - The invitation token is `<organisationId>.<32 random bytes>`, only its sha256 is stored, 7
   days; accepting it also needs the signed-in account's phone to be the invited one. No SMS
   leaves for an invitation: the token is returned to the administrator.
-- Sign-in is not here: no mutation opens a session and nothing in `src/` issues or checks a
-  code. Specs open sessions through janus's own `signInProven` (`test/fixtures.ts`).
+- **Sign-in** (`modules/accounts`): janus's phone identifier (`phone: { field: "phone", signUp: true }`,
+  no password). `requestSignInCode(phone, channel)` counts the address then the number (`sign-in-client`,
+  `sign-in-phone`; `confirmSignInCode` counts `sign-in-confirm`; `src/throttle/sign-in.ts`: fail CLOSED on the Throttle port, `throttle.errors.too-many`),
+  then `phoneCode.prepare` (janus counts the number and mints the challenge before looking anybody up) and
+  sends the SMS in the background through the `SmsSender` port: the same answer for a known, an unknown and
+  a suspended number, the code never returned nor logged in production (the log adapter is refused there).
+  The challenge, `channel.<janus challenge>`, travels in the answer and back in `confirmSignInCode`: it is
+  the BFF's to keep. `confirmSignInCode` signs a new number up (janus creates it from the number alone, so
+  `name` and `countryCode` are nullable until the first sign-in sets them) and answers
+  `DISPLAY_NAME_REQUIRED` when no name was given: the session is open, `updateProfile` names it. A suspended
+  account is sent no SMS and a sign-in that reaches it revokes its session (`accounts.errors.suspended`).
+  The e-mail channel (`EMAIL`, `requestEmailVerification`) waits for janus: its e-mail flows need a required
+  e-mail field and a phone-first account has none (`accounts.errors.channel-unavailable`). A phone type has no
+  lookup by number: `findOrCreateByPhone` (`accounts.janus.ts`) is the only place that needs one.
+- Specs sign in through the real flow (`signInWithCode`, `test/sign-in.ts`: the code is read from the fake
+  `SmsSender`) where the sign-in is the point; the others open a session with janus's `signInProven`
+  (`signedIn`, `test/fixtures.ts`) for speed.
 
 ## Ports
 
-`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer`, `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
+`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer`, `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
 and never defaulted but by `createApp`, from the environment (`SMS_PROVIDER`; the log adapter is
 refused in production). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and `fakePush`.
 

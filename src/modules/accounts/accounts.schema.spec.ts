@@ -54,9 +54,11 @@ describe("phone numbers in the schema", () => {
     expect(invite?.args.map((arg) => arg.name)).toContain("phone");
   });
 
-  test("Account is reachable through Viewer.account only", () => {
+  test("Account is reachable through Viewer.account and updateProfile only, both the caller's own", () => {
+    // `updateProfile` answers the caller's own account, as `Viewer.account` does.
     expect(fieldsReturning(typeMap["Account"] as GraphQLNamedType)).toEqual([
       "Viewer.account",
+      "Mutation.updateProfile",
     ]);
   });
 
@@ -85,5 +87,42 @@ describe("phone numbers in the schema", () => {
         .map((name) => `${type.name}.${name}`),
     );
     expect(found).toEqual([]);
+  });
+});
+
+describe("the sign-in", () => {
+  test("a code is asked and checked, and the answer to the request carries the challenge, never the code", () => {
+    const sent = schema.getType("SignInCodeSent") as GraphQLObjectType;
+    expect(Object.keys(sent.getFields()).sort()).toEqual([
+      "challenge",
+      "channel",
+      "expiresAt",
+      "resendAfter",
+    ]);
+  });
+
+  test("the sign-in answers name no account and no phone", () => {
+    const result = schema.getType("SignInResult") as GraphQLObjectType;
+    expect(Object.keys(result.getFields()).sort()).toEqual([
+      "expiresAt",
+      "status",
+      "token",
+    ]);
+  });
+
+  test("its operations are public mutations but `signOut` and `updateProfile`", () => {
+    const mutation = schema.getMutationType() as GraphQLObjectType;
+    const fields = mutation.getFields();
+    for (const name of [
+      "requestSignInCode",
+      "confirmSignInCode",
+      "signOut",
+      "updateProfile",
+    ]) {
+      expect(fields[name]).toBeDefined();
+    }
+    expect(fields["confirmSignInCode"]?.args.map((a) => a.name).sort()).toEqual(
+      ["challenge", "code", "displayName", "phone"],
+    );
   });
 });

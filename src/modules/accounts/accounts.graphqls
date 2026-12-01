@@ -19,7 +19,12 @@ nobody else (spec §8; `accounts.schema.spec.ts` walks the schema for it).
 """
 type Account {
   id: ID!
-  displayName: String!
+  """
+  The name the account gave at its first sign-in; null while it has not (a new
+  account is told so by `SignInStatus.DISPLAY_NAME_REQUIRED`: `updateProfile`
+  names it).
+  """
+  displayName: String
   "The account's own number, E.164. Never public."
   phone: String!
   locale: Language!
@@ -57,4 +62,104 @@ type Query {
   the client can tell it. Needs no guard: it reads the caller's own account.
   """
   viewer: Viewer
+}
+
+"How a sign-in code reaches its holder (spec §5.1)."
+enum SignInChannel {
+  "A text message to the phone number."
+  SMS
+  """
+  An e-mail to the account's verified address. Not served yet: it waits for
+  janus (`accounts.errors.channel-unavailable`, 400).
+  """
+  EMAIL
+}
+
+"What `confirmSignInCode` opened."
+enum SignInStatus {
+  "The session is open and the account is named."
+  SIGNED_IN
+  """
+  The session is open but the account has no display name yet (a first
+  sign-in that gave none): call `updateProfile` with one. The code is spent: a
+  second `confirmSignInCode` with it is `accounts.errors.code-expired`.
+  """
+  DISPLAY_NAME_REQUIRED
+}
+
+"""
+The session a sign-in opened. The BFF keeps `token` in its own cookie and sends
+it as `Authorization: Bearer` after.
+"""
+type SignInResult {
+  status: SignInStatus!
+  "The session's bearer token, shown once."
+  token: String!
+  "When the session ends, unless the account keeps using it (it renews)."
+  expiresAt: DateTime!
+}
+
+"""
+What `requestSignInCode` answers, the same for a number an account holds, one
+nobody holds and a suspended account's. The code itself is never returned.
+"""
+type SignInCodeSent {
+  channel: SignInChannel!
+  """
+  The secret the code is checked against, opaque: keep it with the visitor
+  (the BFF's own cookie, never a URL, never a log) and send it back with the
+  code. A new request makes the previous challenge useless.
+  """
+  challenge: String!
+  "Seconds before a new code should be asked (a hint: the limits are the server's)."
+  resendAfter: Int!
+  "When the code stops working, 10 minutes after the request."
+  expiresAt: DateTime!
+}
+
+"What `updateProfile` changes: a field left out stays as it is."
+input UpdateProfileInput {
+  "Not blank, 60 characters at most."
+  displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S")
+  locale: Language
+}
+
+extend type Mutation {
+  """
+  Asks for a sign-in code: sign-in and sign-up are one flow (spec §5.1). Public,
+  and counted per address and per number, failing closed (`throttle.errors.too-many`,
+  429). The same answer whoever holds the number; the code goes by SMS in the
+  background. Refusals: `accounts.errors.invalid-phone` and `accounts.errors.unknown-country`
+  (400, `phone`),
+  `accounts.errors.channel-unavailable` (400, `channel`).
+  """
+  requestSignInCode(
+    phone: PhoneNumber!
+    channel: SignInChannel!
+  ): SignInCodeSent!
+  """
+  Checks the code (six digits, five attempts, ten minutes) against the
+  challenge `requestSignInCode` answered and opens the session; a number nobody
+  held is signed up. `displayName` names a new account, ignored for one that has
+  a name. Public, counted per address. Refusals: `accounts.errors.invalid-phone`
+  and `accounts.errors.unknown-country` (400, `phone`), `accounts.errors.code-invalid`
+  (401, `attemptsLeft`), `accounts.errors.code-expired` (400: ask a new code),
+  `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
+  """
+  confirmSignInCode(
+    phone: PhoneNumber!
+    code: String! @constraint(pattern: "^[0-9]{6}$")
+    challenge: String! @constraint(minLength: 8, maxLength: 200)
+    displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S")
+  ): SignInResult!
+  """
+  Ends the session the request signed in with; false when it has none. Needs
+  no guard beyond a session.
+  """
+  signOut: Boolean!
+  """
+  Changes the signed-in account's own profile. Needs a signed-in, unsuspended
+  account.
+  """
+  updateProfile(input: UpdateProfileInput!): Account!
 }

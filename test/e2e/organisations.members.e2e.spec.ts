@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { fakeE164, fakePhone, signedIn } from "~/fixtures";
+import { accountOf, fakeE164, fakePhone } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
+import { signInWithCode } from "~/sign-in";
 
 // Through the REAL janus: the sessions are opened by janus's own
 // `signInProven` (test/fixtures.ts), the guards read its relations.
@@ -98,9 +99,12 @@ const input = (slug: string) => ({
   city: "Douala",
 });
 
-// An organisation `slug` made by its first admin, the admin signed in.
+// An organisation `slug` made by its first admin, signed in with a code sent
+// to their phone, as in production.
 async function organisationOf(slug: string, phone: string) {
-  const admin = await signedIn(kit, { phone, name: `Admin ${slug}` });
+  const admin = await signInWithCode(kit, phone, {
+    displayName: `Admin ${slug}`,
+  });
   const made = await kit
     .client(admin.token)
     .query(CREATE_ORGANISATION_MUTATION, { variables: { input: input(slug) } });
@@ -108,14 +112,14 @@ async function organisationOf(slug: string, phone: string) {
   return admin;
 }
 
-// A person invited to `slug` by `admin` and who accepted.
+// A person invited to `slug` by `admin`, who signs in with a code and accepts.
 async function invitedAs(
   admin: { token: string },
   slug: string,
   phone: string,
   role: "AGENT" | "ADMIN",
 ) {
-  const person = await signedIn(kit, { phone });
+  const person = await signInWithCode(kit, phone, { displayName: "Invited" });
   const invited = await kit.client(admin.token).query(INVITE_MEMBER_MUTATION, {
     variables: { slug, phone: fakePhone(Number(phone.slice(-2))), role },
   });
@@ -214,7 +218,9 @@ describe("phone numbers are masked", () => {
 describe("a suspended account", () => {
   test("passes no guard", async () => {
     const admin = await organisationOf("mairie-douala", fakeE164(1));
-    await kit.auth.accounts.update(admin.account, {
+    const account = await accountOf(kit, fakeE164(1));
+    if (account === null) throw new Error("no account");
+    await kit.auth.accounts.update(account, {
       suspendedAt: new Date().toISOString(),
     });
     const as = kit.client(admin.token);

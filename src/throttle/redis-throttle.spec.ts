@@ -1,16 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { GuardError } from "@softistx/redis";
 import { limits, redisThrottle } from "./redis-throttle";
+import type { ThrottleScope } from "./throttle";
 
-const verdictOf = (result: object | Error) =>
-  redisThrottle({
-    "visitor-read": {
-      consume: async () => {
-        if (result instanceof Error) throw result;
-        return result as never;
-      },
-    },
-  }).take("visitor-read", "203.0.113.7");
+// Every scope counted by the same `consume`.
+const everyScope = (consume: (...args: unknown[]) => Promise<never>) => ({
+  "visitor-read": { consume },
+  "sign-in-phone": { consume },
+  "sign-in-client": { consume },
+  "sign-in-confirm": { consume },
+});
+
+const verdictOf = (
+  result: object | Error,
+  scope: ThrottleScope = "visitor-read",
+) =>
+  redisThrottle(
+    everyScope(async () => {
+      if (result instanceof Error) throw result;
+      return result as never;
+    }),
+  ).take(scope, "203.0.113.7");
 
 const spent = {
   allowed: false,
@@ -23,14 +33,12 @@ const spent = {
 describe("redisThrottle", () => {
   test("counts the key it is given, once, with a deadline", async () => {
     const calls: unknown[][] = [];
-    await redisThrottle({
-      "visitor-read": {
-        consume: async (...args: unknown[]) => {
-          calls.push(args);
-          return { ...spent, allowed: true, retryAfter: 0 } as never;
-        },
-      },
-    }).take("visitor-read", "203.0.113.7");
+    await redisThrottle(
+      everyScope(async (...args: unknown[]) => {
+        calls.push(args);
+        return { ...spent, allowed: true, retryAfter: 0 } as never;
+      }),
+    ).take("visitor-read", "203.0.113.7");
     expect(calls).toEqual([[{ key: "203.0.113.7" }, 1, { timeoutMs: 200 }]]);
   });
 
@@ -62,13 +70,9 @@ describe("when it fails open", () => {
     const lines: string[] = [];
     let clock = 0;
     const throttle = redisThrottle(
-      {
-        "visitor-read": {
-          consume: async () => {
-            throw new Error("down");
-          },
-        },
-      },
+      everyScope(async () => {
+        throw new Error("down");
+      }),
       { log: (line) => lines.push(line), now: () => clock },
     );
     for (const at of [0, 10_000, 59_999, 60_000]) {
@@ -91,5 +95,57 @@ describe("the visitor read limit", () => {
       burst: 40,
     });
     expect(limits["visitor-read"].key({ key: "a" })).toBe("a");
+  });
+});
+
+describe("the sign-in limits", () => {
+  test("a code asked for a number: 6 an hour, 3 at once; by an address: 20 an hour, 8 at once", () => {
+    expect(limits["sign-in-phone"]).toMatchObject({
+      limit: 6,
+      per: 3_600_000,
+      burst: 3,
+    });
+    expect(limits["sign-in-client"]).toMatchObject({
+      limit: 20,
+      per: 3_600_000,
+      burst: 8,
+    });
+    expect(limits["sign-in-confirm"]).toMatchObject({
+      limit: 60,
+      per: 900_000,
+      burst: 20,
+    });
+  });
+
+  test("a counter that fails or times out refuses the call (fail closed), the wait given", async () => {
+    for (const scope of [
+      "sign-in-phone",
+      "sign-in-client",
+      "sign-in-confirm",
+    ] as const) {
+      for (const error of [
+        new GuardError("TIMEOUT", scope, "no answer"),
+        new Error("connection closed"),
+      ]) {
+        expect(await verdictOf(error, scope)).toEqual({
+          allowed: false,
+          retryAfter: 30,
+        });
+      }
+    }
+  });
+
+  test("logs the outage once a minute as closed, never the key", async () => {
+    const lines: string[] = [];
+    const throttle = redisThrottle(
+      everyScope(async () => {
+        throw new Error("down");
+      }),
+      { log: (line) => lines.push(line) },
+    );
+    await throttle.take("sign-in-phone", "a-phone-hash");
+    expect(lines).toEqual([
+      "throttle closed: sign-in-phone not counted (Error)",
+    ]);
   });
 });

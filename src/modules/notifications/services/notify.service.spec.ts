@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mongo } from "@/config/db";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
-import { fakeE164 } from "~/fixtures";
+import { accountOf, fakeE164 } from "~/fixtures";
 import { documentContent, listingsAs, lostContent } from "~/listings";
 import { fakeSubscription } from "~/push";
 
@@ -158,7 +158,7 @@ describe("notify", () => {
     await notify({ kind: "CLAIM" });
     expect(kit.mailer.sent).toEqual([]);
     await kit.auth.accounts.update(
-      (await kit.auth.accounts.findByLogin(fakeE164(1)))?.id ?? "",
+      (await accountOf(kit, fakeE164(1)))?.id ?? "",
       {
         email: "person@example.test",
       },
