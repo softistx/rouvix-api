@@ -33,6 +33,11 @@ cannot be read without it, and numbers are hashed with it for matching. With the
 document's photo is still blurred and its listing opens with no number; an object's photo the OCR
 could not check is treated as an ID's (shown blurred).
 
+Web Push (spec §5.6) has no production adapter yet: no in-house package signs and encrypts a push.
+Leave `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` unset in production: set (all three
+or none), the process refuses to start, and unset, `subscribePush` answers `push-unavailable` while
+the in-app notices and the e-mail copies go on.
+
 ## Claude and the embeddings
 
 Two AI services, both optional: the API runs, the declare form and the search work, without either.

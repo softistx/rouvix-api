@@ -34,6 +34,7 @@ import {
 } from "./listings";
 import {
   NoticesService,
+  type NotifyDeps,
   NotifyService,
   PushSubscriptions,
   SettingsService,
@@ -76,6 +77,38 @@ export interface ServiceDeps {
   // address mails leave from and the UI's base URL its links start with.
   push: PushSender;
   mail: { from: string; uiUrl: string };
+}
+
+// The notifications module's services: the three an account reads and writes,
+// and the one door the later slices call to tell an account something.
+function notificationsServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  listing: NotifyDeps["listing"],
+) {
+  const notices = new NoticesService(mongo, deps.now);
+  const settings = new SettingsService(mongo, deps.auth, deps.now);
+  const subscriptions = new PushSubscriptions(
+    mongo,
+    deps.push.available,
+    deps.now,
+  );
+  return {
+    notices,
+    settings,
+    subscriptions,
+    notifier: new NotifyService({
+      auth: deps.auth,
+      notices,
+      settings,
+      subscriptions,
+      push: deps.push,
+      mailer: deps.mailer,
+      background: deps.background,
+      listing,
+      mail: deps.mail,
+    }),
+  };
 }
 
 // The services of one request, wired to each other and to their ports.
@@ -122,29 +155,10 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     idPhoto: (key) => listings.isIdPhoto(key),
     now: rest.now,
   });
-  const notices = new NoticesService(mongo, rest.now);
-  const settings = new SettingsService(mongo, rest.auth, rest.now);
-  const subscriptions = new PushSubscriptions(
-    mongo,
-    rest.push.available,
-    rest.now,
-  );
   return {
-    notices,
-    settings,
-    subscriptions,
-    // The one door the later slices call to tell an account something.
-    notifier: new NotifyService({
-      auth: rest.auth,
-      notices,
-      settings,
-      subscriptions,
-      push: rest.push,
-      mailer: rest.mailer,
-      background: rest.background,
-      listing: (id) => listings.find(id.toHexString()),
-      mail: rest.mail,
-    }),
+    ...notificationsServices(mongo, rest, (id) =>
+      listings.find(id.toHexString()),
+    ),
     countries,
     categories,
     photos,

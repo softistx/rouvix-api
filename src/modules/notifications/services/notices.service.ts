@@ -2,7 +2,7 @@ import { isObjectIdString } from "@softistx/mongo";
 import { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
 import type { Now } from "@/shared/dates";
-import { failOnFields, idsIssue } from "@/shared/errors";
+import { distinctIds, failOnFields, idsIssue } from "@/shared/errors";
 import { toConnection } from "@/shared/pagination";
 import type { NotificationKind } from "../models";
 
@@ -55,7 +55,7 @@ export class NoticesService {
       filter: { accountId, _id: { $in: valid.map((id) => new ObjectId(id)) } },
     });
     const found = new Set(owned.map((notice) => notice._id.toHexString()));
-    const missing = lowered.flatMap((id, i) =>
+    const missing = distinctIds(lowered).flatMap(([i, id]) =>
       found.has(id)
         ? []
         : [idsIssue(i, "notifications.errors.notification-not-found")],

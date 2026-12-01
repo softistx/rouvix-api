@@ -55,7 +55,9 @@ export class NotifyService {
     const account = await auth.accounts.find(accountId);
     if (account === null) return null;
     const listingId =
-      event.listingId == null ? null : new ObjectId(event.listingId);
+      event.listingId === undefined || event.listingId === null
+        ? null
+        : new ObjectId(event.listingId);
     const notice = await notices.create(accountId, event.kind, listingId);
     const mine = await settings.of(accountId);
     if (!mine[KIND_SETTING[event.kind]] || account.suspendedAt !== null) {
