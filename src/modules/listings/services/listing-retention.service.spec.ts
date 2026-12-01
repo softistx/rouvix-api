@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mongo } from "@/config/db";
+import { SYSTEM_ACTOR } from "@/shared/actors";
 import { type AuthApp, authApp } from "~/auth";
 import { foundCni } from "~/claims";
 import { clearDatabase, resetConfig } from "~/db";
 import { listingsAs } from "~/listings";
 import { afterDays, retentionOf } from "~/retention";
 import { publishFound } from "~/search";
+import { ListingRetention } from "./listing-retention.service";
 
 let kit: AuthApp;
 beforeEach(async () => {
@@ -128,5 +130,96 @@ describe("id-data", () => {
     expect(after).toMatchObject({ idFields: null, photos: [] });
     expect(kit.storage.objects.size).toBe(0);
     expect(await retention.run("id-data")).toBe(0);
+  });
+});
+
+describe("expire, write first", () => {
+  test("an extension landing after the read leaves the listing open and its photos in the bucket", async () => {
+    const me = await listingsAs(kit);
+    const id = await foundCni(kit, me);
+    const objects = kit.storage.objects.size;
+    expect(objects).toBeGreaterThan(0);
+    afterDays(kit, 91);
+    const system = mongo.as(SYSTEM_ACTOR);
+    const original = system.db.listings.findMany.bind(system.db.listings);
+    let extended = false;
+    system.db.listings.findMany = (async (
+      ...args: Parameters<typeof original>
+    ) => {
+      const rows = await original(...args);
+      if (!extended) {
+        extended = true;
+        await mongo.db.listings.raw.updateOne(
+          { expiresAt: { $ne: null } },
+          {
+            $set: {
+              expiresAt: new Date(kit.clock.now().getTime() + 86_400_000 * 30),
+            },
+          },
+        );
+      }
+      return rows;
+    }) as never;
+    const sweep = new ListingRetention(system, {
+      photos: me.services.photos,
+      claims: me.services.claims,
+      safePlaces: me.services.safePlaces,
+      notifier: me.services.notifier,
+      now: () => new Date(kit.clock.now()),
+    });
+    expect(await sweep.expire()).toBe(0);
+    const after = await me.listings.find(id);
+    expect(after?.status).toBe("OPEN");
+    expect(after?.idFields).not.toBeNull();
+    expect(kit.storage.objects.size).toBe(objects);
+  });
+
+  test("a failing delete leaves the listing expired with its keys, and id-data finishes it", async () => {
+    const me = await listingsAs(kit);
+    const id = await foundCni(kit, me);
+    afterDays(kit, 91);
+    const stuck = new ListingRetention(mongo, {
+      photos: { discard: async () => 1 },
+      claims: me.services.claims,
+      safePlaces: me.services.safePlaces,
+      notifier: me.services.notifier,
+      now: () => new Date(kit.clock.now()),
+    });
+    expect(await stuck.expire()).toBe(1);
+    const held = await me.listings.find(id);
+    expect(held?.status).toBe("EXPIRED");
+    expect(held?.photos.length).toBeGreaterThan(0);
+    expect(held?.idFields).not.toBeNull();
+    expect(kit.storage.objects.size).toBeGreaterThan(0);
+    const { retention } = retentionOf(kit, me);
+    expect(await retention.run("id-data")).toBe(1);
+    const done = await me.listings.find(id);
+    expect(done).toMatchObject({
+      photos: [],
+      idFields: null,
+      idNumberHash: null,
+      idHolderHash: null,
+      idLast4Hash: null,
+    });
+    expect(kit.storage.objects.size).toBe(0);
+  });
+});
+
+describe("removal", () => {
+  test("a removed ID document keeps no key, field or hash", async () => {
+    const me = await listingsAs(kit);
+    const id = await foundCni(kit, me);
+    expect(kit.storage.objects.size).toBeGreaterThan(0);
+    await me.listings.remove(me.viewer, id);
+    await kit.auth.background.settled();
+    const after = await mongo.db.listings.findById(id);
+    expect(after).toMatchObject({
+      photos: [],
+      idFields: null,
+      idNumberHash: null,
+      idHolderHash: null,
+      idLast4Hash: null,
+    });
+    expect(kit.storage.objects.size).toBe(0);
   });
 });

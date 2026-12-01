@@ -127,6 +127,7 @@ export function createApp(options: AppOptions = {}) {
             systemMongo,
             system,
             services({ ...system, viewer: null }),
+            console.log,
           ),
         );
       }

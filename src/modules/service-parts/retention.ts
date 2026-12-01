@@ -26,7 +26,7 @@ export function retentionServices(
     | "reports"
     | "trust"
   >,
-  log: (line: string) => void = console.log,
+  log: (line: string) => void,
 ) {
   const { now } = deps;
   return new RetentionService({

@@ -1,5 +1,6 @@
 import type { AppMongo } from "@/config/db";
 import type { ListingsService } from "@/modules/listings";
+import { ENDED_STATUSES } from "@/modules/listings";
 import type { Now } from "@/shared/dates";
 import { SELFIE_KIND } from "../claims.media";
 import {
@@ -11,12 +12,10 @@ import {
 import type { ClaimsService } from "./claims.service";
 
 export interface ClaimsRetentionDeps {
-  listings: Pick<ListingsService, "find">;
+  listings: Pick<ListingsService, "find" | "orphanUploads">;
   claims: Pick<ClaimsService, "settle" | "dropSelfie">;
   now: Now;
 }
-
-const ENDED = ["CLOSED", "EXPIRED", "REMOVED"];
 
 // The claims' retention sweeps (spec §7), run by the jobs with the system
 // actor. Each is idempotent and writes conditionally, so two runs overlapping
@@ -43,10 +42,20 @@ export class ClaimsRetention {
         claim.listingId.toHexString(),
       );
       if (listing?.status !== "OPEN") continue;
-      reverted += await this.mongo.db.claims.updateMany(
+      const back = await this.mongo.db.claims.updateMany(
         { _id: claim._id, status: "ACCEPTED", decidedAt: claim.decidedAt },
         { status: "PENDING", decidedAt: null },
       );
+      if (back === 0) continue;
+      // The accept's second write may have landed between the read and the
+      // revert: put the acceptance back when the listing is now claimed.
+      const now = await this.deps.listings.find(claim.listingId.toHexString());
+      if (now?.status === "CLAIMED") {
+        await this.mongo.db.claims.updateMany(
+          { _id: claim._id, status: "PENDING", decidedAt: null },
+          { status: "ACCEPTED", decidedAt: claim.decidedAt },
+        );
+      } else reverted += 1;
     }
     return reverted;
   }
@@ -65,7 +74,7 @@ export class ClaimsRetention {
       limit: SWEEP_BATCH,
     });
     for (const claim of done) {
-      await this.deps.claims.dropSelfie(claim.selfieKey);
+      if (!(await this.deps.claims.dropSelfie(claim.selfieKey))) continue;
       dropped += await claims.updateMany(
         { _id: claim._id, selfieKey: claim.selfieKey },
         { selfieKey: null },
@@ -90,7 +99,11 @@ export class ClaimsRetention {
       if (seen.has(id)) continue;
       seen.add(id);
       const listing = await this.deps.listings.find(id);
-      if (listing !== undefined && !ENDED.includes(listing.status)) continue;
+      if (
+        listing !== undefined &&
+        !(ENDED_STATUSES as readonly string[]).includes(listing.status)
+      )
+        continue;
       await this.deps.claims.settle(id);
       settled += 1;
     }
@@ -99,16 +112,16 @@ export class ClaimsRetention {
 
   private async dropOrphans() {
     const before = new Date(this.deps.now().getTime() - ORPHAN_SELFIE_MS);
-    const uploads = await this.mongo.db.listingUploads.findMany({
-      filter: { kind: SELFIE_KIND, createdAt: { $lte: before } },
-      limit: SWEEP_BATCH,
-    });
+    const uploads = await this.deps.listings.orphanUploads(
+      SELFIE_KIND,
+      before,
+      SWEEP_BATCH,
+    );
     let dropped = 0;
     for (const upload of uploads) {
       const key = upload._id;
       if (await this.mongo.db.claims.count({ selfieKey: key })) continue;
-      await this.deps.claims.dropSelfie(key);
-      dropped += 1;
+      if (await this.deps.claims.dropSelfie(key)) dropped += 1;
     }
     return dropped;
   }

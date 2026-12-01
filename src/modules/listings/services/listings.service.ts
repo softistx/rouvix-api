@@ -17,6 +17,7 @@ import {
   locked,
 } from "../listings.errors";
 import { PHOTO_KIND } from "../listings.media";
+import { ENDED_STATUSES } from "../listings.retention";
 import {
   addDays,
   CLOSABLE_STATUSES,
@@ -85,6 +86,32 @@ export class ListingsService {
   // modules that attach an upload of their own kind to a record.
   upload(key: string) {
     return this.mongo.db.listingUploads.findById(key);
+  }
+
+  // The uploads of a kind older than `before` (an orphan sweep reads them).
+  orphanUploads(kind: string, before: Date, limit: number) {
+    return this.mongo.db.listingUploads.findMany({
+      filter: { kind, createdAt: { $lte: before } },
+      limit,
+      sort: { _id: 1 },
+    });
+  }
+
+  // The listings that ended on or before `cutoff` (a listing with no close
+  // date by its last write), by id after `after`: the chat purge's pages.
+  endedBefore(cutoff: Date, after: ObjectId | null, limit: number) {
+    return this.mongo.db.listings.findMany({
+      filter: {
+        status: { $in: [...ENDED_STATUSES] },
+        $or: [
+          { closedAt: { $lte: cutoff } },
+          { closedAt: null, updatedAt: { $lte: cutoff } },
+        ],
+        ...(after !== null && { _id: { $gt: after } }),
+      },
+      sort: { _id: 1 },
+      limit,
+    });
   }
 
   // Forgets an upload: its key cannot be used again (the retention sweeps').

@@ -12,22 +12,27 @@ const F = "11111111-0000-7000-8000-111111111111";
 const C = "22222222-0000-7000-8000-222222222222";
 const KEY = "55555555-0000-4000-8000-555555555555";
 const NOW = new Date("2026-12-01T12:00:00Z");
-const daysBefore = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 
 let deleted: string[];
 let dropped: string[];
-let status: string;
-let closedDaysAgo: number;
+let ended: ObjectId[];
+let failBucket: boolean;
 
-const job = () =>
+const job = (page?: number) =>
   new ConversationsRetention(mongo, {
     listings: {
-      find: async () =>
-        ({
-          status,
-          closedAt: daysBefore(closedDaysAgo),
-          updatedAt: daysBefore(closedDaysAgo),
-        }) as never,
+      endedBefore: async (
+        _cutoff: Date,
+        after: ObjectId | null,
+        limit: number,
+      ) =>
+        ended
+          .filter(
+            (id) => after === null || id.toHexString() > after.toHexString(),
+          )
+          .sort((x, y) => x.toHexString().localeCompare(y.toHexString()))
+          .slice(0, limit)
+          .map((_id) => ({ _id })) as never,
       dropUpload: async (key: string) => {
         dropped.push(key);
       },
@@ -35,14 +40,17 @@ const job = () =>
     reports: reportsStore(),
     bucket: {
       delete: async ({ key }: { key: string }) => {
+        if (failBucket) throw new Error("bucket down");
         deleted.push(key);
       },
     },
     now: () => NOW,
+    ...(page !== undefined && { page }),
   });
 
-async function chat() {
+async function chat(withPhoto = true, isEnded = true) {
   const listingId = new ObjectId();
+  if (isEnded) ended.push(listingId);
   const conversation = await mongo.db.conversations.create({
     listingId,
     claimId: new ObjectId(),
@@ -53,13 +61,9 @@ async function chat() {
     conversationId: conversation._id,
     senderId: C,
     text: "bonjour",
-    photoKey: KEY,
+    photoKey: withPhoto ? KEY : null,
     flagged: false,
   });
-  await mongo.db.conversations.raw.updateOne(
-    { _id: conversation._id },
-    { $set: { updatedAt: daysBefore(100) } },
-  );
   return conversation;
 }
 
@@ -67,8 +71,8 @@ beforeEach(async () => {
   await clearDatabase();
   deleted = [];
   dropped = [];
-  status = "CLOSED";
-  closedDaysAgo = 100;
+  ended = [];
+  failBucket = false;
 });
 
 describe("purge", () => {
@@ -89,12 +93,8 @@ describe("purge", () => {
     expect(await job().purge()).toBe(0);
   });
 
-  test("a listing closed less than 90 days ago, or still open, keeps its chat", async () => {
-    const conversation = await chat();
-    closedDaysAgo = 30;
-    expect(await job().purge()).toBe(0);
-    closedDaysAgo = 100;
-    status = "OPEN";
+  test("a chat whose listing has not ended (or not long enough) is not reached", async () => {
+    const conversation = await chat(true, false);
     expect(await job().purge()).toBe(0);
     expect(
       await mongo.db.messages.count({ conversationId: conversation._id }),
@@ -120,5 +120,37 @@ describe("purge", () => {
     expect(counts[0] + counts[1]).toBeGreaterThanOrEqual(1);
     expect(counts[0] + counts[1]).toBeLessThanOrEqual(2);
     expect(await mongo.db.messages.count({})).toBe(0);
+  });
+
+  test("a failing bucket leaves the chat unmarked and the run goes on", async () => {
+    const stuck = await chat();
+    failBucket = true;
+    expect(await job().purge()).toBe(0);
+    const after = await mongo.db.conversations.findById(
+      stuck._id.toHexString(),
+    );
+    expect(after?.purgedAt).toBeNull();
+    expect(await mongo.db.messages.count({ conversationId: stuck._id })).toBe(
+      1,
+    );
+    failBucket = false;
+    expect(await job().purge()).toBe(1);
+  });
+
+  test("chats kept by an open report do not starve a purgeable one", async () => {
+    for (let i = 0; i < 25; i += 1) {
+      const kept = await chat(false);
+      await new ConversationReports(reportsStore()).automatic({
+        _id: new ObjectId(),
+        conversationId: kept._id,
+        senderId: C,
+      });
+    }
+    const purgeable = await chat(false);
+    expect(await job(5).purge()).toBe(1);
+    const after = await mongo.db.conversations.findById(
+      purgeable._id.toHexString(),
+    );
+    expect(after?.purgedAt).toEqual(NOW);
   });
 });

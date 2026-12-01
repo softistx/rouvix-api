@@ -6,6 +6,7 @@ import { clearDatabase, resetConfig } from "~/db";
 import { listingsAs } from "~/listings";
 import { afterDays, retentionOf } from "~/retention";
 import { publishFound } from "~/search";
+import { ClaimsRetention } from "./claims-retention.service";
 
 let kit: AuthApp;
 beforeEach(async () => {
@@ -110,5 +111,67 @@ describe("selfies", () => {
     const after = await mongo.db.claims.findById(claim._id.toHexString());
     expect(after?.selfieKey).toBeNull();
     expect(after?.status).toBe("EXPIRED");
+  });
+});
+
+describe("races and failures", () => {
+  test("an accept that lands during the revert is put back", async () => {
+    const finder = await listingsAs(kit, 1);
+    const claimant = await listingsAs(kit, 2);
+    const { listing, claim } = await pendingClaim(finder, claimant);
+    const decidedAt = new Date(kit.clock.now());
+    await mongo.db.claims.updateMany(
+      { _id: claim._id },
+      { status: "ACCEPTED", decidedAt },
+    );
+    kit.clock.advance(120_000);
+    const sweep = new ClaimsRetention(mongo, {
+      listings: {
+        ...finder.services.listings,
+        orphanUploads: finder.services.listings.orphanUploads.bind(
+          finder.services.listings,
+        ),
+        find: (() => {
+          let reads = 0;
+          return async (id: string) => {
+            reads += 1;
+            const real = await mongo.db.listings.findById(id);
+            if (reads === 1) {
+              await mongo.db.listings.updateMany(
+                { _id: listing._id },
+                { status: "CLAIMED" },
+              );
+              return real;
+            }
+            return mongo.db.listings.findById(id);
+          };
+        })(),
+      } as never,
+      claims: finder.services.claims,
+      now: () => new Date(kit.clock.now()),
+    });
+    expect(await sweep.revertStaleAccepts()).toBe(0);
+    const after = await mongo.db.claims.findById(claim._id.toHexString());
+    expect(after).toMatchObject({ status: "ACCEPTED", decidedAt });
+  });
+
+  test("a failing bucket keeps the selfie key and counts nothing", async () => {
+    const finder = await listingsAs(kit, 1);
+    const claimant = await listingsAs(kit, 2);
+    const { claim } = await pendingClaim(finder, claimant);
+    const key = await selfieOf(kit, claimant);
+    await mongo.db.claims.updateMany(
+      { _id: claim._id },
+      { selfieKey: key, status: "REJECTED" },
+    );
+    const sweep = new ClaimsRetention(mongo, {
+      listings: finder.services.listings,
+      claims: { settle: async () => {}, dropSelfie: async () => false },
+      now: () => new Date(kit.clock.now()),
+    });
+    expect(await sweep.sweepSelfies()).toBe(0);
+    const after = await mongo.db.claims.findById(claim._id.toHexString());
+    expect(after?.selfieKey).toBe(key);
+    expect(heldKeys(key).length).toBeGreaterThan(0);
   });
 });

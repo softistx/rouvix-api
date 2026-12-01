@@ -272,6 +272,17 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   days after the close unless a report is open), `accepts` (an ACCEPTED claim whose listing is still
   OPEN after a minute goes back to PENDING), `settle` (CONFIRMED handovers whose listing is still
   CLAIMED are settled again, the claimant not told twice), `trust` (scores older than a day).
+- `expire` writes the state first (conditional on `status` and the `expiresAt` it read, so an extension
+  wins and nothing is deleted), then deletes the objects, then drops the keys and ID fields with a second
+  conditional write on `EXPIRED`; a failed delete leaves an `EXPIRED` listing for `id-data` to finish.
+- `accepts` reverts, then re-reads the listing and puts the acceptance back if it is now `CLAIMED`.
+  Residual window: an accept whose listing write lands after that re-read leaves a PENDING claim on a
+  CLAIMED listing, which `ClaimsService.settle` expires; no data is lost.
+- `ConversationsRetention.purge` pages the ended listings (`ListingsService.endedBefore`) and takes their chats, so chats
+  kept by a report never starve another; a failing bucket leaves that chat unmarked and the run goes on.
+- `OrganisationsService.destructionDelays` is the one cross-organisation read of the jobs: it lists
+  every organisation's id and `destructionDelayDays` (nothing else); entries are then touched through
+  `scoped()` one organisation at a time.
 - Left over: the `orgsOf` and `unverifiedPartners` caching of the same spec item is not done. A
   `close` or `remove` of a listing still drops the references even if a bucket delete failed; only
   the sweeps retry, so such an orphan is caught only while it is referenced.

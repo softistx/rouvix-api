@@ -73,9 +73,12 @@ export class ListingRetention {
     return reminded;
   }
 
-  // An open listing past its expiry becomes `EXPIRED`: an ID document's
-  // photos and fields go with it, its claims are settled. An extension made
-  // meanwhile moved `expiresAt`, so the conditional write misses it.
+  // An open listing past its expiry becomes `EXPIRED`. The state is written
+  // first, conditional on the status and the `expiresAt` read, so an extension
+  // made meanwhile wins and nothing of the listing is touched. Only a listing
+  // this run expired has its ID photos and fields dropped (a second conditional
+  // write, after the objects are deleted); one whose delete failed stays
+  // `EXPIRED` with its keys for `purgeEnded` to finish.
   async expire(): Promise<number> {
     const now = this.deps.now();
     const due = await this.mongo.db.listings.findMany({
@@ -85,23 +88,31 @@ export class ListingRetention {
     });
     let expired = 0;
     for (const listing of due) {
-      const { kept, gone } = closingPhotos(listing);
-      if ((await this.deps.photos.discard(gone)) > 0) continue;
       const changed = await this.mongo.db.listings.updateMany(
         { _id: listing._id, status: "OPEN", expiresAt: listing.expiresAt },
-        {
-          status: "EXPIRED",
-          closedAt: now,
-          photos: kept,
-          embedding: null,
-          ...NO_ID_FIELDS,
-        },
+        { status: "EXPIRED", closedAt: now, embedding: null },
       );
       if (changed === 0) continue;
       expired += 1;
+      await this.dropData(listing, "EXPIRED");
       await this.deps.claims.settle(listing._id.toHexString());
     }
     return expired;
+  }
+
+  // Deletes the objects a closing listing holds, then, only if all are gone,
+  // drops their keys and the ID fields, conditional on the status written.
+  private async dropData(
+    listing: ListingDocument,
+    status: ListingDocument["status"],
+  ) {
+    const { kept, gone } = closingPhotos(listing);
+    if ((await this.deps.photos.discard(gone)) > 0) return false;
+    await this.mongo.db.listings.updateMany(
+      { _id: listing._id, status },
+      { photos: kept, ...NO_ID_FIELDS },
+    );
+    return true;
   }
 
   // The sweep behind close, expiry and removal: a listing that ended and
@@ -126,13 +137,7 @@ export class ListingRetention {
     });
     let purged = 0;
     for (const listing of stale) {
-      const { kept, gone } = closingPhotos(listing);
-      if ((await this.deps.photos.discard(gone)) > 0) continue;
-      const changed = await this.mongo.db.listings.updateMany(
-        { _id: listing._id, status: listing.status },
-        { photos: kept, ...NO_ID_FIELDS },
-      );
-      if (changed > 0) purged += 1;
+      if (await this.dropData(listing, listing.status)) purged += 1;
       await this.deps.claims.settle(listing._id.toHexString());
     }
     return purged;

@@ -5,19 +5,15 @@ import type { ListingsService } from "@/modules/listings";
 import type { ReportsService } from "@/modules/moderation";
 import { DAY_MS, type Now } from "@/shared/dates";
 import { CHAT_PHOTO_FULL, CHAT_PHOTO_KIND } from "../conversations.media";
-import {
-  CHAT_DAYS,
-  CHAT_MAX_PAGES,
-  CHAT_PAGE,
-  ENDED,
-} from "../conversations.retention";
+import { CHAT_DAYS, CHAT_PAGE } from "../conversations.retention";
 import type { ConversationDocument } from "./conversations.service";
 
 export interface ConversationsRetentionDeps {
-  listings: Pick<ListingsService, "find" | "dropUpload">;
+  listings: Pick<ListingsService, "endedBefore" | "dropUpload">;
   reports: Pick<ReportsService, "hasOpenAbout">;
   bucket: Pick<MediaBucket, "delete">;
   now: Now;
+  page?: number;
 }
 
 // The chat purge (spec §7): the messages of a conversation, and their photos,
@@ -32,35 +28,40 @@ export class ConversationsRetention {
 
   async purge(): Promise<number> {
     const cutoff = new Date(this.deps.now().getTime() - CHAT_DAYS * DAY_MS);
+    const page = this.deps.page ?? CHAT_PAGE;
     let purged = 0;
     let after: ObjectId | null = null;
-    for (let page = 0; page < CHAT_MAX_PAGES; page += 1) {
+    for (;;) {
+      const ended = await this.deps.listings.endedBefore(cutoff, after, page);
       const chats = await this.mongo.db.conversations.findMany({
         filter: {
           purgedAt: null,
-          updatedAt: { $lte: cutoff },
-          ...(after !== null && { _id: { $gt: after } }),
+          listingId: { $in: ended.map(({ _id }) => _id) },
         },
-        sort: { _id: 1 },
-        limit: CHAT_PAGE,
       });
       for (const chat of chats) {
-        if (await this.purgeOne(chat, cutoff)) purged += 1;
+        if (await this.tryPurge(chat)) purged += 1;
       }
-      const last = chats.at(-1);
-      if (last === undefined || chats.length < CHAT_PAGE) break;
+      const last = ended.at(-1);
+      if (last === undefined || ended.length < page) break;
       after = last._id;
     }
     return purged;
   }
 
-  private async purgeOne(chat: ConversationDocument, cutoff: Date) {
-    const listingId = chat.listingId.toHexString();
-    const listing = await this.deps.listings.find(listingId);
-    if (listing !== undefined) {
-      if (!ENDED.includes(listing.status)) return false;
-      if ((listing.closedAt ?? listing.updatedAt) > cutoff) return false;
+  // One chat, whatever happens to it: a bucket that fails leaves the chat
+  // unmarked for the next run and the others go on.
+  private async tryPurge(chat: ConversationDocument) {
+    try {
+      return await this.purgeOne(chat);
+    } catch (error) {
+      console.error(`rouvix-api: chat ${chat._id} not purged:`, error);
+      return false;
     }
+  }
+
+  private async purgeOne(chat: ConversationDocument) {
+    const listingId = chat.listingId.toHexString();
     if (await this.deps.reports.hasOpenAbout(chat._id, listingId)) return false;
     const { messages } = this.mongo.db;
     const photos = await messages.findMany({

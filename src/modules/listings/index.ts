@@ -4,6 +4,7 @@ export {
   type MediaRequirements,
   PHOTO_KIND,
 } from "./listings.media";
+export { ENDED_STATUSES } from "./listings.retention";
 export {
   cityKeyOf,
   dateString,
