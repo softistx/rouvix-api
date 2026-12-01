@@ -1,0 +1,5 @@
+{
+  "matching.errors.match-not-found": "Cette correspondance n'existe pas.",
+  "alerts.errors.limit": "Vous pouvez garder {limit, plural, one {# alerte} other {# alertes}} au maximum. Supprimez-en une pour en ajouter une autre.",
+  "alerts.errors.alert-not-found": "Cette alerte n'existe pas."
+}

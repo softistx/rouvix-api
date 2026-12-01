@@ -6,7 +6,11 @@
 // load reads and a request never does, and config's `countries`, `categories`
 // and `safePlaces`: platform data, seeded by migrations, read by every request
 // and edited by the platform admin, and ai's `aiUsage`, the day's count of Claude
-// calls, moved by atomic increments of the usage service alone. The listings' `listings` and `listingUploads`
+// calls, moved by atomic increments of the usage service alone. The matching
+// module's `matches` and `matchingSettings` and the alerts' `savedAlerts` and
+// `alertHits` are platform data too: a match is the pair of two listings (read
+// through the listing's side), the settings one document, an alert its
+// account's own (`ownerId`). The listings' `listings` and `listingUploads`
 // are platform data too: an account's own, owned by its author (`authorId`), with
 // an optional `orgId` for an organisation's register (not a tenant field). The notifications' `notifications`,
 // `accountSettings` and `pushSubscriptions` are an account's own (`accountId`). `organisations` is the tenant itself; every
@@ -14,8 +18,10 @@
 // src/config/janus-sync.ts).
 
 export { aiUsage } from "./ai/models";
+export { alertHits, savedAlerts } from "./alerts/models";
 export { categories, countries, safePlaces } from "./config/models";
 export { listings, listingUploads } from "./listings/models";
+export { matches, matchingSettings } from "./matching/models";
 export {
   accountSettings,
   notifications,

@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { compilePatterns } from "@/ocr";
 import { FAKE_CNI, fakeCniLines, fakeMrzTd1, ocrResultOf } from "~/ocr";
 import {
+  holderKey,
+  holderKeyOf,
+  last4Of,
   mergeIdFields,
   noIdFields,
   normaliseNumber,
@@ -82,5 +85,26 @@ describe("the helpers", () => {
         { ...noIdFields, surname: "AUTRE", number: "9907315846" },
       ]),
     ).toEqual({ ...noIdFields, surname: "ESSAI", number: "9907315846" });
+  });
+});
+
+describe("the holder's key and the number's ending", () => {
+  test("a name's words are folded and sorted, whatever their order or case", () => {
+    expect(holderKeyOf("Jean Pierre ÉSSAI")).toBe("ESSAI JEAN PIERRE");
+    expect(holderKeyOf("essai, jean pierre")).toBe("ESSAI JEAN PIERRE");
+    expect(holderKey({ surname: "ESSAI", givenNames: "JEAN PIERRE" })).toBe(
+      "ESSAI JEAN PIERRE",
+    );
+  });
+
+  test("a name of one word, or a card without a given name, has none", () => {
+    expect(holderKeyOf("Essai")).toBeNull();
+    expect(holderKey({ surname: "ESSAI", givenNames: null })).toBeNull();
+  });
+
+  test("the ending is the last four characters of a number of four or more", () => {
+    expect(last4Of("9907315846")).toBe("5846");
+    expect(last4Of("584")).toBeNull();
+    expect(last4Of(null)).toBeNull();
   });
 });

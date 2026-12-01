@@ -116,3 +116,29 @@ export function mergeIdFields(all: readonly IdFields[]): IdFields {
     expiryDate: pick("expiryDate"),
   };
 }
+
+// The holder's name as it is hashed: its words (letters only, accents and case
+// folded), sorted, so the order a name is written in does not matter. Null
+// under two words: one word alone says too little to match on.
+export function holderKeyOf(name: string): string | null {
+  const words = folded(name)
+    .split(/[^A-Z]+/)
+    .filter((word) => word.length > 0);
+  return words.length < 2 ? null : [...new Set(words)].sort().join(" ");
+}
+
+export const holderKey = (
+  fields: Pick<IdFields, "givenNames" | "surname">,
+): string | null =>
+  fields.surname === null || fields.givenNames === null
+    ? null
+    : holderKeyOf(`${fields.surname} ${fields.givenNames}`);
+
+// How many of a number's last characters a claim and a saved alert give.
+export const LAST_CHARACTERS = 4;
+
+// The last four characters of a normalised number; null for a shorter one.
+export const last4Of = (number: string | null): string | null =>
+  number === null || number.length < LAST_CHARACTERS
+    ? null
+    : number.slice(-LAST_CHARACTERS);

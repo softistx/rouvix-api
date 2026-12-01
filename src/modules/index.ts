@@ -1,7 +1,9 @@
 import { accounts } from "./accounts";
 import { ai } from "./ai";
+import { alerts } from "./alerts";
 import { config } from "./config";
 import { listings } from "./listings";
+import { matching } from "./matching";
 import { notifications } from "./notifications";
 import { organisations } from "./organisations";
 import { search } from "./search";
@@ -11,8 +13,10 @@ import { translationResolvers } from "./translations";
 export const resolvers = [
   accounts,
   ai,
+  alerts,
   config,
   listings,
+  matching,
   notifications,
   organisations,
   search,

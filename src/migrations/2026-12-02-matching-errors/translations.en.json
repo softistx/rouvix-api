@@ -1,0 +1,5 @@
+{
+  "matching.errors.match-not-found": "This match does not exist.",
+  "alerts.errors.limit": "You can keep {limit, plural, one {# alert} other {# alerts}} at most. Delete one to add another.",
+  "alerts.errors.alert-not-found": "This alert does not exist."
+}

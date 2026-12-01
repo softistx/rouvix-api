@@ -110,7 +110,7 @@ describe("what a visitor reaches from a listing", () => {
 
   test("no type of the whole schema carries what the OCR read of an ID document", () => {
     const banned =
-      /^(idFields|idNumberHash|idNumber|fullNumber|lastDigits|last4|surname|givenNames|holderName|birthDate|expiryDate|mrz)$/i;
+      /^(idFields|idNumberHash|idNumber|fullNumber|lastDigits|last4|surname|givenNames|holderName|birthDate|expiryDate|mrz|idHolderHash|idLast4Hash|holderHash|last4Hash|last4Sealed)$/i;
     const found = Object.values(schema.getTypeMap())
       .filter((type) => isObjectType(type) && !type.name.startsWith("__"))
       .flatMap((type) =>

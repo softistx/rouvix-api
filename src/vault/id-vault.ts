@@ -18,6 +18,14 @@ export interface IdVault {
   open<T>(sealed: string): T;
   // HMAC-SHA256 of `<country>:<number>`, hex: what `idNumberHash` stores.
   numberHash(countryCode: string, normalisedNumber: string): string;
+  // The same keyed hash of another normalised field, apart from the number's
+  // (the holder's name, the number's last characters): matching and the saved
+  // alerts compare these, never the text.
+  fieldHash(
+    kind: "holder" | "last4",
+    countryCode: string,
+    normalised: string,
+  ): string;
 }
 
 export const ID_KEY_BYTES = 32;
@@ -69,6 +77,11 @@ export function idVault(key: Uint8Array): IdVault {
     numberHash(countryCode, normalisedNumber) {
       return createHmac("sha256", hashing)
         .update(`${countryCode}:${normalisedNumber}`)
+        .digest("hex");
+    },
+    fieldHash(kind, countryCode, normalised) {
+      return createHmac("sha256", hashing)
+        .update(`${kind}:${countryCode}:${normalised}`)
         .digest("hex");
     },
   };

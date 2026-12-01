@@ -20,6 +20,7 @@ import {
   SuggestionsService,
   UsageService,
 } from "./ai";
+import { AlertChecksService, AlertsService } from "./alerts";
 import {
   CategoriesService,
   CountriesService,
@@ -32,6 +33,11 @@ import {
   ListingsService,
   PhotosService,
 } from "./listings";
+import {
+  MatchesService,
+  MatchingService,
+  MatchingSettingsService,
+} from "./matching";
 import {
   NoticesService,
   type NotifyDeps,
@@ -134,7 +140,14 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const photos = new PhotosService(mongo, rest.media, documents, pause);
   // The embedding job runs after a listing's photo job (listings.service.ts),
   // and reads the listing it embeds: the closure is called after both exist.
-  const indexing = { index: (id: string) => embeddings.index(id) };
+  // The matching job follows it: both settle after a publish and each edit,
+  // and neither throws at the listing's author.
+  const indexing = {
+    index: async (id: string) => {
+      await embeddings.index(id);
+      await matching.run(id);
+    },
+  };
   const listings = new ListingsService(mongo, {
     countries,
     categories,
@@ -149,6 +162,22 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     vectors: new ListingEmbeddings(mongo),
     pause,
   });
+  const notifications = notificationsServices(mongo, rest, (id) =>
+    listings.find(id.toHexString()),
+  );
+  const matchingSettings = new MatchingSettingsService(mongo, rest.now);
+  const matches = new MatchesService(mongo, rest.now);
+  const alertChecks = new AlertChecksService(mongo, {
+    notifier: notifications.notifier,
+    now: rest.now,
+  });
+  const matching = new MatchingService(mongo, {
+    listings,
+    settings: matchingSettings,
+    matches,
+    notifier: notifications.notifier,
+    alerts: alertChecks,
+  });
   const remotePhotos = new RemotePhotoGuard({
     ocr: rest.ocr,
     categories,
@@ -157,9 +186,11 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     now: rest.now,
   });
   return {
-    ...notificationsServices(mongo, rest, (id) =>
-      listings.find(id.toHexString()),
-    ),
+    ...notifications,
+    matches,
+    matching,
+    matchingSettings,
+    alerts: new AlertsService(mongo, rest.vault),
     countries,
     categories,
     photos,

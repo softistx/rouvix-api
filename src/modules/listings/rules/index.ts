@@ -7,7 +7,11 @@ export {
   type RulesLookups,
 } from "./content.rules";
 export {
+  holderKey,
+  holderKeyOf,
   type IdFields,
+  LAST_CHARACTERS,
+  last4Of,
   mergeIdFields,
   noIdFields,
   normaliseNumber,

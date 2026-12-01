@@ -18,7 +18,9 @@ import { BLURRED_KIND, PHOTO_FULL, PHOTO_KIND } from "../listings.media";
 import { blurredKeysOf, droppedKeysOf } from "../listings.utils";
 import type { ListingPhoto } from "../models";
 import {
+  holderKey,
   type IdFields,
+  last4Of,
   mergeIdFields,
   noIdFields,
   publicIdTextOf,
@@ -127,6 +129,8 @@ export class IdDocumentsService {
       return {
         idFields: listing.idFields,
         idNumberHash: listing.idNumberHash,
+        idHolderHash: listing.idHolderHash,
+        idLast4Hash: listing.idLast4Hash,
         public: listing.public,
       };
     }
@@ -136,12 +140,23 @@ export class IdDocumentsService {
         : this.deps.vault.open<IdFields>(listing.idFields);
     const fields = mergeIdFields([before, ...read]);
     const any = Object.values(fields).some((value) => value !== null);
+    const { countryCode } = listing;
+    const holder = holderKey(fields);
+    const last4 = last4Of(fields.number);
     return {
       idFields: any ? this.deps.vault.seal(fields) : null,
       idNumberHash:
         fields.number === null
           ? null
           : this.deps.vault.numberHash(listing.countryCode, fields.number),
+      idHolderHash:
+        holder === null
+          ? null
+          : this.deps.vault.fieldHash("holder", countryCode, holder),
+      idLast4Hash:
+        last4 === null
+          ? null
+          : this.deps.vault.fieldHash("last4", countryCode, last4),
       public: publicIdTextOf(fields),
     };
   }
