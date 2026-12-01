@@ -101,6 +101,8 @@ describe("the collections", () => {
       "notifications",
       "organisations",
       "pushSubscriptions",
+      "receiptCounters",
+      "receipts",
       "registerEntries",
       "reports",
       "reviews",
