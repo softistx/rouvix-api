@@ -1,0 +1,7 @@
+{
+  "documents.errors.not-lost": "Only a lost item's listing can have a loss receipt.",
+  "documents.errors.not-published": "This listing was never published: publish it before asking for a receipt.",
+  "documents.receipt.declaration": "This is a loss declaration recorded on rouvix, based only on the information its author gave. It is not an official document: it replaces neither a report to the police nor an act of any authority.",
+  "documents.poster.lost": "Lost",
+  "documents.poster.found": "Found"
+}

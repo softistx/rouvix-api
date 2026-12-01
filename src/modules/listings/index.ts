@@ -12,7 +12,12 @@ export {
 } from "./listings.utils";
 export type { ListingKind } from "./models";
 export { listingResolvers as listings } from "./resolvers";
-export { holderKeyOf, LAST_CHARACTERS, normaliseNumber } from "./rules";
+export {
+  holderKeyOf,
+  LAST_CHARACTERS,
+  normaliseNumber,
+  publicPhotoKeys,
+} from "./rules";
 export {
   IdDocumentsService,
   type ListingDocument,

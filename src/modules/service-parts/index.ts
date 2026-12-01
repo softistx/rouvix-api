@@ -1,6 +1,7 @@
 export { accountServices } from "./accounts";
 export { chatServices } from "./chat";
 export { claimsServices } from "./claims";
+export { documentServices } from "./documents";
 export { listingServices, photoServices } from "./listings";
 export { matchingServices } from "./matching";
 export { moderationServices } from "./moderation";

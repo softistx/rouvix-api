@@ -20,6 +20,8 @@
 // account, a day) and `verification-write` its verification requests (per
 // account, a day): both fail closed, since a registration is open to any
 // account and a request puts documents in front of a moderator.
+// `receipt-check` counts the public checks of a loss receipt's token (per
+// client address) and fails closed: nobody may try tokens at scale.
 export type ThrottleScope =
   | "visitor-read"
   | "sign-in-phone"
@@ -31,7 +33,8 @@ export type ThrottleScope =
   | "report-write"
   | "handover-write"
   | "organisation-write"
-  | "verification-write";
+  | "verification-write"
+  | "receipt-check";
 
 export interface ThrottleVerdict {
   allowed: boolean;

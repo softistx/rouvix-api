@@ -11,6 +11,7 @@ import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
 import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
+import { sameHash } from "@/shared/same-hash";
 import type { IdVault } from "@/vault";
 import {
   alreadyAgreed,
@@ -26,7 +27,7 @@ import {
   MAX_CODE_ATTEMPTS,
   proposalIssues,
 } from "../handovers.rules";
-import { newCode, sameHash } from "../handovers.utils";
+import { newCode } from "../handovers.utils";
 import type { handovers } from "../models";
 import { HandoverLimits } from "./handover-limits.service";
 

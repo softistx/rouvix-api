@@ -933,6 +933,26 @@ scalar Long
 scalar Longitude
 
 """
+The loss receipt of a lost listing: a rouvix declaration, not an official
+document. Issued once per listing.
+"""
+type LossReceipt {
+  """
+  The declaration the receipt prints, in the request's language: it is a rouvix declaration, not an official document.
+  """
+  declaration: String!
+  facts: ReceiptFacts!
+  issuedAt: DateTime!
+  """`RVX-<country>-<year>-<n>`, for example `RVX-CM-2026-000123`."""
+  reference: String!
+  """
+  What `verifyReceipt` takes with the reference: shown once, when the receipt
+  is issued (only its hash is kept). Null on every later call.
+  """
+  verificationToken: String
+}
+
+"""
 A MAC address: six hex pairs separated by colons (not the IEEE hyphen form).
 """
 scalar MAC
@@ -1220,6 +1240,14 @@ type Mutation {
   SMS: the token is returned.
   """
   inviteMember(phone: String! @constraint(minLength: 8, maxLength: 24), role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): InviteMemberPayload!
+  """
+  The loss receipt of the viewer's own lost listing, issued on the first call
+  and returned as it was on the next ones (its `verificationToken` is then
+  null). Needs the author, else `listings.errors.listing-not-found` (404);
+  `documents.errors.not-lost` for a found item,
+  `documents.errors.not-published` for a listing never published (409).
+  """
+  lossReceipt(listingId: ID!): LossReceipt!
   """
   Marks a new match seen by the viewer's side; a dismissed one stays dismissed. Same guard and refusals as `dismissMatch`.
   """
@@ -1681,6 +1709,28 @@ scalar PositiveFloat
 scalar PositiveInt
 
 """
+What the shareable poster of a listing is made of, from its public view only
+(an ID document's photo is its blurred copy, its text its type, masked number
+and holder hint).
+"""
+type PosterData {
+  facebookUrl: String!
+  listing: PublicListing!
+  photoBlurred: Boolean!
+  """
+  The first photo a visitor may see: `/media/listing-photos/<key>/full`, or `/media/listing-blurred/<key>` when `photoBlurred`; null with none.
+  """
+  photoKey: ID
+  """
+  The poster's line: `Perdu · Téléphone noir · Douala`, in the request's language.
+  """
+  text: String!
+  """The listing's public page, which the QR code points to."""
+  url: String!
+  whatsappUrl: String!
+}
+
+"""
 A listing as a visitor sees it, masked: no author, no exact private point, no
 question or answer, no phone number, no original photo. For an ID document
 (`documentType` set) there is no free text (`title`, `description` and
@@ -1906,6 +1956,12 @@ type Query {
   """
   organisationMembers(after: String, first: Int = 20 @constraint(min: 1, max: 100), slug: String! @constraint(minLength: 2, maxLength: 63)): MemberConnection!
   """
+  The poster of an open or claimed listing. Public: anybody may read what the
+  public page shows; any other listing is `listings.errors.listing-not-found`
+  (404).
+  """
+  posterData(listingId: ID!): PosterData!
+  """
   The register of an organisation, newest entry first, one status when given.
   Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
   `organisations.errors.organisation-not-found` for an unknown slug and for an
@@ -1944,6 +2000,13 @@ type Query {
   """The organisations waiting for the verified badge. Moderators only."""
   verificationRequests(after: String, first: Int = 20 @constraint(min: 1, max: 100)): VerificationRequestConnection!
   """
+  Whether `token` is the verification token of the receipt `reference`.
+  Public, counted per client address and refused with
+  `throttle.errors.too-many` (429) past its budget. An unknown reference and a
+  wrong token are the same answer.
+  """
+  verifyReceipt(reference: String!, token: String!): ReceiptCheck!
+  """
   The signed-in account and its roles and organisations; null for an anonymous
   request. A suspended account is still answered, with `suspendedAt` set, so
   the client can tell it. Needs no guard: it reads the caller's own account.
@@ -1956,6 +2019,40 @@ scalar RGB @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
 
 """A CSS rgba() color, such as rgba(255, 0, 0, 0.5)."""
 scalar RGBA @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
+
+"""
+What the public check of a receipt answers: valid or not, the day it was
+issued and the type of the item, nothing of its holder, number or place.
+"""
+type ReceiptCheck {
+  issuedOn: Date
+  """The document type (`CNI`) or the category (`PHONE`)."""
+  itemType: String
+  valid: Boolean!
+}
+
+"""
+What a loss receipt declares, as its author stated it when it was issued.
+"""
+type ReceiptFacts {
+  categoryKey: String!
+  city: String
+  countryCode: String!
+  """The day it was lost."""
+  date: Date!
+  description: String!
+  documentType: String
+  """
+  An ID document's holder as visitors see them, first name and last-name initial.
+  """
+  holderHint: String
+  """
+  An ID document's number as visitors see it, all but its first two characters masked; never the whole number.
+  """
+  maskedNumber: String
+  placeLabel: String!
+  title: String!
+}
 
 """What an agent changes of an entry; a field given is the new value."""
 input RegisterEditInput {

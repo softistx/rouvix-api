@@ -108,6 +108,16 @@ export const limits = {
     per: 86_400_000,
     burst: 3,
   }),
+  // The loss receipts one address checks: 30 per 15 minutes, 10 at once. The
+  // token is 256 random bits, so the bound is about load and enumeration of
+  // references, not about a guess succeeding (spec §5.14).
+  "receipt-check": defineRateLimit({
+    name: "receipt-check",
+    key: (p: { key: string }) => p.key,
+    limit: 30,
+    per: 900_000,
+    burst: 10,
+  }),
 };
 
 // The scopes that refuse when the counter cannot answer.
@@ -122,6 +132,7 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "handover-write",
   "organisation-write",
   "verification-write",
+  "receipt-check",
 ]);
 // What a refused-for-an-outage call is told to wait, in seconds.
 const OUTAGE_WAIT = 30;
@@ -184,5 +195,6 @@ export function boundCounters(
     "handover-write": bindRateLimit(client, limits["handover-write"]),
     "organisation-write": bindRateLimit(client, limits["organisation-write"]),
     "verification-write": bindRateLimit(client, limits["verification-write"]),
+    "receipt-check": bindRateLimit(client, limits["receipt-check"]),
   };
 }
