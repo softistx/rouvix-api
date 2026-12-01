@@ -4,8 +4,9 @@ import type { AppMongo } from "@/config/db";
 import type { Now } from "@/shared/dates";
 import { unavailable } from "@/shared/errors";
 import { toConnection } from "@/shared/pagination";
+import { quietly } from "@/shared/quietly";
 import type { auditLog } from "../models";
-import { type PageRequest, quietly } from "../moderation.utils";
+import type { PageRequest } from "../moderation.utils";
 
 export type AuditDocument = ReadDocumentOf<typeof auditLog>;
 
@@ -49,7 +50,9 @@ export class AuditLog {
   }
 
   record(entry: AuditEntry) {
-    return quietly(`audit ${entry.action}`, () => this.append(entry));
+    return quietly(`moderation audit ${entry.action}`, () =>
+      this.append(entry),
+    );
   }
 
   // The entry of a read of a sensitive file (a selfie, an ID photo, an

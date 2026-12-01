@@ -1,0 +1,7 @@
+{
+  "documents.errors.not-lost": "Seule l'annonce d'un objet perdu donne droit à un reçu de perte.",
+  "documents.errors.not-published": "Cette annonce n'a jamais été publiée : publiez-la avant de demander un reçu.",
+  "documents.receipt.declaration": "Ceci est une déclaration de perte enregistrée sur rouvix, établie sur les seules informations données par son auteur. Ce n'est pas un document officiel : elle ne remplace ni une déclaration auprès de la police ni un acte d'une administration.",
+  "documents.poster.lost": "Perdu",
+  "documents.poster.found": "Trouvé"
+}

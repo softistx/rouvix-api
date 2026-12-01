@@ -6,19 +6,6 @@ import { TRUST_START } from "./moderation.rules";
 export const isObjectIdText = (value: string) =>
   /^[0-9a-f]{24}$/i.test(value) && ObjectId.isValid(value);
 
-// Runs a side effect that follows the main write (a notice, a score, an audit
-// line): its failure is logged and never thrown, so the decision it follows
-// stands. Resolves whether it ran.
-export async function quietly(name: string, run: () => Promise<unknown>) {
-  try {
-    await run();
-    return true;
-  } catch (error) {
-    console.error(`rouvix-api: moderation ${name} failed:`, error);
-    return false;
-  }
-}
-
 // The page of a queue as `{ first, after }`.
 export type PageRequest = { first: number; after: string | null | undefined };
 

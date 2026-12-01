@@ -4,6 +4,7 @@ import { alerts } from "./alerts";
 import { claims } from "./claims";
 import { config } from "./config";
 import { conversations } from "./conversations";
+import { documents } from "./documents";
 import { handovers } from "./handovers";
 import { listings } from "./listings";
 import { matching } from "./matching";
@@ -22,6 +23,7 @@ export const resolvers = [
   claims,
   config,
   conversations,
+  documents,
   handovers,
   listings,
   matching,

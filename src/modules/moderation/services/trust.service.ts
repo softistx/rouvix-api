@@ -3,8 +3,9 @@ import type { Auth } from "@/auth/auth";
 import type { AppMongo } from "@/config/db";
 import { LOW_TRUST, type TrustScores } from "@/modules/conversations";
 import type { Now } from "@/shared/dates";
+import { quietly } from "@/shared/quietly";
 import { TRUST_START, trustScoreOf } from "../moderation.rules";
-import { firstCounters, quietly } from "../moderation.utils";
+import { firstCounters } from "../moderation.utils";
 
 // What moves an account's trust (spec §5.13), told by the modules that know:
 // a failed proof (claims), an upheld report and a suspension (moderation), a
@@ -51,7 +52,7 @@ export class TrustService implements TrustEvents, TrustScores {
       return stored.score;
     }
     const score = await this.recompute(accountId, stored);
-    await quietly(`trust refresh of ${accountId}`, () =>
+    await quietly(`moderation trust refresh of ${accountId}`, () =>
       this.store(accountId, stored, score, now),
     );
     return score;
@@ -62,27 +63,30 @@ export class TrustService implements TrustEvents, TrustScores {
   }
 
   async record(accountId: string, event: TrustEvent) {
-    await quietly(`trust ${event.kind} of ${accountId}`, async () => {
-      const inc: Record<string, number> = { [COUNTER[event.kind]]: 1 };
-      if (event.kind === "review") inc["reviewStars"] = event.stars;
-      const now = this.deps.now();
-      const counters = await this.mongo.db.trustScores.raw.findOneAndUpdate(
-        { accountId },
-        {
-          $inc: inc,
-          $set: { updatedAt: now },
-          $setOnInsert: {
-            _id: new ObjectId(),
-            createdAt: now,
-            ...firstCounters(inc),
+    await quietly(
+      `moderation trust ${event.kind} of ${accountId}`,
+      async () => {
+        const inc: Record<string, number> = { [COUNTER[event.kind]]: 1 };
+        if (event.kind === "review") inc["reviewStars"] = event.stars;
+        const now = this.deps.now();
+        const counters = await this.mongo.db.trustScores.raw.findOneAndUpdate(
+          { accountId },
+          {
+            $inc: inc,
+            $set: { updatedAt: now },
+            $setOnInsert: {
+              _id: new ObjectId(),
+              createdAt: now,
+              ...firstCounters(inc),
+            },
           },
-        },
-        { upsert: true, returnDocument: "after" },
-      );
-      if (counters === null) return;
-      const score = await this.recompute(accountId, counters);
-      await this.store(accountId, counters, score, now);
-    });
+          { upsert: true, returnDocument: "after" },
+        );
+        if (counters === null) return;
+        const score = await this.recompute(accountId, counters);
+        await this.store(accountId, counters, score, now);
+      },
+    );
   }
 
   // Written only while the counters are the ones the score came from: an

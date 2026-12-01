@@ -1,5 +1,5 @@
 export { codes } from "./moderation.errors";
-export { audited, quietly } from "./moderation.utils";
+export { audited } from "./moderation.utils";
 export { moderationResolvers as moderation } from "./resolvers";
 export {
   type AuditDocument,

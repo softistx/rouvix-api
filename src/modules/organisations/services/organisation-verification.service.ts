@@ -3,9 +3,9 @@ import { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { SafePlacesService } from "@/modules/config";
-import { quietly } from "@/modules/moderation";
 import type { Now } from "@/shared/dates";
 import { toConnection } from "@/shared/pagination";
+import { quietly } from "@/shared/quietly";
 import type { organisations } from "../models";
 import {
   organisationNotFound,
@@ -88,7 +88,7 @@ export class OrganisationVerification {
   // logged, and the place reads as absent meanwhile (`SafePlacesService` hides
   // the place of an organisation that is not verified).
   private dropPartner(id: string) {
-    return quietly("drop the partner place", () =>
+    return quietly("moderation drop the partner place", () =>
       this.deps.safePlaces.dropPartner(new ObjectId(id)),
     );
   }

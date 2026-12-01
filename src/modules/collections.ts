@@ -34,6 +34,7 @@ export {
   messageReports,
   messages,
 } from "./conversations/models";
+export { receiptCounters, receipts } from "./documents/models";
 export {
   handoverAttempts,
   handovers,

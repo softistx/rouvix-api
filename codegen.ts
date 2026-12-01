@@ -58,6 +58,8 @@ const config: CodegenConfig = {
           Conversation: "@/modules/conversations#ConversationDocument",
           Message: "@/modules/conversations#MessageDocument",
           Handover: "@/modules/handovers#HandoverDocument",
+          // The loss receipt, with its token when this call issued it.
+          LossReceipt: "@/modules/documents#ReceiptView",
           Review: "@/modules/handovers#ReviewDocument",
           SavedAlert: "@/modules/alerts#AlertDocument",
           // A notice from its document; the settings as the service views them.

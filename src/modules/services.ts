@@ -24,6 +24,7 @@ import {
   accountServices,
   chatServices,
   claimsServices,
+  documentServices,
   listingServices,
   matchingServices,
   moderationServices,
@@ -149,6 +150,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     photos,
     listings,
     ...searchServices(mongo, rest),
+    ...documentServices(mongo, rest),
     safePlaces,
     ...accounts,
   };

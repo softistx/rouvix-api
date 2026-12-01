@@ -4,13 +4,13 @@ import type { ListingsService } from "@/modules/listings";
 import type { NotifyService } from "@/modules/notifications";
 import type { OrganisationVerification } from "@/modules/organisations";
 import { invalidInput } from "@/shared/errors";
+import { quietly } from "@/shared/quietly";
 import {
   accountNotFound,
   ownAccount,
   staffAccount,
 } from "../moderation.errors";
 import { noteIssues, reasonIssues } from "../moderation.rules";
-import { quietly } from "../moderation.utils";
 import type { AuditWriter } from "./audit-log.service";
 import type { ReportDocument, ReportsService } from "./reports.service";
 import type { SuspensionsService } from "./suspensions.service";
@@ -74,7 +74,7 @@ export class ModerationService {
       await reports.reopen(report, moderator.id);
       throw error;
     }
-    await quietly("close the other reports", () =>
+    await quietly("moderation close the other reports", () =>
       reports.closeOthers(report, moderator.id, note),
     );
     await this.afterUpheld(moderator, report, "listing.remove");
@@ -210,7 +210,7 @@ export class ModerationService {
     reason: string,
   ) {
     await this.tell(accountId);
-    await quietly("trust of a suspension", async () => {
+    await quietly("moderation trust of a suspension", async () => {
       await this.deps.trust.record(accountId, { kind: "suspension" });
       if (report) {
         await this.deps.trust.record(accountId, { kind: "upheld-report" });
@@ -247,7 +247,7 @@ export class ModerationService {
   // The account's notice of a moderator's decision: the words are the kind's,
   // the reason stays with the moderators.
   private tell(accountId: string) {
-    return quietly("notice", () =>
+    return quietly("moderation notice", () =>
       this.deps.notifier.notify(accountId, { kind: "MODERATION" }),
     );
   }
