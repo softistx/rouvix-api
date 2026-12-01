@@ -1,0 +1,26 @@
+import type { AppMongo } from "@/config/db";
+import { ClaimsService } from "../claims";
+import type { ConversationsService } from "../conversations";
+import type { ListingsService } from "../listings";
+import type { ServiceDeps } from "../services";
+import type { notificationsServices } from "./notifications";
+
+// The claims' service: it settles a listing's claims when the listing closes,
+// and moves the listing to `CLAIMED` when a claim is accepted.
+export function claimsServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  listings: ListingsService,
+  notifier: ReturnType<typeof notificationsServices>["notifier"],
+  conversations: ConversationsService,
+) {
+  return new ClaimsService(mongo, {
+    listings,
+    conversations,
+    notifier,
+    vault: deps.vault,
+    bucket: deps.media,
+    background: deps.background,
+    now: deps.now,
+  });
+}
