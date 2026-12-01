@@ -805,11 +805,12 @@ type Mutation {
   Checks the code (six digits, five attempts, ten minutes) against the
   challenge `requestSignInCode` answered and opens the session; a number nobody
   held is signed up. `displayName` names a new account, ignored for one that has
-  a name. Public, counted per address. Refusals: `accounts.errors.code-invalid`
+  a name. Public, counted per address. Refusals: `accounts.errors.invalid-phone`
+  and `accounts.errors.unknown-country` (400, `phone`), `accounts.errors.code-invalid`
   (401, `attemptsLeft`), `accounts.errors.code-expired` (400: ask a new code),
   `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
   """
-  confirmSignInCode(challenge: String! @constraint(minLength: 8, maxLength: 200), code: String! @constraint(pattern: "^[0-9]{6}$"), displayName: String @constraint(minLength: 1, maxLength: 60), phone: PhoneNumber!): SignInResult!
+  confirmSignInCode(challenge: String! @constraint(minLength: 8, maxLength: 200), code: String! @constraint(pattern: "^[0-9]{6}$"), displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), phone: PhoneNumber!): SignInResult!
   """
   Makes an organisation, its creator becoming its administrator. Needs a signed-in,
   unsuspended account. Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
@@ -1537,7 +1538,7 @@ scalar UUIDv7 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
 """What `updateProfile` changes: a field left out stays as it is."""
 input UpdateProfileInput {
   """Not blank, 60 characters at most."""
-  displayName: String @constraint(minLength: 1, maxLength: 60)
+  displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S")
   locale: Language
 }
 

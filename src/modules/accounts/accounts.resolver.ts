@@ -23,8 +23,8 @@ export const accountResolvers: Resolvers = {
     },
     confirmSignInCode: async (_, args, ctx) => {
       const { signIn } = ctx.services;
-      const phone = signIn.phoneOf(args.phone);
       await throttleSignInConfirm(ctx);
+      const phone = signIn.phoneOf(args.phone);
       return signIn.confirm({
         phone,
         code: args.code,

@@ -83,7 +83,8 @@ export class SignInService {
     this.deps.background.run("sign-in code", async () => {
       const issued = await pending.send();
       // A suspended account is issued a code nobody sends: it cannot sign in.
-      if (issued === null || issued.user?.suspendedAt != null) return;
+      if (issued === null) return;
+      if (issued.user !== null && issued.user.suspendedAt !== null) return;
       await this.deps.sms.send({
         to: issued.phone,
         text: smsText(issued.code, issued.user?.locale ?? language),

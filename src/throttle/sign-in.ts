@@ -4,8 +4,9 @@ import { tooMany } from "./throttle.errors";
 
 type SignInContext = Pick<Context, "ip" | "throttle">;
 
-// Who a number is, in the counters: its hash, so Redis never holds a phone
-// number (the key is read by nobody and the number is nobody's business).
+// Who a number is, in the counters: its sha256, so no counter key reads as a
+// phone number. Not a secret (a number has little entropy): Redis is private to
+// the VPS, and the key only keeps numbers out of logs and dumps.
 export const phoneKey = (phone: string) =>
   new Bun.CryptoHasher("sha256").update(phone).digest("hex");
 
