@@ -12,6 +12,7 @@ const everyScope = (consume: (...args: unknown[]) => Promise<never>) => ({
   "alert-write": { consume },
   "claim-write": { consume },
   "message-write": { consume },
+  "report-write": { consume },
 });
 
 const verdictOf = (
@@ -133,6 +134,11 @@ describe("the sign-in limits", () => {
       per: 3_600_000,
       burst: 15,
     });
+    expect(limits["report-write"]).toMatchObject({
+      limit: 30,
+      per: 86_400_000,
+      burst: 10,
+    });
   });
 
   test("a counter that fails or times out refuses the call (fail closed), the wait given", async () => {
@@ -143,6 +149,7 @@ describe("the sign-in limits", () => {
       "alert-write",
       "claim-write",
       "message-write",
+      "report-write",
     ] as const) {
       for (const error of [
         new GuardError("TIMEOUT", scope, "no answer"),

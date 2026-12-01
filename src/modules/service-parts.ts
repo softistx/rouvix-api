@@ -1,10 +1,11 @@
 import type { AppMongo } from "@/config/db";
+import { AccountsService, ProfileService, SignInService } from "./accounts";
 import { RemotePhotoGuard, SuggestionsService, UsageService } from "./ai";
 import { AlertChecksService, AlertsService } from "./alerts";
 import { ClaimsService } from "./claims";
-import type {
-  CategoriesService,
-  CountriesService,
+import {
+  type CategoriesService,
+  type CountriesService,
   SafePlacesService,
 } from "./config";
 import {
@@ -32,6 +33,11 @@ import {
   SettingsService,
 } from "./notifications";
 
+import {
+  MembersService,
+  OrganisationRelations,
+  OrganisationsService,
+} from "./organisations";
 import type { ServiceDeps } from "./services";
 
 // The notifications module's services: the three an account reads and writes,
@@ -167,43 +173,59 @@ export function photoServices(
   return new PhotosService(mongo, deps.media, documents, pause);
 }
 
-// The chat of an accepted claim, masked: display names and trust come from
-// janus through ports.
-export function conversationsServices(
+// The chat of an accepted claim and the handover that follows it: masked
+// conversations (display names and trust come from janus through ports), the
+// handover of the item with its safe places, and the reviews. `matches` is
+// read when a handover settles, after every service exists.
+export function chatServices(
   mongo: AppMongo,
   deps: ServiceDeps,
-  notifier: ReturnType<typeof notificationsServices>["notifier"],
+  parts: {
+    countries: CountriesService;
+    listings: ListingsService;
+    matches: () => MatchesService;
+    notifier: ReturnType<typeof notificationsServices>["notifier"];
+  },
 ) {
-  return new ConversationsService(mongo, {
+  const { notifier, listings } = parts;
+  const conversations = new ConversationsService(mongo, {
     directory: janusDirectory(deps.auth),
+    uploads: listings,
     trust: janusTrustScores(deps.auth, LOW_TRUST),
     notifier,
     background: deps.background,
     now: deps.now,
   });
+  const safePlaces = new SafePlacesService(mongo, parts.countries);
+  const handovers = new HandoversService(mongo, {
+    safePlaces,
+    listings,
+    matches: { settleFound: (id) => parts.matches().settleFound(id) },
+    notifier,
+    background: deps.background,
+    vault: deps.vault,
+    now: deps.now,
+  });
+  const reviews = new ReviewsService(mongo, {
+    directory: janusDirectory(deps.auth),
+    now: deps.now,
+  });
+  return { conversations, handovers, reviews, safePlaces };
 }
 
-// The handover of a conversation's item and the reviews that follow it.
-export function handoversServices(
-  mongo: AppMongo,
-  deps: ServiceDeps,
-  parts: {
-    safePlaces: SafePlacesService;
-    listings: ListingsService;
-    matches: MatchesService;
-    notifier: ReturnType<typeof notificationsServices>["notifier"];
-  },
-) {
+// Who the viewer is: the accounts and sign-in over janus, the profile, and the
+// organisations with their members.
+export function accountServices(mongo: AppMongo, deps: ServiceDeps) {
+  const relations = new OrganisationRelations(deps.auth);
   return {
-    handovers: new HandoversService(mongo, {
-      ...parts,
+    accounts: new AccountsService(deps.auth),
+    signIn: new SignInService(deps.auth, {
+      sms: deps.sms,
       background: deps.background,
-      vault: deps.vault,
       now: deps.now,
     }),
-    reviews: new ReviewsService(mongo, {
-      directory: janusDirectory(deps.auth),
-      now: deps.now,
-    }),
+    profile: new ProfileService(deps.auth),
+    organisations: new OrganisationsService(mongo, deps.auth, relations),
+    members: new MembersService(mongo, relations, deps.now),
   };
 }

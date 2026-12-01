@@ -71,6 +71,14 @@ extend type Mutation {
   """
   acceptHandover(conversationId: ID!): HandoverAcceptance!
   """
+  The claimant lost the code: a new one is shown once and the old one stops
+  working, the tries start again. Only while the handover is agreed
+  (`handovers.errors.not-agreed` 409), by its claimant
+  (`handovers.errors.not-claimant` 403). Counted against the account's
+  `claim-write` budget (`throttle.errors.too-many` 429).
+  """
+  reissueHandoverCode(conversationId: ID!): HandoverAcceptance!
+  """
   The finder confirms with the code read out by the claimant: five tries
   (`handovers.errors.code-invalid` 403 with the tries left, then
   `handovers.errors.code-attempts` 403). A good code closes the item as

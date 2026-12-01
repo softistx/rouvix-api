@@ -13,7 +13,6 @@ import {
   notParticipant,
 } from "../conversations.errors";
 import type { Directory, TrustScores } from "../conversations.janus";
-import { CHAT_PHOTO_KIND } from "../conversations.media";
 import {
   asksForMoney,
   MESSAGES_PAGE,
@@ -25,12 +24,19 @@ import { anonymousName } from "../conversations.texts";
 import { isParticipant, otherOf } from "../conversations.utils";
 import type { conversations, messages } from "../models";
 import { ConversationReports } from "./conversation-reports.service";
+import { MessageStore } from "./message-store.service";
 
 export type ConversationDocument = ReadDocumentOf<typeof conversations>;
 export type MessageDocument = ReadDocumentOf<typeof messages>;
 
 export interface ConversationsDeps {
   directory: Directory;
+  // The upload row of a chat photo's key (the listings module's).
+  uploads: {
+    upload(
+      key: string,
+    ): Promise<{ accountId: string; kind: string } | undefined>;
+  };
   trust: TrustScores;
   notifier: Pick<NotifyService, "notify">;
   background: { run(name: string, task: () => Promise<unknown>): void };
@@ -53,12 +59,14 @@ export interface AcceptedClaim {
 // guard's, asked before any call here that reads.
 export class ConversationsService {
   private readonly reports: ConversationReports;
+  private readonly messageStore: MessageStore;
 
   constructor(
     private readonly mongo: AppMongo,
     private readonly deps: ConversationsDeps,
   ) {
     this.reports = new ConversationReports(mongo, deps.now);
+    this.messageStore = new MessageStore(mongo, deps);
   }
 
   find(id: string) {
@@ -74,6 +82,15 @@ export class ConversationsService {
       limit: 50,
       sort: { updatedAt: -1 },
     });
+  }
+
+  // The claims, among `claimIds`, that already have a conversation.
+  async openedClaims(claimIds: ObjectId[]) {
+    const rows = await this.mongo.db.conversations.findMany({
+      filter: { claimId: { $in: claimIds } },
+      limit: claimIds.length,
+    });
+    return new Set(rows.map((row) => row.claimId.toHexString()));
   }
 
   // The conversation of an accepted claim, opened once whatever the races: a
@@ -141,7 +158,7 @@ export class ConversationsService {
   ) {
     const issues = messageIssues(input);
     if (issues.length === 0 && input.photoKey) {
-      if (!(await this.photoIsFree(viewer, input.photoKey))) {
+      if (!(await this.messageStore.photoIsFree(viewer, input.photoKey))) {
         issues.push({ path: "photoKey", code: "validation.errors.invalid" });
       }
     }
@@ -152,11 +169,9 @@ export class ConversationsService {
     if (refusesContact(text, conversation.messageCount, lowTrust)) {
       throw blockedContent();
     }
-    await this.reserve(conversation);
+    await this.messageStore.reserve(conversation);
     const flagged = asksForMoney(text);
-    const message = await this.mongo.as(viewer.id).db.messages.create({
-      conversationId: conversation._id,
-      senderId: viewer.id,
+    const message = await this.messageStore.store(viewer, conversation, {
       text,
       photoKey: input.photoKey ?? null,
       flagged,
@@ -204,36 +219,6 @@ export class ConversationsService {
     const blocked = await this.find(conversation._id.toHexString());
     if (blocked === undefined) throw notParticipant();
     return blocked;
-  }
-
-  // The counter moves only while the conversation is open: a block that
-  // landed first refuses the message.
-  private async reserve(conversation: ConversationDocument) {
-    const now = this.deps.now();
-    const row = await this.mongo.db.conversations.raw.findOneAndUpdate(
-      { _id: conversation._id, status: "OPEN" },
-      {
-        $inc: { messageCount: 1 },
-        $set: { lastMessageAt: now, updatedAt: now },
-      },
-      { returnDocument: "after" },
-    );
-    if (row === null) throw conversationBlocked();
-  }
-
-  // A photo key is the sender's own chat upload, on no message yet.
-  private async photoIsFree(viewer: Viewer, key: string) {
-    const upload = await this.mongo.db.listingUploads.findById(key);
-    if (
-      upload === undefined ||
-      upload.accountId !== viewer.id ||
-      upload.kind !== CHAT_PHOTO_KIND
-    ) {
-      return false;
-    }
-    return (
-      (await this.mongo.db.messages.findFirst({ photoKey: key })) === undefined
-    );
   }
 
   // Tells the other side of a new message, in the background: a notice names

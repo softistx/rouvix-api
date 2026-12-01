@@ -75,6 +75,13 @@ const ACCEPT = graphql(`
     }
   }
 `);
+const REISSUE = graphql(`
+  mutation ChatReissue($conversationId: ID!) {
+    reissueHandoverCode(conversationId: $conversationId) {
+      code handover { status }
+    }
+  }
+`);
 const CONFIRM = graphql(`
   mutation ChatConfirm($conversationId: ID!, $code: String!) {
     confirmHandover(conversationId: $conversationId, code: $code) {
@@ -471,6 +478,42 @@ describe("a handover", () => {
           .query(CONFIRM, { variables: { conversationId, code } }),
       ),
     ).toBe("handovers.errors.code-attempts");
+  });
+
+  test("a lost code is reissued by the claimant: the old one stops, the tries start again", async () => {
+    const { finder, claimant, conversationId, code } = await agreed();
+    const wrong = code === "000000" ? "000001" : "000000";
+    for (let n = 0; n < 5; n++) {
+      await kit
+        .client(finder.token)
+        .query(CONFIRM, { variables: { conversationId, code: wrong } });
+    }
+    const denied = await kit
+      .client(finder.token)
+      .query(REISSUE, { variables: { conversationId } });
+    expect(codeOf(denied)).toBe("handovers.errors.not-claimant");
+    const fresh = await kit
+      .client(claimant.token)
+      .query(REISSUE, { variables: { conversationId } });
+    const next = fresh.data?.reissueHandoverCode.code as string;
+    expect(next).toMatch(/^\d{6}$/);
+    if (next !== code) {
+      expect(
+        codeOf(
+          await kit
+            .client(finder.token)
+            .query(CONFIRM, { variables: { conversationId, code } }),
+        ),
+      ).toBe("handovers.errors.code-invalid");
+    }
+    const done = await kit
+      .client(finder.token)
+      .query(CONFIRM, { variables: { conversationId, code: next } });
+    expect(done.data?.confirmHandover.status).toBe("CONFIRMED");
+    const again = await kit
+      .client(claimant.token)
+      .query(REISSUE, { variables: { conversationId } });
+    expect(codeOf(again)).toBe("handovers.errors.not-agreed");
   });
 
   test("a review needs a confirmed handover", async () => {

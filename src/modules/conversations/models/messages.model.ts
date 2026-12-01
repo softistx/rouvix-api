@@ -26,6 +26,12 @@ export const messages = defineCollection({
   timestamps: true,
   indexes: [
     { key: { conversationId: 1, _id: -1 }, name: "messages_conversation" },
-    { key: { photoKey: 1 }, name: "messages_photo", sparse: true },
+    // Unique: a chat photo is on one message, whatever the races.
+    {
+      key: { photoKey: 1 },
+      name: "messages_photo",
+      unique: true,
+      partialFilterExpression: { photoKey: { $type: "string" } },
+    },
   ],
 });

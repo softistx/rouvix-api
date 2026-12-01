@@ -26,4 +26,9 @@ export class HandoverLimits {
     );
     return row?.count ?? 1;
   }
+
+  // A new code starts the count again.
+  async reset(handoverId: ObjectId) {
+    await this.mongo.db.handoverAttempts.raw.deleteOne({ handoverId });
+  }
 }

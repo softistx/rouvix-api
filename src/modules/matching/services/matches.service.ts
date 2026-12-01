@@ -60,7 +60,9 @@ export class MatchesService {
   }
 
   // The found listing was handed over: its pairs are claimed, once each
-  // (`claimedAt` keeps the first instant). Never throws at the caller.
+  // (`claimedAt` keeps the first instant). A write failure is thrown: the
+  // handover's settle step logs it and goes on, with no retry (the retention
+  // sweep of softistx/rouvix-api#14 is where a missed pair is caught).
   async settleFound(foundId: ObjectId): Promise<void> {
     const now = this.now();
     await this.mongo.db.matches.raw.updateMany(

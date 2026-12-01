@@ -45,23 +45,35 @@ export const refusesContact = (
 ): boolean => (lowTrust || sent < GUARDED_MESSAGES) && containsContact(text);
 
 const MONEY_WORDS: readonly RegExp[] = [
-  /\b(mobile money|momo|orange money|mtn money|moov money|wave|airtel money|mpesa|m-pesa|western union|moneygram|paypal|cashapp|binance|bitcoin|usdt|crypto)\b/,
+  // `wave` alone is a verb: it names the service only with money or its
+  // country around it.
+  /\bwave (ci|money|cote d'ivoire|senegal)\b|\b(money|argent|fcfa|envoie\w*|vire\w*|paie\w*|paye\w*|payer|transfer\w*|deposit|depose\w*|send|pay)\b.{0,30}\bwave\b/,
+  /\b(mobile money|momo|orange money|mtn money|moov money|airtel money|mpesa|m-pesa|western union|moneygram|paypal|cashapp|binance|bitcoin|usdt|crypto)\b/,
   /\b(envoie|envoyez|envoyer|vire|virez|virer|transfere|transferez|transferer|depose|deposez|deposer|paie|paye|payez|payer|rembourse|remboursez)\b.{0,30}\b(argent|somme|frais|fcfa|francs?|euros?|dollars?|credit|recharge|unites?|montant|caution|avance)\b/,
-  /\b(argent|somme|frais|caution|avance|recompense|rancon)\b.{0,30}\b(avant|d'abord|d abord|pour (vous )?(envoyer|livrer|expedier|debloquer))\b/,
+  /\b(argent|somme|frais|caution|recompense|rancon)\b.{0,30}\b(avant|d'abord|d abord|pour (vous )?(envoyer|livrer|expedier|debloquer))\b/,
   /\b(send|sent|wire|transfer|deposit|pay)\b.{0,30}\b(money|cash|fee|fees|funds|payment|deposit|reward|credit|airtime)\b/,
-  /\b(money|fees?|payment|deposit|shipping|customs|courier)\b.{0,30}\b(first|upfront|in advance|before)\b/,
+  /\b(money|fees?|payment|deposit|shipping|customs)\b.{0,30}\b(first|upfront|in advance|before)\b/,
   /\b(gift ?cards?|carte cadeau|recharge (orange|mtn|moov))\b/,
 ];
 const AMOUNT =
   /\b\d[\d .,]{0,10}\s?(fcfa|f cfa|cfa|xaf|xof|francs?|euros?|dollars?|usd|eur|k fcfa)\b|[€$]\s?\d|\b\d[\d .,]*\s?[€$]/;
 
+// An amount counts only beside a word that asks for it or sends it: "it cost
+// 20 €" is a price, "send 20 €" is a request.
+const REQUEST =
+  /\b(envoie\w*|vire\w*|paie\w*|paye\w*|payer|depose\w*|transfere\w*|rembours\w*|donne\w*|besoin|faut|reward|recompense|rancon|send|sent|pay|wire|transfer|deposit|give|need|owe)\b/;
+
 // Whether a message asks for money (fr and en): a mobile-money or transfer
 // service named, a verb of sending paired with money, an advance asked
-// before the handover, or an amount. A false positive costs a warning on a
-// delivered message, a miss costs a scam, so the patterns lean wide.
+// before the handover, or an amount together with a word that asks for it.
+// A false positive costs a warning on a delivered message, a miss costs a
+// scam, so the patterns lean wide, but never on a bare amount or a bare verb.
 export function asksForMoney(text: string): boolean {
   const flat = plain(text);
-  return MONEY_WORDS.some((pattern) => pattern.test(flat)) || AMOUNT.test(flat);
+  return (
+    MONEY_WORDS.some((pattern) => pattern.test(flat)) ||
+    (AMOUNT.test(flat) && REQUEST.test(flat))
+  );
 }
 
 export interface MessageInput {

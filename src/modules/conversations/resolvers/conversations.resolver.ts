@@ -1,16 +1,18 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import { throttleMessageWrite } from "../conversations.guards";
+import {
+  throttleMessageWrite,
+  throttleReportWrite,
+} from "../conversations.guards";
 import { scamNotice } from "../conversations.texts";
-import { conversationOf } from "./support";
+import { conversationOf, conversationsOf } from "./support";
 
 // Every operation calls its guard first: the signed-in account, and for a
 // conversation, that it is one of its two sides. Nothing returned names the
 // other side but a display name and a badge.
 export const conversationResolvers: Resolvers = {
   Query: {
-    myConversations: (_, __, ctx) =>
-      ctx.services.conversations.mine(requireUser(ctx)),
+    myConversations: (_, __, ctx) => conversationsOf(ctx),
     conversation: async (_, { id }, ctx) =>
       (await conversationOf(ctx, id)).conversation,
   },
@@ -27,6 +29,7 @@ export const conversationResolvers: Resolvers = {
       });
     },
     reportMessage: async (_, { conversationId, messageId }, ctx) => {
+      await throttleReportWrite(ctx, requireUser(ctx).id);
       const { viewer, conversation } = await conversationOf(
         ctx,
         conversationId,

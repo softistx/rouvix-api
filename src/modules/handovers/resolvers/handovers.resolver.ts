@@ -1,6 +1,7 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { conversationOf } from "@/modules/conversations/resolvers/support";
+import { throttleCodeReissue } from "../handovers.guards";
 import { handoverOf, listingOfConversation } from "./support";
 
 // Every operation calls its guard first (`conversationOf`: a signed-in side of
@@ -27,6 +28,11 @@ export const handoverResolvers: Resolvers = {
     acceptHandover: async (_, { conversationId }, ctx) => {
       const { viewer, handover } = await handoverOf(ctx, conversationId);
       return ctx.services.handovers.accept(viewer, handover);
+    },
+    reissueHandoverCode: async (_, { conversationId }, ctx) => {
+      const { viewer, handover } = await handoverOf(ctx, conversationId);
+      await throttleCodeReissue(ctx, viewer.id);
+      return ctx.services.handovers.reissueCode(viewer, handover);
     },
     confirmHandover: async (_, { conversationId, code }, ctx) => {
       const { viewer, handover } = await handoverOf(ctx, conversationId);

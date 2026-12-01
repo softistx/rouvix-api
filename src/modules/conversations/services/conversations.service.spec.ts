@@ -4,6 +4,7 @@ import type { Viewer } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { clearDatabase } from "~/db";
 import { refusal } from "~/refusals";
+import { CHAT_PHOTO_KIND } from "../conversations.media";
 import { ConversationsService } from "./conversations.service";
 
 const F = "11111111-0000-7000-8000-111111111111";
@@ -14,8 +15,10 @@ const as = (id: string, locale = "fr") => ({ id, locale }) as unknown as Viewer;
 let low: Set<string>;
 let names: Record<string, string | null>;
 let notified: string[];
+let uploadRows: Record<string, { accountId: string; kind: string }>;
 const service = () =>
   new ConversationsService(mongo, {
+    uploads: { upload: async (key) => uploadRows[key] },
     directory: {
       profile: async (id) =>
         id in names
@@ -39,6 +42,7 @@ beforeEach(async () => {
   low = new Set();
   names = { [F]: "Awa", [C]: "Jean" };
   notified = [];
+  uploadRows = {};
 });
 
 const claim = () => ({
@@ -63,6 +67,16 @@ describe("open", () => {
       status: "OPEN",
       messageCount: 0,
     });
+  });
+});
+
+describe("openedClaims", () => {
+  test("lists the claims that already have a conversation", async () => {
+    const s = service();
+    const [a, b] = [claim(), claim()];
+    await s.open(F, a);
+    const opened = await s.openedClaims([a._id, b._id]);
+    expect([...opened]).toEqual([a._id.toHexString()]);
   });
 });
 
@@ -128,6 +142,49 @@ describe("send", () => {
     expect(await code(s.send(as(C), chat, { text: "", photoKey: key }))).toBe(
       "validation.errors.invalid-input",
     );
+  });
+
+  test("two parallel sends of one photo key leave one message and one count", async () => {
+    const s = service();
+    const chat = await s.open(F, claim());
+    const key = "66666666-0000-7000-8000-666666666666";
+    uploadRows[key] = { accountId: C, kind: CHAT_PHOTO_KIND };
+    const results = await Promise.allSettled([
+      s.send(as(C), chat, { text: "", photoKey: key }),
+      s.send(as(C), chat, { text: "", photoKey: key }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await mongo.db.messages.count({ photoKey: key })).toBe(1);
+    expect(
+      (await mongo.db.conversations.findById(chat._id))?.messageCount,
+    ).toBe(1);
+  });
+
+  test("a message that fails to store gives its reservation back, a photo already used is invalid", async () => {
+    const s = service();
+    const chat = await s.open(F, claim());
+    const key = "77777777-0000-7000-8000-777777777777";
+    uploadRows[key] = { accountId: C, kind: CHAT_PHOTO_KIND };
+    await mongo.db.messages.create({
+      conversationId: chat._id,
+      senderId: C,
+      text: "",
+      photoKey: key,
+      flagged: false,
+    });
+    // The pre-check sees the message; take it away from the pre-check only.
+    const original = mongo.db.messages.findFirst;
+    mongo.db.messages.findFirst = (async () => undefined) as never;
+    try {
+      expect(await code(s.send(as(C), chat, { text: "", photoKey: key }))).toBe(
+        "validation.errors.invalid-input",
+      );
+    } finally {
+      mongo.db.messages.findFirst = original;
+    }
+    expect(
+      (await mongo.db.conversations.findById(chat._id))?.messageCount,
+    ).toBe(0);
   });
 
   test("a money request is delivered, flagged and reported", async () => {

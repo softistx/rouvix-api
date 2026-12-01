@@ -138,6 +138,25 @@ export class HandoversService {
     return { handover: agreed, code };
   }
 
+  // The claimant lost the code: while the handover is AGREED, one conditional
+  // write replaces its hash, which revokes the old code, and the tries
+  // counter starts again. The new code is returned once.
+  async reissueCode(viewer: Viewer, handover: HandoverDocument) {
+    if (handover.claimantId !== viewer.id) throw notClaimant();
+    const code = newCode();
+    const changed = await this.mongo
+      .as(viewer.id)
+      .db.handovers.updateMany(
+        { _id: handover._id, status: "AGREED" },
+        { codeHash: this.hashOf(handover, code) },
+      );
+    if (changed === 0) throw notAgreed();
+    await this.limits.reset(handover._id);
+    const current = await this.mongo.db.handovers.findById(handover._id);
+    if (current === undefined) throw notAgreed();
+    return { handover: current, code };
+  }
+
   // The finder confirms with the code the claimant reads out. The attempt is
   // reserved before the comparison: past the fifth, nothing is compared. A
   // good code is the one conditional write AGREED to CONFIRMED, then the

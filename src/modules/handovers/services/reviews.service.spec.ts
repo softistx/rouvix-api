@@ -137,6 +137,27 @@ describe("the finder badge", () => {
     expect(badges.at(-1)).toEqual([F, false]);
   });
 
+  test("counts the reviews received as a finder only, never those received as a claimant", async () => {
+    // F finds three items (4 stars each) and claims one, where F is reviewed
+    // 1 star as a claimant; a fourth finder review then refreshes the badge:
+    // it stays earned (4 on average over the finder reviews alone).
+    const found = [await handover(), await handover(), await handover()];
+    for (const h of found) await service().create(as(C), h, { stars: 4 });
+    const claimed = await handover({ finderId: X });
+    await mongo.db.handovers.updateMany(
+      { _id: claimed._id },
+      { claimantId: F },
+    );
+    const asClaimant = (await mongo.db.handovers.findById(
+      claimed._id,
+    )) as NonNullable<Awaited<ReturnType<typeof mongo.db.handovers.findById>>>;
+    await service().create(as(X), asClaimant, { stars: 1 });
+    badges.length = 0;
+    const another = await handover();
+    await service().create(as(C), another, { stars: 4 });
+    expect(badges.at(-1)).toEqual([F, true]);
+  });
+
   test("a janus failure is logged, never thrown", async () => {
     const h = await handover();
     const original = console.error;

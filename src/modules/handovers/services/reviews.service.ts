@@ -76,21 +76,24 @@ export class ReviewsService {
   }
 
   // The finder's badge: three confirmed handovers as finder and an average of
-  // four stars or more over the reviews received.
+  // four stars or more over the reviews received for THOSE handovers. What
+  // the account received as a claimant never counts, and there is no sample:
+  // one review per side and handover bounds the set by the handovers.
   private async refreshBadge(finderId: string) {
     try {
-      const [done, received] = await Promise.all([
-        this.mongo.db.handovers.count({ finderId, status: "CONFIRMED" }),
-        this.mongo.db.reviews.findMany({
-          filter: { toId: finderId },
-          limit: 500,
-          sort: { createdAt: -1 },
-        }),
-      ]);
+      const done = await this.mongo.db.handovers.raw
+        .find({ finderId, status: "CONFIRMED" }, { projection: { _id: 1 } })
+        .toArray();
+      const received = await this.mongo.db.reviews.raw
+        .find(
+          { toId: finderId, handoverId: { $in: done.map((one) => one._id) } },
+          { projection: { stars: 1 } },
+        )
+        .toArray();
       const stars = received.map((review) => review.stars);
       await this.deps.directory.setFinderBadge(
         finderId,
-        badgeEarned(done, stars),
+        badgeEarned(done.length, stars),
       );
     } catch (error) {
       console.error(`rouvix-api: finder badge of ${finderId} failed:`, error);

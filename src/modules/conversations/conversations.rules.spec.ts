@@ -76,6 +76,8 @@ describe("asksForMoney", () => {
     "I need $20 for the courier",
     "paye 2000 francs",
     "wire the deposit now",
+    "send it on wave ci",
+    "envoie sur wave stp",
   ];
   const fine = [
     "je suis devant la gare",
@@ -86,6 +88,10 @@ describe("asksForMoney", () => {
     "is it the red wallet?",
     "j'ai 3 enfants et un chien",
     "la carte est dans la poche",
+    "I'll wave",
+    "je suis en avance, avant la gare",
+    "I'll drop it at the courier first",
+    "it cost 20 €",
   ];
   test.each(asks)("%s asks for money", (text) => {
     expect(asksForMoney(text)).toBe(true);

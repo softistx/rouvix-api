@@ -1193,6 +1193,14 @@ type Mutation {
   """
   proposeHandover(at: DateTime!, conversationId: ID!, safePlaceId: ID!): Handover!
   """
+  The claimant lost the code: a new one is shown once and the old one stops
+  working, the tries start again. Only while the handover is agreed
+  (`handovers.errors.not-agreed` 409), by its claimant
+  (`handovers.errors.not-claimant` 403). Counted against the account's
+  `claim-write` budget (`throttle.errors.too-many` 429).
+  """
+  reissueHandoverCode(conversationId: ID!): HandoverAcceptance!
+  """
   Rejects a waiting claim on a listing the viewer may edit, and tells the claimant.
   """
   rejectClaim(id: ID!): ClaimReview!

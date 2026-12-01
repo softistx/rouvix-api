@@ -178,7 +178,64 @@ describe("accept", () => {
   });
 });
 
+describe("reissueCode", () => {
+  test("a lost code is replaced after five failed tries, and the old one is refused", async () => {
+    const { s, handover, secret } = await agreed();
+    const wrong = secret === "000000" ? "000001" : "000000";
+    for (let n = 0; n < 5; n++) {
+      await refusal(s.confirm(as(F), handover, wrong));
+    }
+    expect(await code(s.confirm(as(F), handover, secret))).toBe(
+      "handovers.errors.code-attempts",
+    );
+    const fresh = await s.reissueCode(as(C), handover);
+    expect(fresh.code).toMatch(/^\d{6}$/);
+    expect(fresh.handover.status).toBe("AGREED");
+    const again = await mongo.db.handovers.findById(handover._id);
+    if (again === undefined) throw new Error("no handover");
+    if (fresh.code !== secret) {
+      expect(await code(s.confirm(as(F), again, secret))).toBe(
+        "handovers.errors.code-invalid",
+      );
+    }
+    const done = await s.confirm(as(F), again, fresh.code);
+    expect(done.status).toBe("CONFIRMED");
+  });
+
+  test("only the claimant, only while agreed", async () => {
+    const { s, handover } = await agreed();
+    expect(await code(s.reissueCode(as(F), handover))).toBe(
+      "handovers.errors.not-claimant",
+    );
+    const chat = await conversation();
+    const proposed = await s.propose(as(F), chat, {
+      safePlaceId: place(),
+      at: tomorrow(),
+    });
+    expect(await code(s.reissueCode(as(C), proposed))).toBe(
+      "handovers.errors.not-agreed",
+    );
+    await mongo.db.handovers.updateMany(
+      { _id: handover._id },
+      { status: "CONFIRMED", confirmedAt: new Date() },
+    );
+    expect(await code(s.reissueCode(as(C), handover))).toBe(
+      "handovers.errors.not-agreed",
+    );
+  });
+});
+
 describe("confirm", () => {
+  test("a blocked conversation stays recoverable: the code still confirms", async () => {
+    const { s, handover, secret } = await agreed();
+    await mongo.db.conversations.updateMany(
+      { _id: handover.conversationId },
+      { status: "BLOCKED", blockedBy: C },
+    );
+    const done = await s.confirm(as(F), handover, secret);
+    expect(done.status).toBe("CONFIRMED");
+  });
+
   test("a good code confirms, closes the listing and settles the match", async () => {
     const { s, handover, secret } = await agreed();
     const done = await s.confirm(as(F), handover, secret);
