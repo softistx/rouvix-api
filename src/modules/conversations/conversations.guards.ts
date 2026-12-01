@@ -26,18 +26,16 @@ export async function throttleReportWrite(
 }
 
 // The side of a conversation (or of a handover, which has the same sides) the
-// viewer is on, or null for an outsider. The account itself first; then, when
-// the item is in an organisation's register, any of its agents is the finder
-// side (spec §5.12), so the colleagues of the agent who accepted share the
-// chat and the handover. The one place the rule is written.
+// viewer is on, or null for an outsider. When the item is in an organisation's
+// register (`orgId`), the finder side is only its agents, asked of janus now:
+// the account that accepted the claim keeps nothing once removed. Otherwise
+// the accounts themselves. The one place the rule is written.
 export async function sideOf(
   access: Pick<Access, "isOrgAgent">,
   viewer: Viewer,
   sides: Sides & { orgId: ObjectId | null },
 ): Promise<Side | null> {
-  const own = ownSide(sides, viewer.id);
-  if (own !== null) return own;
-  return sides.orgId !== null && (await access.isOrgAgent(viewer, sides.orgId))
-    ? "FINDER"
-    : null;
+  if (sides.orgId === null) return ownSide(sides, viewer.id);
+  if (sides.claimantId === viewer.id) return "CLAIMANT";
+  return (await access.isOrgAgent(viewer, sides.orgId)) ? "FINDER" : null;
 }

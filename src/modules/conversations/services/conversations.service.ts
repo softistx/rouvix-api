@@ -96,7 +96,7 @@ export class ConversationsService {
     return this.mongo.db.conversations.findMany({
       filter: {
         $or: [
-          { finderId: viewer.id },
+          { finderId: viewer.id, orgId: null },
           { claimantId: viewer.id },
           ...(orgIds.length > 0 ? [{ orgId: { $in: orgIds } }] : []),
         ],
