@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { createMemoryMailer } from "@softistx/mail";
 import { viewerOf } from "@/auth/access";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
 import { refusal } from "~/refusals";
-import { memorySmsSender } from "~/sms";
 import { AccountsService } from "./accounts.service";
 
 let kit: AuthApp;
@@ -14,10 +12,7 @@ let accounts: AccountsService;
 beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
-  accounts = new AccountsService(kit.auth, {
-    sms: memorySmsSender(),
-    mailer: createMemoryMailer(),
-  });
+  accounts = new AccountsService(kit.auth);
 });
 
 describe("ensurePlatformAdmin", () => {

@@ -1,7 +1,16 @@
 // The Throttle port (spec §3): how many reads an address may make. It is passed
 // explicitly, never defaulted: src/app.ts chooses the adapter, a spec gives its
 // own. A scope is one budget; a key is who it counts (an address).
-export type ThrottleScope = "visitor-read";
+//
+// `visitor-read` counts a public read per address and fails open. The three
+// sign-in scopes (src/throttle/sign-in.ts) guard an SMS that costs money and a
+// code that opens a session: they fail CLOSED, a counter that cannot answer
+// refuses the call.
+export type ThrottleScope =
+  | "visitor-read"
+  | "sign-in-phone"
+  | "sign-in-client"
+  | "sign-in-confirm";
 
 export interface ThrottleVerdict {
   allowed: boolean;

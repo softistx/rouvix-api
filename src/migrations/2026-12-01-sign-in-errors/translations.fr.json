@@ -1,0 +1,6 @@
+{
+  "accounts.errors.invalid-phone": "Ce numéro n'est pas valide. Saisissez-le en entier, avec l'indicatif du pays (+237…).",
+  "accounts.errors.channel-unavailable": "Ce moyen de recevoir un code n'est pas encore disponible. Demandez le code par SMS.",
+  "accounts.errors.code-invalid": "Ce code n'est pas le bon. Vérifiez-le\u00a0: {attemptsLeft, plural, one {il vous reste # essai} other {il vous reste # essais}}.",
+  "accounts.errors.code-expired": "Ce code n'est plus valable. Demandez-en un nouveau."
+}

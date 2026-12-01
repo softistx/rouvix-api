@@ -110,7 +110,12 @@ type Account {
   """ISO 3166-1 alpha-2."""
   countryCode: String!
   createdAt: DateTime!
-  displayName: String!
+  """
+  The name the account gave at its first sign-in; null while it has not (a new
+  account is told so by `SignInStatus.DISPLAY_NAME_REQUIRED`: `updateProfile`
+  names it).
+  """
+  displayName: String
   """
   The account's own e-mail address, once one is saved. Shown to its holder
   only, like the phone; never public. The notices' e-mail copies go to it when
@@ -797,6 +802,15 @@ type Mutation {
   """
   closeListing(id: ID!, reason: CloseReason!): Listing!
   """
+  Checks the code (six digits, five attempts, ten minutes) against the
+  challenge `requestSignInCode` answered and opens the session; a number nobody
+  held is signed up. `displayName` names a new account, ignored for one that has
+  a name. Public, counted per address. Refusals: `accounts.errors.code-invalid`
+  (401, `attemptsLeft`), `accounts.errors.code-expired` (400: ask a new code),
+  `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
+  """
+  confirmSignInCode(challenge: String! @constraint(minLength: 8, maxLength: 200), code: String! @constraint(pattern: "^[0-9]{6}$"), displayName: String @constraint(minLength: 1, maxLength: 60), phone: PhoneNumber!): SignInResult!
+  """
   Makes an organisation, its creator becoming its administrator. Needs a signed-in,
   unsuspended account. Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
   """
@@ -853,6 +867,15 @@ type Mutation {
   """
   removeMember(memberId: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): ID!
   """
+  Asks for a sign-in code: sign-in and sign-up are one flow (spec §5.1). Public,
+  and counted per address and per number, failing closed (`throttle.errors.too-many`,
+  429). The same answer whoever holds the number; the code goes by SMS in the
+  background. Refusals: `accounts.errors.invalid-phone` and `accounts.errors.unknown-country`
+  (400, `phone`),
+  `accounts.errors.channel-unavailable` (400, `channel`).
+  """
+  requestSignInCode(channel: SignInChannel!, phone: PhoneNumber!): SignInCodeSent!
+  """
   Makes or replaces a category (stated whole). Needs the platform admin. A parent
   that is unknown, not a root, the category itself, or of another document-ness
   is `config.errors.category-parent-invalid` on `parent`.
@@ -872,6 +895,11 @@ type Mutation {
   for the last administrator being demoted.
   """
   setMemberRole(memberId: ID!, role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): Member!
+  """
+  Ends the session the request signed in with; false when it has none. Needs
+  no guard beyond a session.
+  """
+  signOut: Boolean!
   """
   Subscribes the browser to Web Push; an endpoint belongs to one account (the
   last to subscribe), and ten browsers at most are kept per account. 503
@@ -903,6 +931,11 @@ type Mutation {
   `listings.errors.invalid-status` (409) for a listing past editing.
   """
   updateListing(id: ID!, input: ListingContentInput!, publish: Boolean! = false, version: Int!): Listing!
+  """
+  Changes the signed-in account's own profile. Needs a signed-in, unsuspended
+  account.
+  """
+  updateProfile(input: UpdateProfileInput!): Account!
   """
   Replaces a safe place's fields (stated whole). Needs the platform admin; the
   refusals of `createSafePlace`, `config.errors.safe-place-not-found` (404), and,
@@ -1393,6 +1426,61 @@ type Settings {
   pushPreviews: Boolean!
 }
 
+"""How a sign-in code reaches its holder (spec §5.1)."""
+enum SignInChannel {
+  """
+  An e-mail to the account's verified address. Not served yet: it waits for
+  janus (`accounts.errors.channel-unavailable`, 400).
+  """
+  EMAIL
+  """A text message to the phone number."""
+  SMS
+}
+
+"""
+What `requestSignInCode` answers, the same for a number an account holds, one
+nobody holds and a suspended account's. The code itself is never returned.
+"""
+type SignInCodeSent {
+  """
+  The secret the code is checked against, opaque: keep it with the visitor
+  (the BFF's own cookie, never a URL, never a log) and send it back with the
+  code. A new request makes the previous challenge useless.
+  """
+  challenge: String!
+  channel: SignInChannel!
+  """When the code stops working, 10 minutes after the request."""
+  expiresAt: DateTime!
+  """
+  Seconds before a new code should be asked (a hint: the limits are the server's).
+  """
+  resendAfter: Int!
+}
+
+"""
+The session a sign-in opened. The BFF keeps `token` in its own cookie and sends
+it as `Authorization: Bearer` after.
+"""
+type SignInResult {
+  """When the session ends, unless the account keeps using it (it renews)."""
+  expiresAt: DateTime!
+  status: SignInStatus!
+  """The session's bearer token, shown once."""
+  token: String!
+}
+
+"""What `confirmSignInCode` opened."""
+enum SignInStatus {
+  """
+  The session is open but the account has no display name yet (a first
+  sign-in that gave none): call `updateProfile` with one. The code is spent: a
+  second `confirmSignInCode` with it is `accounts.errors.code-expired`.
+  """
+  DISPLAY_NAME_REQUIRED
+  """The session is open and the account is named."""
+  SIGNED_IN
+}
+
 """
 The direction of a sort. ASC is the order the sorted field documents as its
 own; DESC is its exact reverse, ties included.
@@ -1445,6 +1533,13 @@ scalar UUIDv4 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
 
 """A version 7 (time-ordered) UUID."""
 scalar UUIDv7 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
+
+"""What `updateProfile` changes: a field left out stays as it is."""
+input UpdateProfileInput {
+  """Not blank, 60 characters at most."""
+  displayName: String @constraint(minLength: 1, maxLength: 60)
+  locale: Language
+}
 
 """The fields given are saved, the others stay."""
 input UpdateSettingsInput {

@@ -1,6 +1,11 @@
 export { throttleVisitor } from "./guard";
 export { boundCounters, redisThrottle } from "./redis-throttle";
 export {
+  phoneKey,
+  throttleSignInConfirm,
+  throttleSignInRequest,
+} from "./sign-in";
+export {
   type Throttle,
   type ThrottleScope,
   type ThrottleVerdict,

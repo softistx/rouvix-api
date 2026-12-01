@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import { countryOf } from "@/modules/accounts/accounts.utils";
 import type { AccountType, Auth } from "./auth";
 
 // Who sends the request: the signed-in janus account, or null. `id` is the
@@ -7,7 +8,8 @@ import type { AccountType, Auth } from "./auth";
 export interface Viewer {
   id: string;
   type: AccountType;
-  name: string;
+  // The display name: null until the first sign-in's name is given.
+  name: string | null;
   phone: string;
   locale: "fr" | "en";
   countryCode: string;
@@ -21,6 +23,8 @@ export interface Viewer {
   // When the request's session ends, after any renewal this request made; null
   // when no session was read (a fake in a spec).
   sessionExpiresAt?: Date | null;
+  // The session the request signed in with, for `signOut`; absent in a fake.
+  sessionId?: string;
 }
 
 // What a viewer may do, from janus's relations: `platform:main` holds the
@@ -79,10 +83,10 @@ export const viewerOf = (
   user: {
     id: string;
     type: AccountType;
-    name: string;
+    name: string | null;
     phone: string;
     locale: "fr" | "en";
-    countryCode: string;
+    countryCode: string | null;
     trustScore: number;
     finderBadge: boolean;
     suspendedAt: string | null;
@@ -90,14 +94,15 @@ export const viewerOf = (
     emailVerifiedAt: string | null;
     createdAt: Date;
   },
-  session?: { expiresAt: Date },
+  session?: { id: string; expiresAt: Date },
 ): Viewer => ({
   id: user.id,
   type: user.type,
   name: user.name,
   phone: user.phone,
   locale: user.locale,
-  countryCode: user.countryCode,
+  // Set by the first sign-in; the number's own country meanwhile.
+  countryCode: user.countryCode ?? countryOf(user.phone) ?? "CM",
   trustScore: user.trustScore,
   finderBadge: user.finderBadge,
   suspendedAt: user.suspendedAt === null ? null : new Date(user.suspendedAt),
@@ -106,6 +111,7 @@ export const viewerOf = (
     user.emailVerifiedAt === null ? null : new Date(user.emailVerifiedAt),
   createdAt: user.createdAt,
   sessionExpiresAt: session?.expiresAt ?? null,
+  ...(session && { sessionId: session.id }),
 });
 
 // The viewer janus authenticates: `Authorization: Bearer`, then

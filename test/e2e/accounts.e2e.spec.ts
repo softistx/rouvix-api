@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { createMemoryMailer } from "@softistx/mail";
 import { AccountsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { fakeE164, signedIn } from "~/fixtures";
+import { accountOf, fakeE164, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
+import { signInWithCode } from "~/sign-in";
 
 // The viewer, the roles and the error catalogue, through the REAL janus.
 
@@ -67,13 +67,16 @@ describe("viewer", () => {
     expect(result.data?.viewer).toBeNull();
   });
 
-  test("is the signed-in account, with its own whole phone, as a USER", async () => {
-    const { account, token } = await signedIn(kit, { name: "Aïcha" });
+  test("is the account signed in with a code, with its own whole phone, as a USER", async () => {
+    const { token } = await signInWithCode(kit, fakeE164(1), {
+      displayName: "Aïcha",
+    });
+    const account = await accountOf(kit, fakeE164(1));
     const result = await kit.client(token).query(VIEWER_QUERY);
     expect(result.data?.viewer).toMatchObject({
       roles: ["USER"],
       account: {
-        id: account.id,
+        id: account?.id,
         displayName: "Aïcha",
         phone: fakeE164(1),
         locale: "FR",
@@ -87,10 +90,7 @@ describe("viewer", () => {
   });
 
   test("a platform admin made by the script holds its roles", async () => {
-    const accounts = new AccountsService(kit.auth, {
-      sms: kit.sms,
-      mailer: createMemoryMailer(),
-    });
+    const accounts = new AccountsService(kit.auth);
     await accounts.ensurePlatformAdmin({ phone: fakeE164(7), name: "Owner" });
     const { token } = await signedIn(kit, { phone: fakeE164(7) });
     const result = await kit.client(token).query(VIEWER_QUERY);

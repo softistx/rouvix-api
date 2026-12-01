@@ -15,7 +15,43 @@ export const limits = {
     per: 60_000,
     burst: 40,
   }),
+  // A code asked for one number: 6 an hour, 3 at once (a retyped number, a
+  // lost SMS), whoever asks.
+  "sign-in-phone": defineRateLimit({
+    name: "sign-in-phone",
+    key: (p: { key: string }) => p.key,
+    limit: 6,
+    per: 3_600_000,
+    burst: 3,
+  }),
+  // The codes one address asks for, whatever the numbers: 20 an hour, 8 at
+  // once. An SMS costs money and nobody pays it but us.
+  "sign-in-client": defineRateLimit({
+    name: "sign-in-client",
+    key: (p: { key: string }) => p.key,
+    limit: 20,
+    per: 3_600_000,
+    burst: 8,
+  }),
+  // The codes one address tries: 60 per 15 minutes, 20 at once. janus's own
+  // five attempts per code are the other bound.
+  "sign-in-confirm": defineRateLimit({
+    name: "sign-in-confirm",
+    key: (p: { key: string }) => p.key,
+    limit: 60,
+    per: 900_000,
+    burst: 20,
+  }),
 };
+
+// The scopes that refuse when the counter cannot answer.
+export const failClosed: ReadonlySet<ThrottleScope> = new Set([
+  "sign-in-phone",
+  "sign-in-client",
+  "sign-in-confirm",
+]);
+// What a refused-for-an-outage call is told to wait, in seconds.
+const OUTAGE_WAIT = 30;
 
 type Counter = Pick<BoundRateLimit<{ key: string }>, "consume">;
 
@@ -48,10 +84,12 @@ export function redisThrottle(
         if (now() - loggedAt >= LOG_EVERY_MS) {
           loggedAt = now();
           log(
-            `throttle open: ${scope} not counted (${error instanceof Error ? error.name : "error"})`,
+            `throttle ${failClosed.has(scope) ? "closed" : "open"}: ${scope} not counted (${error instanceof Error ? error.name : "error"})`,
           );
         }
-        return { allowed: true, retryAfter: 0 };
+        return failClosed.has(scope)
+          ? { allowed: false, retryAfter: OUTAGE_WAIT }
+          : { allowed: true, retryAfter: 0 };
       }
     },
   };
@@ -61,5 +99,10 @@ export function redisThrottle(
 export function boundCounters(
   client: Parameters<typeof bindRateLimit>[0],
 ): Record<ThrottleScope, Counter> {
-  return { "visitor-read": bindRateLimit(client, limits["visitor-read"]) };
+  return {
+    "visitor-read": bindRateLimit(client, limits["visitor-read"]),
+    "sign-in-phone": bindRateLimit(client, limits["sign-in-phone"]),
+    "sign-in-client": bindRateLimit(client, limits["sign-in-client"]),
+    "sign-in-confirm": bindRateLimit(client, limits["sign-in-confirm"]),
+  };
 }

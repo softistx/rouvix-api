@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { createMemoryMailer } from "@softistx/mail";
 import { viewerOf } from "@/auth/access";
 import { AccountsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
-import { fakeE164 } from "~/fixtures";
-import { memorySmsSender } from "~/sms";
+import { accountOf, fakeE164 } from "~/fixtures";
 import { adminCreate } from "./run";
 
 let kit: AuthApp;
@@ -17,21 +15,18 @@ beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
   lines = [];
-  accounts = new AccountsService(kit.auth, {
-    sms: memorySmsSender(),
-    mailer: createMemoryMailer(),
-  });
+  accounts = new AccountsService(kit.auth);
 });
 
 describe("adminCreate", () => {
   test("makes the first platform admin and exits 0, sending nothing", async () => {
     expect(await adminCreate(["+237 6 00 00 00 01"], accounts, log)).toBe(0);
     expect(lines[0]).toStartWith("created the account ");
-    const account = await kit.auth.accounts.findByLogin(fakeE164(1));
+    const account = await accountOf(kit, fakeE164(1));
     expect(account).not.toBeNull();
     if (account === null) return;
     expect(await accounts.roles(viewerOf(account))).toContain("PLATFORM_ADMIN");
-    expect(accounts.ports.sms).toMatchObject({ sent: [] });
+    expect(kit.sms.sent).toEqual([]);
   });
 
   test("a second run finds the account and exits 0", async () => {

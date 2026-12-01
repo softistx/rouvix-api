@@ -1,0 +1,27 @@
+import { ipKey } from "@/http/client-ip";
+import type { Context } from "@/http/context";
+import { tooMany } from "./throttle.errors";
+
+type SignInContext = Pick<Context, "ip" | "throttle">;
+
+// Who a number is, in the counters: its hash, so Redis never holds a phone
+// number (the key is read by nobody and the number is nobody's business).
+export const phoneKey = (phone: string) =>
+  new Bun.CryptoHasher("sha256").update(phone).digest("hex");
+
+// What `requestSignInCode` calls first, before any lookup or any janus call:
+// the address's budget, then the number's. Both fail closed, and a number
+// known to nobody is counted exactly as one an account holds. A spent budget
+// is `throttle.errors.too-many` (429).
+export async function throttleSignInRequest(ctx: SignInContext, phone: string) {
+  const client = await ctx.throttle.take("sign-in-client", ipKey(ctx.ip));
+  if (!client.allowed) throw tooMany(client.retryAfter);
+  const number = await ctx.throttle.take("sign-in-phone", phoneKey(phone));
+  if (!number.allowed) throw tooMany(number.retryAfter);
+}
+
+// What `confirmSignInCode` calls first: the address's budget of codes tried.
+export async function throttleSignInConfirm(ctx: SignInContext) {
+  const verdict = await ctx.throttle.take("sign-in-confirm", ipKey(ctx.ip));
+  if (!verdict.allowed) throw tooMany(verdict.retryAfter);
+}

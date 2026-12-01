@@ -16,14 +16,16 @@ the UI generates its client from.
   (`src/auth`), the `viewer` query;
 - organisations: `createOrganisation`, `inviteMember` (by phone), `acceptMembership`,
   `setMemberRole`, `removeMember`, the last administrator protected;
-- the `SmsSender` port (log and Africa's Talking adapters) and the `Mailer`, wired for the
-  sign-in;
+- the phone sign-in: `requestSignInCode` (a six-digit code by SMS through the `SmsSender` port, the
+  log adapter in development, Africa's Talking in production), `confirmSignInCode` (10 minutes, 5
+  attempts; a new number signs up), `signOut` and `updateProfile`, throttled per address and per
+  number and failing closed;
 - the error inventory with its French and English messages, `Query.errorCatalogue`;
 - `bun run admin:create <phone>`, the Dockerfile, the local and deploy compose files.
 
-Not here yet: the phone sign-in itself (`requestSignInCode`, `confirmSignInCode`). It waits for
-an upstream janus release that lets an application send the sign-in code to a phone; the app
-writes no session or code logic meanwhile.
+Not here yet: the e-mail channel of the sign-in and the e-mail verification
+(`requestEmailVerification`, `confirmEmailVerification`). janus's e-mail flows need a required e-mail
+field and a phone-first account has none; the app writes no code or session logic meanwhile.
 
 ## Run it
 
