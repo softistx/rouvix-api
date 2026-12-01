@@ -198,10 +198,7 @@ const parsed = defineEnv({
         "not 32 bytes in base64",
       ),
   ),
-  // Web Push's VAPID keys (RFC 8292), all or none: a P-256 public key (65
-  // bytes, base64url, the one rouvix-ui's browsers subscribe with), its private
-  // key (32 bytes, base64url, never returned or logged) and the contact push
-  // services may write to (`mailto:` or `https:`). None: push is off.
+  // Web Push's VAPID keys (RFC 8292), all or none; none: push is off.
   VAPID_PUBLIC_KEY: optional(z.string().regex(/^[A-Za-z0-9_-]{87}$/)),
   VAPID_PRIVATE_KEY: optional(z.string().regex(/^[A-Za-z0-9_-]{43}$/)),
   VAPID_SUBJECT: optional(

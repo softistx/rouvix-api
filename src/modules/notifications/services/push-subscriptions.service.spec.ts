@@ -7,14 +7,17 @@ import { PushSubscriptions } from "./push-subscriptions.service";
 
 const ME = "01933333-3333-7333-8333-333333333331";
 const OTHER = "01933333-3333-7333-8333-333333333332";
-const subscriptions = new PushSubscriptions(mongo, true);
+const subscriptions = new PushSubscriptions(mongo, true, () => new Date());
 
 beforeEach(clearDatabase);
 
 describe("subscribe", () => {
   test("is refused without a push adapter", async () => {
     const error = await refusal(
-      new PushSubscriptions(mongo, false).subscribe(ME, fakeSubscription(1)),
+      new PushSubscriptions(mongo, false, () => new Date()).subscribe(
+        ME,
+        fakeSubscription(1),
+      ),
     );
     expect(error.extensions["code"]).toBe(
       "notifications.errors.push-unavailable",

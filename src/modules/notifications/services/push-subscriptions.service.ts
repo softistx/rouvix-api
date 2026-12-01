@@ -1,5 +1,6 @@
 import type { AppMongo } from "@/config/db";
 import type { PushTarget } from "@/push";
+import type { Now } from "@/shared/dates";
 import { invalidInput } from "@/shared/errors";
 import { pushUnavailable } from "../notifications.errors";
 import { isPushEndpoint, MAX_PUSH_SUBSCRIPTIONS } from "../notifications.rules";
@@ -10,6 +11,7 @@ export class PushSubscriptions {
   constructor(
     private readonly mongo: AppMongo,
     private readonly available: boolean,
+    private readonly now: Now,
   ) {}
 
   // Saves a browser's subscription for `accountId`. An endpoint belongs to one
@@ -22,7 +24,7 @@ export class PushSubscriptions {
         { path: "endpoint", code: "validation.errors.invalid-format" },
       ]);
     }
-    const now = new Date();
+    const now = this.now();
     await this.mongo.db.pushSubscriptions.raw.updateOne(
       { endpoint: target.endpoint },
       {

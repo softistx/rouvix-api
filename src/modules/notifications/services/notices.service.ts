@@ -49,13 +49,13 @@ export class NoticesService {
   // such id listed. Already read ones keep their first date.
   async markRead(accountId: string, ids: readonly string[]) {
     const now = this.now();
-    const distinct = [...new Set(ids)];
-    const valid = distinct.filter(isObjectIdString);
+    const lowered = ids.map((id) => id.toLowerCase());
+    const valid = [...new Set(lowered)].filter(isObjectIdString);
     const owned = await this.mongo.db.notifications.findMany({
       filter: { accountId, _id: { $in: valid.map((id) => new ObjectId(id)) } },
     });
     const found = new Set(owned.map((notice) => notice._id.toHexString()));
-    const missing = ids.flatMap((id, i) =>
+    const missing = lowered.flatMap((id, i) =>
       found.has(id)
         ? []
         : [idsIssue(i, "notifications.errors.notification-not-found")],

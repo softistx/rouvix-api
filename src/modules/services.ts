@@ -123,8 +123,12 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     now: rest.now,
   });
   const notices = new NoticesService(mongo, rest.now);
-  const settings = new SettingsService(mongo, rest.auth);
-  const subscriptions = new PushSubscriptions(mongo, rest.push.available);
+  const settings = new SettingsService(mongo, rest.auth, rest.now);
+  const subscriptions = new PushSubscriptions(
+    mongo,
+    rest.push.available,
+    rest.now,
+  );
   return {
     notices,
     settings,

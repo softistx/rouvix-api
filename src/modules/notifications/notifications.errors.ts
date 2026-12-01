@@ -11,11 +11,6 @@ export const codes = defineCodes("notifications", [
   "push-unavailable",
 ]);
 
-// An id that names no notice of the viewer's: one answer for an unknown id and
-// for another account's notice (listed per id by `markRead`, all or nothing).
-export const notificationNotFound = () =>
-  fail("notifications.errors.notification-not-found", { status: 404 });
-
 // No Web Push is wired (no VAPID keys, or no adapter for production): the
 // browser keeps the in-app notices and the e-mail copies.
 export const pushUnavailable = () =>
