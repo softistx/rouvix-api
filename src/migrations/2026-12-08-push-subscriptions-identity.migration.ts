@@ -6,7 +6,7 @@ export const id = "2026-12-08-push-subscriptions-identity";
 // Push subscriptions are keyed by the OpenID pair (`iss`, `sub`), not by an
 // account id. Every row made before it gets `iss` = the janus issuer constant
 // and `sub` = its `accountId`, and `keyId: null` (no key id existed then). The
-// data only grows: `accountId` stays on the row, unread, and a second run
+// data only grows: `accountId` is unset (`down` rebuilds it from `sub`), and a second run
 // changes nothing (only rows with no `iss` are touched). `down` reverses it
 // for every janus row: `accountId` takes `sub` back (the current owner), the three
 // new fields go.
@@ -17,6 +17,9 @@ export const id = "2026-12-08-push-subscriptions-identity";
 // from `src/` and its value never changes (src/auth/identity.ts `JANUS_ISSUER`).
 const JANUS_ISSUER = "janus:rouvix";
 
+// db:sync runs before db:migrate, so the collection's strict validator (iss, sub and
+// keyId required, no other field) is already live: both steps bypass it, as the
+// uploads-kind and listings-id-hashes migrations do.
 export const pushSubscriptionsIdentity = defineMigration({
   id,
   async up({ db, session }) {
@@ -31,8 +34,9 @@ export const pushSubscriptionsIdentity = defineMigration({
             keyId: null,
           },
         },
+        { $unset: ["accountId"] },
       ],
-      inSession(ctx),
+      { ...inSession(ctx), bypassDocumentValidation: true },
     );
   },
   async down({ db, session }) {
@@ -43,7 +47,7 @@ export const pushSubscriptionsIdentity = defineMigration({
     await rows.updateMany(
       { iss: JANUS_ISSUER },
       [{ $set: { accountId: "$sub" } }, { $unset: ["iss", "sub", "keyId"] }],
-      inSession(ctx),
+      { ...inSession(ctx), bypassDocumentValidation: true },
     );
   },
 });
