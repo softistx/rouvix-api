@@ -12,13 +12,16 @@
 // through the listing's side), the settings one document, an alert its
 // account's own (`ownerId`). The claims' `claims` are a claimant's own
 // (`claimantId`), read for a listing by its editors. The conversations'
-// `conversations`, `messages` and `messageReports` belong to the two sides of
+// `conversations`, `messages` and `messageReports` (kept for the data
+// migration; moderation's `reports` is the one queue now) belong to the two sides of
 // a claim (`finderId`, `claimantId`; a report's `reporterId` and `reportedId`),
 // the handovers' `handovers`, `handoverAttempts` and `reviews` to the same two
 // accounts (the attempts are the code's lock, keyed by `handoverId`). The listings' `listings` and `listingUploads`
 // are platform data too: an account's own, owned by its author (`authorId`), with
 // an optional `orgId` for an organisation's register (not a tenant field). The notifications' `notifications`,
-// `accountSettings` and `pushSubscriptions` are an account's own (`accountId`). `organisations` is the tenant itself; every
+// `accountSettings` and `pushSubscriptions` are an account's own (`accountId`).
+// Moderation's `reports`, `suspensions`, `trustScores` and `auditLog` are platform
+// data, read and written by the moderation module alone. `organisations` is the tenant itself; every
 // other collection is organisation-owned (janus keeps its own,
 // src/config/janus-sync.ts).
 
@@ -38,6 +41,12 @@ export {
 } from "./handovers/models";
 export { listings, listingUploads } from "./listings/models";
 export { matches, matchingSettings } from "./matching/models";
+export {
+  auditLog,
+  reports,
+  suspensions,
+  trustScores,
+} from "./moderation/models";
 export {
   accountSettings,
   notifications,

@@ -48,6 +48,11 @@ const config: CodegenConfig = {
           Match: "@/modules/matching#MatchView",
           MatchingSettings: "@/modules/matching#MatchTuning",
           Claim: "@/modules/claims#ClaimDocument",
+          // The moderators' own views: a report, an organisation asking for
+          // the badge, a line of the audit log.
+          Report: "@/modules/moderation#ReportDocument",
+          VerificationRequest: "@/modules/organisations#OrganisationDocument",
+          AuditEntry: "@/modules/moderation#AuditDocument",
           ClaimReview: "@/modules/claims#ClaimDocument",
           // The chat and the handover, from their documents.
           Conversation: "@/modules/conversations#ConversationDocument",

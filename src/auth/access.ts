@@ -36,6 +36,16 @@ export interface Access {
   isOrgAdmin(viewer: Viewer, organisationId: ObjectId): Promise<boolean>;
   isModerator(viewer: Viewer): Promise<boolean>;
   isPlatformAdmin(viewer: Viewer): Promise<boolean>;
+  // Who the platform admin named moderators (account ids), and the naming or
+  // removal of one: the relation `moderators` of `platform:main`. Both are
+  // idempotent; an account that does not exist is the caller's to refuse.
+  moderators(): Promise<string[]>;
+  // Whether the account is staff (a moderator or the platform's admin).
+  isStaff(account: Pick<Viewer, "id" | "type">): Promise<boolean>;
+  setModerator(
+    account: Pick<Viewer, "id" | "type">,
+    on: boolean,
+  ): Promise<void>;
 }
 
 export const denyAll: Access = {
@@ -43,7 +53,13 @@ export const denyAll: Access = {
   isOrgAdmin: async () => false,
   isModerator: async () => false,
   isPlatformAdmin: async () => false,
+  moderators: async () => [],
+  isStaff: async () => false,
+  setModerator: async () => undefined,
 };
+
+// The most moderators one page lists: the platform names a handful.
+const MODERATORS_PAGE = 200;
 
 // How the request's viewer is read: null for an anonymous request. A store
 // that cannot answer rejects, and the request is answered 503.
@@ -75,6 +91,19 @@ export function janusAccess(auth: Pick<Auth, "permissions">): Access {
       permissions.can(subjectOf(viewer), "moderate", PLATFORM),
     isPlatformAdmin: (viewer) =>
       permissions.can(subjectOf(viewer), "manage", PLATFORM),
+    isStaff: (account) =>
+      permissions.can(subjectOf(account), "moderate", PLATFORM),
+    moderators: async () => {
+      const page = await permissions.holders(PLATFORM, "moderators", {
+        first: MODERATORS_PAGE,
+      });
+      return page.items.map((holder) => holder.id);
+    },
+    setModerator: async (account, on) => {
+      const holder = subjectOf(account);
+      if (on) await permissions.grant(PLATFORM, "moderators", holder);
+      else await permissions.revoke(PLATFORM, "moderators", holder);
+    },
   };
 }
 

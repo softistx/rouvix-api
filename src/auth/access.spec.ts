@@ -57,6 +57,31 @@ describe("janusAccess", () => {
   });
 });
 
+describe("janusAccess moderators", () => {
+  test("setModerator names and removes, moderators lists, isStaff sees admin and moderator alike", async () => {
+    const [owner, person] = [
+      await signedIn(kit, { phone: "+237600000001" }),
+      await signedIn(kit, { phone: "+237600000002" }),
+    ];
+    await kit.auth.permissions.grant(PLATFORM, "admins", {
+      type: "user",
+      id: owner.account.id,
+    });
+    const access = janusAccess(kit.auth);
+    expect(await access.isStaff(viewerOf(person.account))).toBe(false);
+    await access.setModerator(person.account, true);
+    await access.setModerator(person.account, true);
+    expect(await access.moderators()).toEqual([person.account.id]);
+    expect(await access.isModerator(viewerOf(person.account))).toBe(true);
+    expect(await access.isStaff(viewerOf(person.account))).toBe(true);
+    expect(await access.isStaff(viewerOf(owner.account))).toBe(true);
+    await access.setModerator(person.account, false);
+    await access.setModerator(person.account, false);
+    expect(await access.moderators()).toEqual([]);
+    expect(await access.isStaff(viewerOf(person.account))).toBe(false);
+  });
+});
+
 describe("janusViewer", () => {
   test("reads the account from the bearer token, and none without one", async () => {
     const { account, token } = await signedIn(kit);

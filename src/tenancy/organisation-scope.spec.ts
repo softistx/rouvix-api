@@ -83,6 +83,7 @@ describe("the collections", () => {
       "accountSettings",
       "aiUsage",
       "alertHits",
+      "auditLog",
       "categories",
       "claimAttempts",
       "claims",
@@ -101,10 +102,13 @@ describe("the collections", () => {
       "organisations",
       "pushSubscriptions",
       "registerEntries",
+      "reports",
       "reviews",
       "safePlaces",
       "savedAlerts",
+      "suspensions",
       "translations",
+      "trustScores",
     ]);
     expect(isTenantOwned(collections.countries, "organisationId")).toBe(false);
     // A listing's `orgId` is its register, not a tenant field: it is read by
@@ -126,6 +130,10 @@ describe("the collections", () => {
       collections.handovers,
       collections.handoverAttempts,
       collections.reviews,
+      collections.reports,
+      collections.suspensions,
+      collections.trustScores,
+      collections.auditLog,
     ]) {
       expect(isTenantOwned(own, "organisationId")).toBe(false);
     }

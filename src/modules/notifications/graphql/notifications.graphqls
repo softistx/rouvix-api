@@ -8,6 +8,8 @@ enum NotificationKind {
   CLAIM
   "A public listing satisfies one of the account's saved alerts."
   ALERT
+  "A moderator's decision about the account or one of its listings: always on."
+  MODERATION
 }
 
 """

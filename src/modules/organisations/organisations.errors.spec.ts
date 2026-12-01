@@ -35,6 +35,8 @@ describe("codes", () => {
       "organisations.errors.already-verified",
       "organisations.errors.not-verified",
       "organisations.errors.no-location",
+      "organisations.errors.verification-not-requested",
+      "organisations.errors.verification-not-verified",
     ]);
   });
 });

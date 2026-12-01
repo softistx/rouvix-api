@@ -9,6 +9,7 @@ import {
   conversationKinds,
 } from "../modules/conversations";
 import { ListingMedia, listingKinds } from "../modules/listings";
+import type { AuditWriter } from "../modules/moderation";
 import {
   type DocumentRequirements,
   OrganisationMedia,
@@ -25,11 +26,16 @@ export const MEDIA_PREFIX = "/media";
 // middleware resolved, so mount them after it. A kind's callbacks read
 // `listingMedia`, derived per request.
 export const mediaApp = (
-  deps: { mongo: AppMongo; access: Access; now: Now },
+  deps: {
+    mongo: AppMongo;
+    access: Access;
+    now: Now;
+    audit: AuditWriter;
+  },
   bucket: MediaBucket,
 ) =>
-  definePlugin<{ viewer: Viewer | null }>()((app) =>
-    app
+  definePlugin<{ viewer: Viewer | null }>()((app) => {
+    return app
       .use(MEDIA_PREFIX, requireClientMiddleware)
       .derive(({ viewer }) => {
         const options = {
@@ -37,6 +43,7 @@ export const mediaApp = (
           access: deps.access,
           mongo: deps.mongo,
           now: deps.now,
+          audit: deps.audit,
         };
         return {
           listingMedia: new ListingMedia(options),
@@ -62,5 +69,5 @@ export const mediaApp = (
             },
           },
         ),
-      ),
-  );
+      );
+  });

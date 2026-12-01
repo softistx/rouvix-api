@@ -1,6 +1,7 @@
 import type { Access, Viewer } from "@/auth/access";
 import { editsOwned } from "@/auth/guards";
 import type { AppMongo } from "@/config/db";
+import type { AuditWriter } from "@/modules/moderation";
 import type { Now } from "@/shared/dates";
 
 // The most reads one claim's selfie keeps a note of.
@@ -18,6 +19,7 @@ export class ClaimMedia {
       access: Access;
       mongo: AppMongo;
       now: Now;
+      audit: AuditWriter;
     },
   ) {}
 
@@ -35,6 +37,14 @@ export class ClaimMedia {
     ) {
       return false;
     }
+    // The read is also in the moderators' audit log, and fails closed: when
+    // the line cannot be written the read is refused.
+    await this.options.audit.recordRead({
+      actorId: viewer.id,
+      action: "selfie.read",
+      targetType: "claim",
+      targetId: claim._id.toHexString(),
+    });
     // One atomic push, the list cut to its last fifty: parallel reads each
     // leave their note.
     await mongo.as(viewer.id).db.claims.update(claim._id.toHexString(), {

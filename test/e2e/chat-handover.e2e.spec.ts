@@ -261,11 +261,12 @@ describe("messages", () => {
       mine: false,
       scamWarning: true,
     });
-    const reports = await mongo.db.messageReports.findMany({ filter: {} });
+    const reports = await mongo.db.reports.findMany({ filter: {} });
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({
+      target: "MESSAGE",
       reason: "money-request",
-      source: "auto",
+      auto: true,
       reporterId: null,
       reportedId: claimant.viewer.id,
     });
@@ -281,7 +282,9 @@ describe("messages", () => {
         .query(REPORT, { variables: { conversationId, messageId } });
     expect((await report()).data?.reportMessage).toBe(true);
     expect((await report()).data?.reportMessage).toBe(true);
-    expect(await mongo.db.messageReports.count({ source: "user" })).toBe(1);
+    expect(
+      await mongo.db.reports.count({ target: "MESSAGE", auto: false }),
+    ).toBe(1);
     const own = await kit
       .client(claimant.token)
       .query(REPORT, { variables: { conversationId, messageId } });

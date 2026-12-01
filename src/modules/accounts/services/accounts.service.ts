@@ -20,6 +20,21 @@ export class AccountsService {
     return rolesOf({ moderator, platformAdmin });
   }
 
+  find(id: string) {
+    return this.auth.accounts.find(id);
+  }
+
+  // The suspension mirrored on janus's account (`suspendedAt`): what every
+  // guard of the API reads. `null` lifts it. Written by the moderation
+  // module once its own record (`suspensions`) has won.
+  async setSuspended(id: string, at: Date | null) {
+    const account = await this.auth.accounts.find(id);
+    if (account === null) return;
+    await this.auth.accounts.update(account, {
+      suspendedAt: at?.toISOString() ?? null,
+    });
+  }
+
   // The account holding `phone` (E.164), made if nobody does, and named the
   // platform's admin: the bootstrap of `bun run admin:create`. Idempotent: a
   // second run finds the account and the relation as they are.

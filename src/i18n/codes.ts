@@ -7,6 +7,7 @@ import { codes as conversations } from "@/modules/conversations/conversations.er
 import { codes as handovers } from "@/modules/handovers/handovers.errors";
 import { codes as listings } from "@/modules/listings/listings.errors";
 import { codes as matching } from "@/modules/matching/matching.errors";
+import { codes as moderation } from "@/modules/moderation/moderation.errors";
 import { codes as notifications } from "@/modules/notifications/notifications.errors";
 import { codes as organisations } from "@/modules/organisations/organisations.errors";
 import { codes as register } from "@/modules/register/register.errors";
@@ -49,6 +50,7 @@ export const errorCodes = [
   ...handovers,
   ...listings,
   ...matching,
+  ...moderation,
   ...notifications,
   ...organisations,
   ...register,

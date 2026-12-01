@@ -19,6 +19,8 @@ export const codes = defineCodes("organisations", [
   "already-verified",
   "not-verified",
   "no-location",
+  "verification-not-requested",
+  "verification-not-verified",
 ]);
 
 // A slug that names no organisation, and one the viewer is no member of: the
@@ -90,6 +92,21 @@ export const notVerified = () =>
 // could find it.
 export const noLocation = () =>
   fail("organisations.errors.no-location", { status: 409 });
+
+// A moderator's grant or reject of an organisation that has no request
+// waiting (answered, withdrawn or never made).
+export const verificationNotRequested = (status: string) =>
+  fail("organisations.errors.verification-not-requested", {
+    status: 409,
+    params: { status },
+  });
+
+// A moderator's revoke of an organisation that does not wear the badge.
+export const verificationNotVerified = (status: string) =>
+  fail("organisations.errors.verification-not-verified", {
+    status: 409,
+    params: { status },
+  });
 
 export const staleVersion = () =>
   fail("organisations.errors.stale-version", { status: 409 });

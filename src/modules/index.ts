@@ -7,6 +7,7 @@ import { conversations } from "./conversations";
 import { handovers } from "./handovers";
 import { listings } from "./listings";
 import { matching } from "./matching";
+import { moderation } from "./moderation";
 import { notifications } from "./notifications";
 import { organisations } from "./organisations";
 import { register } from "./register";
@@ -24,6 +25,7 @@ export const resolvers = [
   handovers,
   listings,
   matching,
+  moderation,
   notifications,
   organisations,
   register,

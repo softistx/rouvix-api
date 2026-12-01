@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { Viewer } from "@/auth/access";
+import type { Access, Viewer } from "@/auth/access";
 import type { Context } from "@/http/context";
 import { fail } from "@/shared/errors";
 
@@ -74,7 +74,7 @@ export async function requirePlatformAdmin(ctx: GuardContext) {
 // to an organisation's register: its author, or an agent of that organisation.
 // The one place the rule is written; refuses nothing itself.
 export async function editsOwned(
-  ctx: Pick<GuardContext, "access">,
+  ctx: { access: Pick<Access, "isOrgAgent"> },
   viewer: Viewer,
   owned: { authorId: string; orgId: ObjectId | null },
 ) {

@@ -1,4 +1,5 @@
 export { ConversationMedia } from "./conversation-media.service";
+export type { MessageReportSink } from "./conversation-reports.service";
 export {
   type AcceptedClaim,
   type ConversationDocument,

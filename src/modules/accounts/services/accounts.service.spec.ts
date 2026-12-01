@@ -80,3 +80,18 @@ describe("roles", () => {
     ]);
   });
 });
+
+describe("setSuspended", () => {
+  test("mirrors the suspension on the janus account and lifts it; an unknown id changes nothing", async () => {
+    const { account } = await signedIn(kit, { phone: fakeE164(2) });
+    const at = new Date("2026-12-01T10:00:00Z");
+    await accounts.setSuspended(account.id, at);
+    expect((await accounts.find(account.id))?.suspendedAt).toBe(
+      at.toISOString(),
+    );
+    await accounts.setSuspended(account.id, null);
+    expect((await accounts.find(account.id))?.suspendedAt).toBeNull();
+    await accounts.setSuspended("no-such-account", at);
+    expect(await accounts.find("no-such-account")).toBeNull();
+  });
+});

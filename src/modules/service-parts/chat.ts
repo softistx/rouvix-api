@@ -1,15 +1,11 @@
 import { janusAccess } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { SafePlacesService } from "../config";
-import {
-  ConversationsService,
-  janusDirectory,
-  janusTrustScores,
-  LOW_TRUST,
-} from "../conversations";
+import { ConversationsService, janusDirectory } from "../conversations";
 import { HandoversService, ReviewsService } from "../handovers";
 import type { ListingsService } from "../listings";
 import type { MatchesService } from "../matching";
+import type { ReportsService, TrustService } from "../moderation";
 
 import type { OrganisationsService } from "../organisations";
 import type { RegisterService } from "../register";
@@ -30,16 +26,19 @@ export function chatServices(
     matches: () => MatchesService;
     register: () => RegisterService;
     notifier: ReturnType<typeof notificationsServices>["notifier"];
+    reports: ReportsService;
+    trust: TrustService;
   },
 ) {
-  const { notifier, listings, safePlaces, organisations } = parts;
+  const { notifier, listings, safePlaces, organisations, trust } = parts;
   const access = janusAccess(deps.auth);
   const conversations = new ConversationsService(mongo, {
     access,
     organisations,
     directory: janusDirectory(deps.auth),
     uploads: listings,
-    trust: janusTrustScores(deps.auth, LOW_TRUST),
+    trust,
+    reports: parts.reports,
     notifier,
     background: deps.background,
     now: deps.now,
@@ -54,6 +53,7 @@ export function chatServices(
         parts.register().handedOver(viewer, handover),
     },
     notifier,
+    trust,
     background: deps.background,
     vault: deps.vault,
     now: deps.now,
@@ -61,6 +61,7 @@ export function chatServices(
   const reviews = new ReviewsService(mongo, {
     access,
     directory: janusDirectory(deps.auth),
+    trust,
     now: deps.now,
   });
   return { conversations, handovers, reviews };

@@ -60,7 +60,8 @@ export class NotifyService {
         : new ObjectId(event.listingId);
     const notice = await notices.create(accountId, event.kind, listingId);
     const mine = await settings.of(accountId);
-    if (!mine[KIND_SETTING[event.kind]] || account.suspendedAt !== null) {
+    const setting = KIND_SETTING[event.kind];
+    if ((setting !== null && !mine[setting]) || account.suspendedAt !== null) {
       return notice;
     }
     const preview = await this.previewFor(mine, accountId, listingId);

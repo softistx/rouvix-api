@@ -3,6 +3,8 @@ import { last4Key } from "@/shared/last4";
 
 // The limits of spec §5.9.
 export const MAX_OPEN_CLAIMS = 3;
+// Below the low-trust line (spec §5.13) an account has one open claim.
+export const MAX_OPEN_CLAIMS_LOW_TRUST = 1;
 export const MAX_CLAIMS_PER_DAY = 5;
 export const MAX_FAILED_PROOFS = 3;
 

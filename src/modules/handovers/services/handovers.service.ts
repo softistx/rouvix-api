@@ -6,6 +6,7 @@ import { fromGeoJson, type SafePlacesService } from "@/modules/config";
 import type { ConversationDocument } from "@/modules/conversations";
 import { conversationBlocked, sideOf } from "@/modules/conversations";
 import type { ListingDocument } from "@/modules/listings";
+import type { TrustEvents } from "@/modules/moderation";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
 import { isDuplicate } from "@/shared/duplicate-key";
@@ -57,6 +58,8 @@ export interface HandoversDeps {
     handedOver(viewer: Viewer, handover: HandoverDocument): Promise<void>;
   };
   notifier: Pick<NotifyService, "notify">;
+  // A confirmed handover raises both sides' trust score (moderation's).
+  trust: TrustEvents;
   background: { run(name: string, task: () => Promise<unknown>): void };
   vault: Pick<IdVault, "fieldHash">;
   now: Now;
@@ -208,6 +211,10 @@ export class HandoversService {
       );
     if (changed === 0) throw notAgreed();
     await this.settle(viewer, handover);
+    await Promise.all([
+      this.deps.trust.record(handover.claimantId, { kind: "handover" }),
+      this.deps.trust.record(handover.finderId, { kind: "handover" }),
+    ]);
     const confirmed = await this.mongo.db.handovers.findById(handover._id);
     if (confirmed === undefined) throw notAgreed();
     return confirmed;

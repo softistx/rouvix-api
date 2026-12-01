@@ -1,0 +1,14 @@
+{
+  "moderation.errors.target-not-found": "This content could not be found.",
+  "moderation.errors.own-target": "You cannot report your own content.",
+  "moderation.errors.report-not-found": "This report could not be found.",
+  "moderation.errors.report-not-open": "This report was already handled (current state: {status, select, OPEN {waiting} ACTIONED {acted on} DISMISSED {dismissed} other {gone}}).",
+  "moderation.errors.account-not-found": "This account could not be found.",
+  "moderation.errors.already-suspended": "This account is already suspended.",
+  "moderation.errors.not-suspended": "This account is not suspended.",
+  "moderation.errors.staff-account": "A moderator's or administrator's account cannot be suspended: remove their role first.",
+  "moderation.errors.own-report": "This report concerns you or your organisation: another moderator has to handle it.",
+  "moderation.errors.own-account": "You cannot suspend your own account.",
+  "organisations.errors.verification-not-requested": "No verification request is waiting for a decision (current state: {status, select, NONE {no request} REQUESTED {requested} VERIFIED {verified} other {rejected}}).",
+  "organisations.errors.verification-not-verified": "This organisation is not verified (current state: {status, select, NONE {no request} REQUESTED {requested} VERIFIED {verified} other {rejected}})."
+}

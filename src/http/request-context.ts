@@ -7,6 +7,7 @@ import type { ObjectDescriber } from "../describer";
 import type { Embedder } from "../embedder";
 import type { Geocoder } from "../geocoder";
 import { services } from "../modules";
+import type { AuditLog } from "../modules/moderation";
 import type { ListingRanker } from "../modules/search";
 import type { Ocr } from "../ocr";
 import type { PushSender } from "../push";
@@ -33,6 +34,7 @@ export interface ContextDeps {
   describer: ObjectDescriber;
   embedder: Embedder;
   claudeDailyCap: number;
+  audit: AuditLog;
   now: Now;
 }
 

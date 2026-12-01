@@ -12,4 +12,6 @@ export {
   type OrganisationDocument,
   OrganisationMedia,
   OrganisationsService,
+  OrganisationVerification,
+  type VerificationRequest,
 } from "./services";

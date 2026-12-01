@@ -2,6 +2,7 @@ import type { MediaUploaded } from "@softistx/alxia-media";
 import type { Access, Viewer } from "@/auth/access";
 import { editsOwned } from "@/auth/guards";
 import type { AppMongo } from "@/config/db";
+import type { AuditWriter } from "@/modules/moderation";
 import type { Now } from "@/shared/dates";
 import { PUBLIC_STATUSES } from "../listings.utils";
 
@@ -16,6 +17,7 @@ export class ListingMedia {
       access: Access;
       mongo: AppMongo;
       now: Now;
+      audit: AuditWriter;
     },
   ) {}
 
@@ -48,6 +50,14 @@ export class ListingMedia {
       return upload !== undefined && upload.accountId === viewer?.id;
     }
     if (viewer !== null && (await editsOwned(this.options, viewer, listing))) {
+      if (listing.documentType !== null) {
+        await this.options.audit.recordRead({
+          actorId: viewer.id,
+          action: "id-photo.read",
+          targetType: "listing",
+          targetId: listing._id.toHexString(),
+        });
+      }
       return true;
     }
     const photo = listing.photos.find((one) => one.key === key);

@@ -1,0 +1,171 @@
+"What a report names."
+enum ReportTarget {
+  LISTING
+  MESSAGE
+  ACCOUNT
+  ORGANISATION
+}
+
+"""
+Where a report stands: waiting for a moderator, answered with an action, or
+answered with none.
+"""
+enum ReportStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+"""
+A report as the moderators read it. Nothing outside the moderators' own
+queries returns one: the reported person never learns who reported them.
+"""
+type Report {
+  id: ID!
+  target: ReportTarget!
+  "The id of the reported listing, message, account or organisation."
+  targetId: String!
+  reason: String!
+  "Opened by the rules (a message that asks for money), with no reporter."
+  auto: Boolean!
+  status: ReportStatus!
+  note: String
+  handledAt: DateTime
+  createdAt: DateTime!
+  "The account that reported; null for a report the rules opened."
+  reporterId: String
+  "The account the report is about, when there is one."
+  reportedId: String
+}
+
+type ReportEdge {
+  node: Report!
+}
+
+type ReportConnection {
+  edges: [ReportEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"An organisation that asked for the verified badge, as the moderators see it."
+type VerificationRequest {
+  id: ID!
+  name: String!
+  slug: String!
+  requestedAt: DateTime
+  "The keys of the documents it attached, read through `/media`."
+  documentKeys: [String!]!
+}
+
+type VerificationRequestEdge {
+  node: VerificationRequest!
+}
+
+type VerificationRequestConnection {
+  edges: [VerificationRequestEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"One line of the append-only audit log."
+type AuditEntry {
+  id: ID!
+  actorId: String!
+  "What was done, e.g. `account.suspend`."
+  action: String!
+  targetType: String!
+  targetId: String
+  detail: String
+  createdAt: DateTime!
+}
+
+type AuditEntryEdge {
+  node: AuditEntry!
+}
+
+type AuditEntryConnection {
+  edges: [AuditEntryEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"An account the platform named a moderator."
+type Moderator {
+  id: ID!
+}
+
+extend type Query {
+  "The reports in `status`, the oldest first while open. Moderators only."
+  reports(
+    status: ReportStatus = OPEN
+    first: Int = 20 @constraint(min: 1, max: 100)
+    after: String
+  ): ReportConnection!
+  "The organisations waiting for the verified badge. Moderators only."
+  verificationRequests(
+    first: Int = 20 @constraint(min: 1, max: 100)
+    after: String
+  ): VerificationRequestConnection!
+  "The audit log, the newest first. Moderators and the platform admin only."
+  auditLog(
+    first: Int = 20 @constraint(min: 1, max: 100)
+    after: String
+  ): AuditEntryConnection!
+  "The accounts named moderators. The platform admin only."
+  moderators: [Moderator!]!
+}
+
+extend type Mutation {
+  """
+  Reports a listing, an account or an organisation (a message goes through
+  its own conversation, or here with its id). One open report per reporter and
+  target; a second is the first. Never the reporter's own.
+  """
+  report(
+    target: ReportTarget!
+    targetId: String!
+    reason: String! @constraint(minLength: 1, maxLength: 500)
+  ): Boolean!
+  "Answers a report with no action. Moderators only."
+  dismissReport(id: ID!, note: String @constraint(maxLength: 1000)): Report!
+  """
+  Removes the reported listing and actions the open reports on it; its author
+  is told. Moderators only.
+  """
+  removeReportedListing(
+    reportId: ID!
+    note: String @constraint(maxLength: 1000)
+  ): Report!
+  """
+  Suspends an account: it passes no guard until restored, and is told. With
+  `reportId`, that report is actioned by it. Moderators only; never another
+  moderator or the platform admin.
+  """
+  suspendAccount(
+    accountId: ID!
+    reason: String! @constraint(minLength: 1, maxLength: 500)
+    reportId: ID
+  ): Boolean!
+  "Lifts a suspension. Moderators only."
+  restoreAccount(
+    accountId: ID!
+    reason: String! @constraint(minLength: 1, maxLength: 500)
+  ): Boolean!
+  "Grants the verified badge to an organisation that asked. Moderators only."
+  grantVerification(organisationId: ID!): Boolean!
+  "Refuses a verification request; its partner place goes. Moderators only."
+  rejectVerification(
+    organisationId: ID!
+    reason: String @constraint(maxLength: 1000)
+  ): Boolean!
+  "Takes the badge back; its partner place goes. Moderators only."
+  revokeVerification(
+    organisationId: ID!
+    reason: String! @constraint(minLength: 1, maxLength: 500)
+  ): Boolean!
+  "Names an account a moderator. The platform admin only; idempotent."
+  addModerator(accountId: ID!): Boolean!
+  "Removes a moderator. The platform admin only; idempotent."
+  removeModerator(accountId: ID!): Boolean!
+}

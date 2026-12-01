@@ -1,10 +1,15 @@
 import { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
+import type { TrustScores } from "@/modules/conversations";
 import type { ListingDocument } from "@/modules/listings";
 import type { Now } from "@/shared/dates";
 import { alreadyClaimed, claimLimit, dailyLimit } from "../claims.errors";
-import { MAX_CLAIMS_PER_DAY, MAX_OPEN_CLAIMS } from "../claims.rules";
+import {
+  MAX_CLAIMS_PER_DAY,
+  MAX_OPEN_CLAIMS,
+  MAX_OPEN_CLAIMS_LOW_TRUST,
+} from "../claims.rules";
 import { dayWindowStart, secondsUntilFree } from "../claims.utils";
 import type { ClaimDocument } from "./claims.service";
 
@@ -16,6 +21,7 @@ export class ClaimLimits {
   constructor(
     private readonly mongo: AppMongo,
     private readonly now: Now,
+    private readonly trust: Pick<TrustScores, "isLow">,
   ) {}
 
   // The cheap refusals before anything is compared: a claim already waiting
@@ -32,7 +38,8 @@ export class ClaimLimits {
       claimantId: viewer.id,
       status: "PENDING",
     });
-    if (open >= MAX_OPEN_CLAIMS) throw claimLimit(MAX_OPEN_CLAIMS);
+    const cap = await this.openCap(viewer);
+    if (open >= cap) throw claimLimit(cap);
     const late = await this.dailyOverflow(viewer);
     if (late !== undefined) throw late;
   }
@@ -57,13 +64,19 @@ export class ClaimLimits {
       claimantId: viewer.id,
       status: "PENDING",
     });
+    const cap = await this.openCap(viewer);
     const refusal =
-      open > MAX_OPEN_CLAIMS
-        ? claimLimit(MAX_OPEN_CLAIMS)
-        : await this.dailyOverflow(viewer, 1);
+      open > cap ? claimLimit(cap) : await this.dailyOverflow(viewer, 1);
     if (refusal === undefined) return undefined;
     await this.mongo.db.claims.delete(created._id.toHexString());
     return refusal;
+  }
+
+  // The open claims an account may hold: fewer below the low-trust line.
+  private async openCap(viewer: Viewer) {
+    return (await this.trust.isLow(viewer.id))
+      ? MAX_OPEN_CLAIMS_LOW_TRUST
+      : MAX_OPEN_CLAIMS;
   }
 
   private async bump(viewer: Viewer, listing: ListingDocument, by: 1 | -1) {
