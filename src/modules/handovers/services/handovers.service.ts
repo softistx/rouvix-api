@@ -175,7 +175,7 @@ export class HandoversService {
     const changed = await this.mongo
       .as(viewer.id)
       .db.handovers.updateMany(
-        { _id: handover._id, status: "AGREED" },
+        { _id: handover._id, status: "AGREED", codeHash: handover.codeHash },
         { status: "CONFIRMED", confirmedAt: this.deps.now() },
       );
     if (changed === 0) throw notAgreed();

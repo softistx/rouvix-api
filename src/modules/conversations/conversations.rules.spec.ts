@@ -77,6 +77,9 @@ describe("asksForMoney", () => {
     "paye 2000 francs",
     "wire the deposit now",
     "send it on wave ci",
+    "les frais sont de 5000 fcfa",
+    "il veut 20000 fcfa",
+    "he wants 20 €",
     "envoie sur wave stp",
   ];
   const fine = [

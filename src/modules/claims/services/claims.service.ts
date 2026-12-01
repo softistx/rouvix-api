@@ -185,8 +185,10 @@ export class ClaimsService {
   async healChats(viewer: Viewer) {
     const accepted = await this.mongo.db.claims.findMany({
       filter: {
-        status: "ACCEPTED",
-        $or: [{ claimantId: viewer.id }, { updatedBy: viewer.id }],
+        $or: [
+          { claimantId: viewer.id, status: "ACCEPTED" },
+          { decidedBy: viewer.id, status: "ACCEPTED" },
+        ],
       },
       limit: 50,
       sort: { createdAt: -1 },
@@ -198,8 +200,8 @@ export class ClaimsService {
     for (const claim of accepted) {
       if (opened.has(claim._id.toHexString())) continue;
       const finderId =
-        claim.claimantId === viewer.id ? claim.updatedBy : viewer.id;
-      if (finderId === null) continue;
+        claim.claimantId === viewer.id ? claim.decidedBy : viewer.id;
+      if (finderId === null || finderId === claim.claimantId) continue;
       try {
         await this.deps.conversations.open(finderId, claim);
       } catch (error) {
@@ -249,6 +251,7 @@ export class ClaimsService {
       {
         status,
         decidedAt: this.deps.now(),
+        decidedBy: viewer.id,
         ...(status !== "ACCEPTED" && { selfieKey: null }),
       },
     );

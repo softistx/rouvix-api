@@ -14,10 +14,10 @@ const throttle = (allowed: boolean) => {
 };
 
 describe("throttleCodeReissue", () => {
-  test("counts the account on the claim-write scope", async () => {
+  test("counts the account on the handover-write scope", async () => {
     const { port, taken } = throttle(true);
     await throttleCodeReissue({ throttle: port }, "acc-1");
-    expect(taken).toEqual(["claim-write:acc-1"]);
+    expect(taken).toEqual(["handover-write:acc-1"]);
   });
 
   test("refuses with too-many past the limit", async () => {

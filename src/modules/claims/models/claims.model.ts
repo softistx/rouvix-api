@@ -42,6 +42,8 @@ export const claims = defineCollection({
       .max(50)
       .default([]),
     decidedAt: z.date().nullable().default(null),
+    // Who decided it (the finder, or an agent of the listing's organisation).
+    decidedBy: accountId.nullable().default(null),
   }),
   timestamps: true,
   actors,
@@ -50,6 +52,7 @@ export const claims = defineCollection({
     { key: { claimantId: 1, createdAt: -1 }, name: "claims_claimant_day" },
     { key: { listingId: 1, createdAt: -1 }, name: "claims_listing" },
     { key: { selfieKey: 1 }, name: "claims_selfie" },
+    { key: { decidedBy: 1, status: 1 }, name: "claims_decider" },
     // Unique: an account has one claim waiting or accepted per listing,
     // whatever the races.
     {

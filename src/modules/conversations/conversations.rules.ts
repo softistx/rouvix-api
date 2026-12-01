@@ -61,7 +61,7 @@ const AMOUNT =
 // An amount counts only beside a word that asks for it or sends it: "it cost
 // 20 €" is a price, "send 20 €" is a request.
 const REQUEST =
-  /\b(envoie\w*|vire\w*|paie\w*|paye\w*|payer|depose\w*|transfere\w*|rembours\w*|donne\w*|besoin|faut|reward|recompense|rancon|send|sent|pay|wire|transfer|deposit|give|need|owe)\b/;
+  /\b(envoie\w*|vire\w*|paie\w*|paye\w*|payer|depose\w*|transfere\w*|rembours\w*|donne\w*|besoin|faut|reward|recompense|rancon|send|sent|pay|wire|transfer|deposit|give|need|owe|veut|veulent|frais|montant|wants|fee)\b/;
 
 // Whether a message asks for money (fr and en): a mobile-money or transfer
 // service named, a verb of sending paired with money, an advance asked

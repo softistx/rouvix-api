@@ -12,6 +12,8 @@
 // tests an ID document's ending, and parallel tries must stay few.
 // `message-write` counts the messages an account sends (per account, an hour)
 // and fails closed: a flood of one message to every finder is how a scam starts.
+// `handover-write` counts the handover codes an account reissues (per account,
+// a day) and fails closed: a new code resets the tries.
 // `report-write` counts the message reports an account files (per account, a
 // day) and fails closed: a report is a write that can be aimed at one person.
 export type ThrottleScope =
@@ -22,7 +24,8 @@ export type ThrottleScope =
   | "alert-write"
   | "claim-write"
   | "message-write"
-  | "report-write";
+  | "report-write"
+  | "handover-write";
 
 export interface ThrottleVerdict {
   allowed: boolean;

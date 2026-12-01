@@ -294,6 +294,16 @@ describe("confirm", () => {
     );
   });
 
+  test("a confirm that loaded the old hash loses against a reissue", async () => {
+    const { s, handover, secret } = await agreed();
+    await s.reissueCode(as(C), handover);
+    expect(await code(s.confirm(as(F), handover, secret))).toBe(
+      "handovers.errors.not-agreed",
+    );
+    const again = await mongo.db.handovers.findById(handover._id);
+    expect(again?.status).toBe("AGREED");
+  });
+
   test("two confirms with the right code settle once", async () => {
     const { s, handover, secret } = await agreed();
     const results = await Promise.allSettled([

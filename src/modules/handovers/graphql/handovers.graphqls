@@ -75,7 +75,7 @@ extend type Mutation {
   working, the tries start again. Only while the handover is agreed
   (`handovers.errors.not-agreed` 409), by its claimant
   (`handovers.errors.not-claimant` 403). Counted against the account's
-  `claim-write` budget (`throttle.errors.too-many` 429).
+  `handover-write` budget (`throttle.errors.too-many` 429).
   """
   reissueHandoverCode(conversationId: ID!): HandoverAcceptance!
   """
