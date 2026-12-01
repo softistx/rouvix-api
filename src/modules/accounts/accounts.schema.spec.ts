@@ -36,18 +36,25 @@ describe("phone numbers in the schema", () => {
         .filter((name) => /phone/i.test(name) && name !== "phonePattern")
         .map((name) => `${type.name}.${name}`),
     );
-    expect(phones.sort()).toEqual(["Account.phone", "Member.phoneMasked"]);
+    // `Organisation.contactPhone` is the organisation's own counter line, read
+    // by its members only (`PublicOrganisation` has none: its leak spec).
+    expect(phones.sort()).toEqual([
+      "Account.phone",
+      "Member.phoneMasked",
+      "Organisation.contactPhone",
+    ]);
   });
 
   test("an input asks for a phone only to invite one, on `inviteMember`", () => {
     const inputs = Object.values(typeMap)
       .filter(isInputObjectType)
       .flatMap((type) =>
-        Object.keys(type.getFields()).filter(
-          (name) => /phone/i.test(name) && name !== "phonePattern",
-        ),
+        Object.keys(type.getFields())
+          .filter((name) => /phone/i.test(name) && name !== "phonePattern")
+          .map((name) => `${type.name}.${name}`),
       );
-    expect(inputs).toEqual([]);
+    // The organisation's contact line, stated by its administrator.
+    expect(inputs).toEqual(["UpdateOrganisationInput.contactPhone"]);
     const invite = (schema.getMutationType() as GraphQLObjectType).getFields()[
       "inviteMember"
     ];

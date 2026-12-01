@@ -1,0 +1,420 @@
+import type { ReadDocumentOf } from "@softistx/mongo";
+import { isObjectIdString } from "@softistx/mongo";
+import type { ObjectId } from "mongodb";
+import type { Viewer } from "@/auth/access";
+import type { AppMongo } from "@/config/db";
+import type { HandoversService } from "@/modules/handovers";
+import type { ListingContent, ListingsService } from "@/modules/listings";
+import { dayOfString, PHOTO_KIND } from "@/modules/listings";
+import { noLocation, type OrganisationDocument } from "@/modules/organisations";
+import type { Now } from "@/shared/dates";
+import { isDuplicate } from "@/shared/duplicate-key";
+import { invalidInput } from "@/shared/errors";
+import { toConnection } from "@/shared/pagination";
+import { scoped } from "@/tenancy";
+import type {
+  RegisterStatus,
+  registerEntries,
+  TransferTarget,
+} from "../models";
+import {
+  entryNotFound,
+  handoverNotFound,
+  invalidStatus,
+  lockedOn,
+  tooEarly,
+} from "../register.errors";
+import {
+  dateIssues,
+  destructionDue,
+  FROM,
+  isPublishedEdit,
+  photoIssues,
+} from "../register.rules";
+import { eventOf, listingContentOf } from "../register.utils";
+
+export type RegisterEntryDocument = ReadDocumentOf<typeof registerEntries>;
+
+export interface RegisterDeps {
+  listings: Pick<ListingsService, "declare" | "close" | "upload">;
+  handovers: Pick<HandoversService, "find" | "confirm">;
+  now: Now;
+}
+
+// What an intake states: the item and where it is kept. `foundAt` is the day
+// it was found (`YYYY-MM-DD`).
+export interface IntakeInput {
+  receivedFrom?: string | null | undefined;
+  foundAt: string;
+  categoryKey: string;
+  title: string;
+  description?: string | null | undefined;
+  photoKeys: string[];
+  storage?:
+    | { shelf?: string | null | undefined; box?: string | null | undefined }
+    | null
+    | undefined;
+}
+
+// A field given is the new value; `null` clears `receivedFrom` and
+// `description` and is "absent" for the required ones.
+export interface EditInput {
+  receivedFrom?: string | null | undefined;
+  foundAt?: string | null | undefined;
+  categoryKey?: string | null | undefined;
+  title?: string | null | undefined;
+  description?: string | null | undefined;
+  photoKeys?: string[] | null | undefined;
+  storage?: IntakeInput["storage"];
+}
+
+// What publishing as a FOUND listing adds: what the register does not hold.
+export type PublishInput = Pick<
+  ListingContent,
+  "attributes" | "questions" | "documentType"
+> & { photoKeys?: string[] | null | undefined };
+
+const ATTEMPTS = 5;
+
+// The register of an organisation (spec §5.12): the items it received, each
+// numbered in order, with its history. Every read and write goes through
+// `scoped()`, so another organisation's entry is found by nobody. A status
+// change is one conditional write on the status it leaves, so two agents
+// acting at once leave one winner and one `invalid-status`. Who may use it is
+// the resolver's guard (an agent of the organisation).
+export class RegisterService {
+  constructor(
+    private readonly mongo: AppMongo,
+    private readonly deps: RegisterDeps,
+  ) {}
+
+  private of(organisationId: ObjectId) {
+    return scoped(this.mongo.db.registerEntries, organisationId);
+  }
+
+  async list(
+    organisationId: ObjectId,
+    page: { first: number; after: string | null | undefined },
+    status?: RegisterStatus | null,
+  ) {
+    const entries = this.of(organisationId);
+    const filter = status ? { status } : {};
+    const [items, total] = await Promise.all([
+      entries.paginateByCursor({
+        filter,
+        limit: page.first,
+        after: page.after ?? null,
+        orderBy: "number",
+        direction: "desc",
+      }),
+      entries.count(filter),
+    ]);
+    return toConnection(page.after, items, total);
+  }
+
+  async get(organisationId: ObjectId, id: string) {
+    if (!isObjectIdString(id)) throw entryNotFound();
+    const found = await this.of(organisationId).findById(id);
+    if (found === undefined) throw entryNotFound();
+    return found;
+  }
+
+  // Writes the next number of the register; two intakes racing for one number
+  // meet the unique index and the loser takes the next.
+  async intake(viewer: Viewer, organisationId: ObjectId, input: IntakeInput) {
+    const foundAt = dayOfString(input.foundAt);
+    const now = this.deps.now();
+    await this.check(viewer, input.photoKeys, { foundAt });
+    const entries = this.of(organisationId);
+    for (let attempt = 1; ; attempt++) {
+      const last = await entries.findFirst({}, { sort: { number: -1 } });
+      try {
+        return await this.mongo.as(viewer.id).db.registerEntries.create({
+          organisationId,
+          number: (last?.number ?? 0) + 1,
+          receivedAt: now,
+          receivedFrom: input.receivedFrom ?? null,
+          foundAt,
+          categoryKey: input.categoryKey,
+          title: input.title,
+          description: input.description ?? null,
+          photoKeys: input.photoKeys,
+          storage: {
+            shelf: input.storage?.shelf ?? null,
+            box: input.storage?.box ?? null,
+          },
+          status: "STORED",
+          events: [eventOf(viewer.id, "RECEIVED", now)],
+        });
+      } catch (error) {
+        if (!isDuplicate(error) || attempt >= ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  // Changes what the agents state of the entry, under the `version` they read.
+  // A published entry changes only where it lies and who brought it: its words
+  // and photos are its listing's.
+  edit(
+    viewer: Viewer,
+    organisationId: ObjectId,
+    id: string,
+    input: EditInput,
+    version: number,
+  ) {
+    return lockedOn(async () => {
+      const entry = await this.get(organisationId, id);
+      this.assertFrom(entry, "edit");
+      const foundAt = input.foundAt ? dayOfString(input.foundAt) : undefined;
+      const storage = input.storage
+        ? {
+            shelf: input.storage.shelf ?? null,
+            box: input.storage.box ?? null,
+          }
+        : undefined;
+      const patch = {
+        ...(input.receivedFrom !== undefined && {
+          receivedFrom: input.receivedFrom,
+        }),
+        ...(input.description !== undefined && {
+          description: input.description,
+        }),
+        ...(input.categoryKey && { categoryKey: input.categoryKey }),
+        ...(input.title && { title: input.title }),
+        ...(input.photoKeys && { photoKeys: input.photoKeys }),
+        ...(foundAt && { foundAt }),
+        ...(storage && { storage }),
+      };
+      if (
+        entry.status === "PUBLISHED" &&
+        !isPublishedEdit(Object.keys(patch))
+      ) {
+        throw invalidStatus(entry.status);
+      }
+      await this.check(viewer, input.photoKeys ?? [], { foundAt }, entry);
+      const written = await this.mongo
+        .as(viewer.id)
+        .db.registerEntries.update(entry._id, {
+          ...patch,
+          events: [
+            ...entry.events,
+            eventOf(viewer.id, "EDITED", this.deps.now()),
+          ],
+          version,
+        });
+      return written;
+    });
+  }
+
+  // Publishes the entry as a FOUND listing the organisation is the finder of,
+  // kept at its address (it needs a map point). The listing is declared first;
+  // the entry follows in one conditional write, and a loser of a race closes
+  // the listing it declared.
+  async publish(
+    viewer: Viewer,
+    organisation: OrganisationDocument,
+    id: string,
+    input: PublishInput,
+  ) {
+    const entry = await this.get(organisation._id, id);
+    this.assertFrom(entry, "publish");
+    const content = listingContentOf(
+      entry,
+      organisation,
+      input,
+      input.photoKeys ?? entry.photoKeys,
+    );
+    if (content === null) throw noLocation();
+    const listing = await this.deps.listings.declare(
+      viewer,
+      { ...content, kind: "FOUND", publish: true },
+      organisation._id,
+    );
+    const changed = await this.move(viewer, entry, "publish", "PUBLISHED", {
+      listingId: listing._id,
+      ...(input.photoKeys && { photoKeys: input.photoKeys }),
+    });
+    if (!changed) {
+      await this.deps.listings.close(
+        viewer,
+        listing._id.toHexString(),
+        "OTHER",
+      );
+      throw invalidStatus((await this.get(organisation._id, id)).status);
+    }
+    return this.get(organisation._id, id);
+  }
+
+  // Records the handover of a published item: the finder side confirms the
+  // agreed handover with the code the claimant reads out (the handovers'
+  // own attempts limit and settling), then the entry is marked handed over.
+  async handOver(
+    viewer: Viewer,
+    organisationId: ObjectId,
+    id: string,
+    handoverId: string,
+    code: string,
+  ) {
+    const entry = await this.get(organisationId, id);
+    this.assertFrom(entry, "handOver");
+    const handover = isObjectIdString(handoverId)
+      ? await this.deps.handovers.find(handoverId)
+      : undefined;
+    if (
+      handover === undefined ||
+      entry.listingId === null ||
+      !handover.listingId.equals(entry.listingId) ||
+      handover.orgId === null ||
+      !handover.orgId.equals(organisationId)
+    ) {
+      throw handoverNotFound();
+    }
+    const confirmed = await this.deps.handovers.confirm(viewer, handover, code);
+    const changed = await this.move(viewer, entry, "handOver", "HANDED_OVER", {
+      handedOverTo: confirmed.claimantId,
+    });
+    if (!changed)
+      throw invalidStatus((await this.get(organisationId, id)).status);
+    return this.get(organisationId, id);
+  }
+
+  // Passes the item on, to the police or to the authority that issued it; its
+  // listing, if any, is closed.
+  async transfer(
+    viewer: Viewer,
+    organisationId: ObjectId,
+    id: string,
+    to: TransferTarget,
+  ) {
+    const entry = await this.get(organisationId, id);
+    this.assertFrom(entry, "transfer");
+    const changed = await this.move(
+      viewer,
+      entry,
+      "transfer",
+      "TRANSFERRED",
+      { transferredTo: to },
+      to,
+    );
+    if (!changed)
+      throw invalidStatus((await this.get(organisationId, id)).status);
+    await this.closeListing(viewer, entry);
+    return this.get(organisationId, id);
+  }
+
+  // Destroys the item once the organisation's own delay has passed since it
+  // was received; its listing, if any, is closed.
+  async destroy(
+    viewer: Viewer,
+    organisation: OrganisationDocument,
+    id: string,
+  ) {
+    const entry = await this.get(organisation._id, id);
+    this.assertFrom(entry, "destroy");
+    const delay = organisation.destructionDelayDays;
+    if (
+      destructionDue(entry.receivedAt, delay).getTime() >
+      this.deps.now().getTime()
+    ) {
+      throw tooEarly(delay);
+    }
+    const changed = await this.move(viewer, entry, "destroy", "DESTROYED", {});
+    if (!changed)
+      throw invalidStatus((await this.get(organisation._id, id)).status);
+    await this.closeListing(viewer, entry);
+    return this.get(organisation._id, id);
+  }
+
+  private assertFrom(
+    entry: RegisterEntryDocument,
+    operation: keyof typeof FROM,
+  ) {
+    if (!FROM[operation].includes(entry.status)) {
+      throw invalidStatus(entry.status);
+    }
+  }
+
+  // The one conditional write of a status change: the entry must still be in a
+  // status the operation starts from (and at the version read, which keeps the
+  // history it appends to whole). Nothing written is `false`.
+  private async move(
+    viewer: Viewer,
+    entry: RegisterEntryDocument,
+    operation: keyof typeof FROM,
+    status: RegisterStatus,
+    fields: Record<string, unknown>,
+    detail: string | null = null,
+  ) {
+    const type = status === "STORED" ? "RECEIVED" : status;
+    const changed = await scoped(
+      this.mongo.as(viewer.id).db.registerEntries,
+      entry.organisationId,
+    ).updateMany(
+      {
+        _id: entry._id,
+        status: { $in: [...FROM[operation]] },
+        version: entry.version,
+      },
+      {
+        $set: { status, ...fields },
+        $push: { events: eventOf(viewer.id, type, this.deps.now(), detail) },
+      } as never,
+    );
+    return changed > 0;
+  }
+
+  // A transferred or destroyed item's listing comes down; a failure is logged
+  // and leaves the register's record standing.
+  private async closeListing(viewer: Viewer, entry: RegisterEntryDocument) {
+    if (entry.listingId === null) return;
+    try {
+      await this.deps.listings.close(
+        viewer,
+        entry.listingId.toHexString(),
+        "GIVEN_UP",
+      );
+    } catch (error) {
+      console.error(
+        `rouvix-api: register entry ${entry.number} listing close failed:`,
+        error,
+      );
+    }
+  }
+
+  // The pure checks on the date and the photos, the photos being the viewer's
+  // own uploads that no entry of the register carries (the entry's own stay).
+  private async check(
+    viewer: Viewer,
+    keys: readonly string[],
+    input: { foundAt?: Date | undefined },
+    current?: RegisterEntryDocument,
+  ) {
+    const issues = [
+      ...dateIssues(input.foundAt, this.deps.now()),
+      ...photoIssues(keys, await this.freeKeys(viewer, keys, current)),
+    ];
+    if (issues.length > 0) throw invalidInput(issues);
+  }
+
+  private async freeKeys(
+    viewer: Viewer,
+    keys: readonly string[],
+    current?: RegisterEntryDocument,
+  ) {
+    const own = new Set(current?.photoKeys);
+    const rows = await Promise.all(
+      keys.map(
+        async (key) => [key, await this.deps.listings.upload(key)] as const,
+      ),
+    );
+    return new Set(
+      rows
+        .filter(
+          ([key, row]) =>
+            own.has(key) ||
+            (row?.accountId === viewer.id && row.kind === PHOTO_KIND),
+        )
+        .map(([key]) => key),
+    );
+  }
+}

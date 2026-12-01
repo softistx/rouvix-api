@@ -90,6 +90,24 @@ export const limits = {
     per: 86_400_000,
     burst: 5,
   }),
+  // The organisations one account registers: 5 a day, 3 at once. Anyone may
+  // register one, so the day bounds the squatting of names and slugs.
+  "organisation-write": defineRateLimit({
+    name: "organisation-write",
+    key: (p: { key: string }) => p.key,
+    limit: 5,
+    per: 86_400_000,
+    burst: 3,
+  }),
+  // The verification requests one account sends: 5 a day, 3 at once. Each
+  // one puts documents in front of a moderator, so it must stay rare.
+  "verification-write": defineRateLimit({
+    name: "verification-write",
+    key: (p: { key: string }) => p.key,
+    limit: 5,
+    per: 86_400_000,
+    burst: 3,
+  }),
 };
 
 // The scopes that refuse when the counter cannot answer.
@@ -102,6 +120,8 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "message-write",
   "report-write",
   "handover-write",
+  "organisation-write",
+  "verification-write",
 ]);
 // What a refused-for-an-outage call is told to wait, in seconds.
 const OUTAGE_WAIT = 30;
@@ -162,5 +182,7 @@ export function boundCounters(
     "message-write": bindRateLimit(client, limits["message-write"]),
     "report-write": bindRateLimit(client, limits["report-write"]),
     "handover-write": bindRateLimit(client, limits["handover-write"]),
+    "organisation-write": bindRateLimit(client, limits["organisation-write"]),
+    "verification-write": bindRateLimit(client, limits["verification-write"]),
   };
 }

@@ -16,6 +16,10 @@ export const messages = defineCollection({
     text: z.string().trim().max(MAX_MESSAGE_CHARS).default(""),
     photoKey: z.uuid().nullable().default(null),
     flagged: z.boolean().default(false),
+    // The organisation a message was sent for, by one of its agents: set when
+    // the sender was on the finder side of an organisation's conversation, so
+    // every agent of it reads the message as its own (`mine`).
+    asOrgId: id().nullable().default(null),
     // The reads of the photo, the last fifty (spec §8: a photo's reads are
     // audited).
     photoViews: z

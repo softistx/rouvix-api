@@ -1,11 +1,12 @@
+import { janusAccess } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import { AccountsService, ProfileService, SignInService } from "./accounts";
 import { RemotePhotoGuard, SuggestionsService, UsageService } from "./ai";
 import { AlertChecksService, AlertsService } from "./alerts";
 import { ClaimsService } from "./claims";
-import {
-  type CategoriesService,
-  type CountriesService,
+import type {
+  CategoriesService,
+  CountriesService,
   SafePlacesService,
 } from "./config";
 import {
@@ -38,6 +39,7 @@ import {
   OrganisationRelations,
   OrganisationsService,
 } from "./organisations";
+import { RegisterService } from "./register";
 import type { ServiceDeps } from "./services";
 
 // The notifications module's services: the three an account reads and writes,
@@ -181,14 +183,18 @@ export function chatServices(
   mongo: AppMongo,
   deps: ServiceDeps,
   parts: {
-    countries: CountriesService;
+    safePlaces: SafePlacesService;
+    organisations: OrganisationsService;
     listings: ListingsService;
     matches: () => MatchesService;
     notifier: ReturnType<typeof notificationsServices>["notifier"];
   },
 ) {
-  const { notifier, listings } = parts;
+  const { notifier, listings, safePlaces, organisations } = parts;
+  const access = janusAccess(deps.auth);
   const conversations = new ConversationsService(mongo, {
+    access,
+    organisations,
     directory: janusDirectory(deps.auth),
     uploads: listings,
     trust: janusTrustScores(deps.auth, LOW_TRUST),
@@ -196,8 +202,8 @@ export function chatServices(
     background: deps.background,
     now: deps.now,
   });
-  const safePlaces = new SafePlacesService(mongo, parts.countries);
   const handovers = new HandoversService(mongo, {
+    access,
     safePlaces,
     listings,
     matches: { settleFound: (id) => parts.matches().settleFound(id) },
@@ -207,15 +213,20 @@ export function chatServices(
     now: deps.now,
   });
   const reviews = new ReviewsService(mongo, {
+    access,
     directory: janusDirectory(deps.auth),
     now: deps.now,
   });
-  return { conversations, handovers, reviews, safePlaces };
+  return { conversations, handovers, reviews };
 }
 
 // Who the viewer is: the accounts and sign-in over janus, the profile, and the
 // organisations with their members.
-export function accountServices(mongo: AppMongo, deps: ServiceDeps) {
+export function accountServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  parts: { safePlaces: SafePlacesService; listings: ListingsService },
+) {
   const relations = new OrganisationRelations(deps.auth);
   return {
     accounts: new AccountsService(deps.auth),
@@ -225,7 +236,21 @@ export function accountServices(mongo: AppMongo, deps: ServiceDeps) {
       now: deps.now,
     }),
     profile: new ProfileService(deps.auth),
-    organisations: new OrganisationsService(mongo, deps.auth, relations),
+    organisations: new OrganisationsService(mongo, deps.auth, relations, {
+      safePlaces: parts.safePlaces,
+      uploads: parts.listings,
+      now: deps.now,
+    }),
     members: new MembersService(mongo, relations, deps.now),
   };
+}
+
+// The register of an organisation: its entries, published through the listings
+// and handed over through the handovers.
+export function registerServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  parts: { listings: ListingsService; handovers: HandoversService },
+) {
+  return new RegisterService(mongo, { ...parts, now: deps.now });
 }

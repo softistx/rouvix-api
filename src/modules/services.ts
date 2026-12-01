@@ -18,6 +18,7 @@ import {
   CategoriesService,
   CountriesService,
   GeocodingService,
+  SafePlacesService,
 } from "./config";
 import { ListingEmbeddings, ListingsService } from "./listings";
 import { type ListingRanker, MapService, SearchService } from "./search";
@@ -28,6 +29,7 @@ import {
   matchingServices,
   notificationsServices,
   photoServices,
+  registerServices,
   suggestionServices,
 } from "./service-parts";
 
@@ -103,8 +105,11 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const notifications = notificationsServices(mongo, rest, (id) =>
     listings.find(id.toHexString()),
   );
+  const safePlaces = new SafePlacesService(mongo, countries);
+  const accounts = accountServices(mongo, rest, { safePlaces, listings });
   const chat = chatServices(mongo, rest, {
-    countries,
+    safePlaces,
+    organisations: accounts.organisations,
     listings,
     matches: () => matching.matches,
     notifier: notifications.notifier,
@@ -134,6 +139,10 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     ...chat,
     ...suggestions,
     claims,
+    register: registerServices(mongo, rest, {
+      listings,
+      handovers: chat.handovers,
+    }),
     countries,
     categories,
     photos,
@@ -141,7 +150,8 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     search: new SearchService(mongo, { now: rest.now, ranker: rest.ranker }),
     map: new MapService(mongo, { now: rest.now }),
     geocoding: new GeocodingService(rest.geocoder),
-    ...accountServices(mongo, rest),
+    safePlaces,
+    ...accounts,
   };
 }
 

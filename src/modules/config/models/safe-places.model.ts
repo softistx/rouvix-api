@@ -6,7 +6,7 @@ export const safePlaceKind = z.enum(["POLICE", "PARTNER_ORG"]);
 export type SafePlaceKind = z.infer<typeof safePlaceKind>;
 
 // A place to hand an item over: a police station, or a partner organisation
-// that flagged itself (a later slice sets `orgId`). Global platform data.
+// that flagged itself (`orgId`, kept in step by the organisations' service). Global platform data.
 // `location` is a GeoJSON point, `[longitude, latitude]`, behind a 2dsphere
 // index (`safePlacesNear`). An archived place stays, out of every read.
 export const safePlaces = defineCollection({
@@ -34,5 +34,12 @@ export const safePlaces = defineCollection({
   indexes: [
     { key: { location: "2dsphere" }, name: "safe_places_location" },
     { key: { countryCode: 1, city: 1 }, name: "safe_places_city" },
+    // One partner place per organisation, whatever the races of its flag.
+    {
+      key: { orgId: 1 },
+      name: "safe_places_org",
+      unique: true,
+      partialFilterExpression: { orgId: { $type: "objectId" } },
+    },
   ],
 });

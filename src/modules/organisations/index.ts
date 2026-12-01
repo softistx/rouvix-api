@@ -1,10 +1,15 @@
-export { codes } from "./organisations.errors";
+export { codes, noLocation } from "./organisations.errors";
 export { OrganisationRelations } from "./organisations.janus";
+export {
+  type DocumentRequirements,
+  organisationKinds,
+} from "./organisations.media";
 export { organisationResolvers as organisations } from "./resolvers";
 export {
   type CreateOrganisationInput,
   type MemberDocument,
   MembersService,
   type OrganisationDocument,
+  OrganisationMedia,
   OrganisationsService,
 } from "./services";

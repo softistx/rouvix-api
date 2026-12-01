@@ -11,7 +11,3 @@ export function sameHash(a: string, b: string): boolean {
   const right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 }
-
-// The viewer's side of a handover.
-export const isFinder = (handover: { finderId: string }, accountId: string) =>
-  handover.finderId === accountId;

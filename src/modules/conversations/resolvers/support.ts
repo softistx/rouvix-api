@@ -1,7 +1,8 @@
 import { requireUser } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { notParticipant } from "../conversations.errors";
-import { isParticipant } from "../conversations.utils";
+import { sideOf } from "../conversations.guards";
+import type { MessageDocument } from "../services";
 
 // The guard-then-services call of every chat operation: the signed-in account
 // and the conversation it is a side of. Any other conversation, existing or
@@ -11,7 +12,10 @@ import { isParticipant } from "../conversations.utils";
 export async function conversationOf(ctx: Context, conversationId: string) {
   const viewer = requireUser(ctx);
   const conversation = await ctx.services.conversations.find(conversationId);
-  if (conversation === undefined || !isParticipant(conversation, viewer.id)) {
+  if (
+    conversation === undefined ||
+    (await sideOf(ctx.access, viewer, conversation)) === null
+  ) {
     throw notParticipant();
   }
   return { viewer, conversation };
@@ -23,4 +27,15 @@ export async function conversationsOf(ctx: Context) {
   const viewer = requireUser(ctx);
   await ctx.services.claims.healChats(viewer);
   return ctx.services.conversations.mine(viewer);
+}
+
+// Whether the viewer's side wrote the message: the viewer themselves, or, for
+// a message sent for an organisation, any agent of it.
+export async function isMine(ctx: Context, message: MessageDocument) {
+  const viewer = requireUser(ctx);
+  if (message.senderId === viewer.id) return true;
+  return (
+    message.asOrgId !== null &&
+    (await ctx.access.isOrgAgent(viewer, message.asOrgId))
+  );
 }

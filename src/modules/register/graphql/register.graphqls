@@ -1,0 +1,202 @@
+enum RegisterStatus {
+  "Received and kept; not published."
+  STORED
+  "Published as a FOUND listing."
+  PUBLISHED
+  "Given to its owner, with the handover code."
+  HANDED_OVER
+  "Passed on to the police or to the issuing authority."
+  TRANSFERRED
+  "Destroyed after the organisation's delay."
+  DESTROYED
+}
+
+enum RegisterEventType {
+  RECEIVED
+  EDITED
+  PUBLISHED
+  HANDED_OVER
+  TRANSFERRED
+  DESTROYED
+}
+
+enum TransferTarget {
+  POLICE
+  ISSUER
+}
+
+"One line of the history of an entry: who did what, when."
+type RegisterEvent {
+  at: DateTime!
+  "The account of the agent: private to the organisation's agents."
+  by: ID!
+  type: RegisterEventType!
+  detail: String
+}
+
+type RegisterStorage {
+  shelf: String
+  box: String
+}
+
+"""
+An item an organisation received, numbered in its register. Private to the
+organisation's agents: no other organisation, and no visitor, reads it.
+"""
+type RegisterEntry {
+  id: ID!
+  "The entry's number in the register, from 1, in order of receipt."
+  number: Int!
+  receivedAt: DateTime!
+  "Who brought the item, as the agent wrote it."
+  receivedFrom: String
+  "The day it was found."
+  foundAt: Date!
+  categoryKey: String!
+  title: String!
+  description: String
+  photoKeys: [ID!]! @listSize(assumedSize: 5)
+  storage: RegisterStorage!
+  status: RegisterStatus!
+  "The FOUND listing the entry was published as."
+  listingId: ID
+  transferredTo: TransferTarget
+  events: [RegisterEvent!]! @listSize(assumedSize: 50)
+  "Passed back to `updateRegisterEntry` to lock the write."
+  version: Int!
+}
+
+type RegisterEntryEdge {
+  node: RegisterEntry!
+}
+
+type RegisterEntryConnection {
+  edges: [RegisterEntryEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+input RegisterStorageInput {
+  shelf: String @constraint(minLength: 1, maxLength: 60)
+  box: String @constraint(minLength: 1, maxLength: 60)
+}
+
+"What an agent states when an item is received."
+input RegisterIntakeInput {
+  receivedFrom: String @constraint(minLength: 1, maxLength: 200)
+  "Not in the future."
+  foundAt: Date!
+  "An active root category of `categories`."
+  categoryKey: String!
+    @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  title: String! @constraint(minLength: 3, maxLength: 120)
+  description: String @constraint(maxLength: 2000)
+  "Media keys of photos the agent uploaded to `/media/listing-photos`, five at most."
+  photoKeys: [ID!]! @constraint(maxItems: 5)
+  storage: RegisterStorageInput
+}
+
+"What an agent changes of an entry; a field given is the new value."
+input RegisterEditInput {
+  receivedFrom: String @constraint(minLength: 1, maxLength: 200)
+  foundAt: Date
+  categoryKey: String
+    @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  title: String @constraint(minLength: 3, maxLength: 120)
+  description: String @constraint(maxLength: 2000)
+  photoKeys: [ID!] @constraint(maxItems: 5)
+  storage: RegisterStorageInput
+}
+
+"What publishing adds to an entry to make it a listing."
+input RegisterPublishInput {
+  documentType: String
+    @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  attributes: ListingAttributesInput!
+  "One to three questions only the owner can answer."
+  questions: [ListingQuestionInput!]! @constraint(minItems: 1, maxItems: 3)
+  photoKeys: [ID!] @constraint(maxItems: 5)
+}
+
+extend type Query {
+  """
+  The register of an organisation, newest entry first, one status when given.
+  Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
+  `organisations.errors.organisation-not-found` for an unknown slug and for an
+  organisation the viewer is no member of alike.
+  """
+  registerEntries(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    status: RegisterStatus
+    first: Int = 20 @constraint(min: 1, max: 100)
+    after: String
+  ): RegisterEntryConnection!
+  """
+  One entry of the register. The refusals of `registerEntries`, and 404
+  `register.errors.entry-not-found` for an unknown id and for another
+  organisation's entry alike.
+  """
+  registerEntry(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    id: ID!
+  ): RegisterEntry!
+}
+
+extend type Mutation {
+  """
+  Writes an item into the register under the next number. Needs an agent;
+  `validation.errors.invalid-input` lists each field (`foundAt` in the future,
+  `photoKeys.<i>` with `listings.errors.photo-invalid`).
+  """
+  receiveRegisterItem(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    input: RegisterIntakeInput!
+  ): RegisterEntry!
+  """
+  Edits a stored or published entry under `version`
+  (`register.errors.stale-version` 409). A published entry changes only
+  `receivedFrom` and `storage`: another field is `register.errors.invalid-status`
+  (409). `register.errors.entry-not-found` (404).
+  """
+  updateRegisterEntry(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    id: ID!
+    input: RegisterEditInput!
+    version: Int!
+  ): RegisterEntry!
+  """
+  Publishes a stored entry as a FOUND listing kept at the organisation.
+  `organisations.errors.no-location` (409) while the organisation has no map
+  point; `register.errors.invalid-status` (409) unless the entry is stored.
+  """
+  publishRegisterEntry(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    id: ID!
+    input: RegisterPublishInput!
+  ): RegisterEntry!
+  """
+  Hands a published item over: confirms the agreed handover with the code its
+  owner reads out (`handovers.errors.*` for a wrong or locked code).
+  `register.errors.handover-not-found` (404) for a handover of another listing.
+  """
+  handOverRegisterEntry(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    id: ID!
+    handoverId: ID!
+    code: String! @constraint(maxLength: 12)
+  ): RegisterEntry!
+  "Passes a stored or published entry on; its listing is closed."
+  transferRegisterEntry(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    id: ID!
+    to: TransferTarget!
+  ): RegisterEntry!
+  """
+  Destroys a stored or published entry once the organisation's delay has passed
+  since receipt (`register.errors.too-early` 409, `days`); its listing is closed.
+  """
+  destroyRegisterEntry(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    id: ID!
+  ): RegisterEntry!
+}

@@ -18,6 +18,7 @@ let closeFails: boolean;
 let notified: string[];
 const service = () =>
   new HandoversService(mongo, {
+    access: { isOrgAgent: async () => false } as never,
     safePlaces: {
       near: async () => [],
       find: async (id: ObjectId) =>
@@ -328,9 +329,10 @@ describe("reads", () => {
     expect(s.find("nope")).toBeUndefined();
   });
 
-  test("suggests police places only", async () => {
+  test("suggests every safe place kind", async () => {
     let asked: unknown;
     const s = new HandoversService(mongo, {
+      access: { isOrgAgent: async () => false } as never,
       safePlaces: {
         near: async (_p, o) => {
           asked = o;
@@ -351,7 +353,6 @@ describe("reads", () => {
       countryCode: "CM",
     } as never);
     expect(asked).toMatchObject({
-      kind: "POLICE",
       countryCode: "CM",
       first: 5,
     });

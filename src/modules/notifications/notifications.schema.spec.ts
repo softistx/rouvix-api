@@ -74,12 +74,18 @@ describe("notifications in the schema", () => {
     expect(String(subscribe?.type)).toBe("Boolean!");
   });
 
-  test("the only field called email is Account.email, the holder's own", () => {
+  test("the only field called email is Account.email, the holder's own, and an organisation's contact", () => {
     const emails = objectTypes.flatMap((type) =>
       Object.keys(type.getFields())
         .filter((name) => /mail/i.test(name) && name !== "emailCopies")
         .map((name) => `${type.name}.${name}`),
     );
-    expect(emails.sort()).toEqual(["Account.email", "Account.emailVerified"]);
+    // `Organisation.contactEmail` is the organisation's own address, read by
+    // its members only (`PublicOrganisation` has none: its leak spec).
+    expect(emails.sort()).toEqual([
+      "Account.email",
+      "Account.emailVerified",
+      "Organisation.contactEmail",
+    ]);
   });
 });

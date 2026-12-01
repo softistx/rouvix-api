@@ -17,7 +17,14 @@ beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
   const relations = new OrganisationRelations(kit.auth);
-  organisations = new OrganisationsService(mongo, kit.auth, relations);
+  organisations = new OrganisationsService(mongo, kit.auth, relations, {
+    safePlaces: {
+      syncPartner: async () => undefined as never,
+      dropPartner: async () => undefined,
+    },
+    uploads: { upload: async () => undefined },
+    now: () => new Date(),
+  } as never);
   members = new MembersService(
     mongo,
     relations,

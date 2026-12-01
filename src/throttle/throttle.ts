@@ -16,6 +16,10 @@
 // a day) and fails closed: a new code resets the tries.
 // `report-write` counts the message reports an account files (per account, a
 // day) and fails closed: a report is a write that can be aimed at one person.
+// `organisation-write` counts the organisations an account registers (per
+// account, a day) and `verification-write` its verification requests (per
+// account, a day): both fail closed, since a registration is open to any
+// account and a request puts documents in front of a moderator.
 export type ThrottleScope =
   | "visitor-read"
   | "sign-in-phone"
@@ -25,7 +29,9 @@ export type ThrottleScope =
   | "claim-write"
   | "message-write"
   | "report-write"
-  | "handover-write";
+  | "handover-write"
+  | "organisation-write"
+  | "verification-write";
 
 export interface ThrottleVerdict {
   allowed: boolean;

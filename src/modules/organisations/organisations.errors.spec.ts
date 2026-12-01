@@ -2,15 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { refusal } from "~/refusals";
 import {
   alreadyMember,
+  alreadyVerified,
   codes,
   invitationInvalid,
   lastAdmin,
   locked,
   memberNotFound,
+  noLocation,
+  notVerified,
   organisationNotFound,
   slugReserved,
   slugTaken,
   staleVersion,
+  verificationPending,
 } from "./organisations.errors";
 
 const statusOf = (error: { extensions: Record<string, unknown> }) =>
@@ -27,6 +31,10 @@ describe("codes", () => {
       "organisations.errors.invitation-invalid",
       "organisations.errors.last-admin",
       "organisations.errors.stale-version",
+      "organisations.errors.verification-pending",
+      "organisations.errors.already-verified",
+      "organisations.errors.not-verified",
+      "organisations.errors.no-location",
     ]);
   });
 });
@@ -74,5 +82,19 @@ describe("locked", () => {
       }),
     );
     expect(error.extensions["code"]).toBe("organisations.errors.last-admin");
+  });
+});
+
+describe("verification refusals", () => {
+  test("each is a 409 with its own code", () => {
+    for (const [error, code] of [
+      [verificationPending(), "verification-pending"],
+      [alreadyVerified(), "already-verified"],
+      [notVerified(), "not-verified"],
+      [noLocation(), "no-location"],
+    ] as const) {
+      expect(error.extensions["code"]).toBe(`organisations.errors.${code}`);
+      expect(statusOf(error)).toEqual({ status: 409 });
+    }
   });
 });

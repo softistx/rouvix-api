@@ -15,7 +15,12 @@ beforeEach(clearDatabase);
 const viewer = (id: string, suspendedAt: Date | null = null) =>
   ({ id, suspendedAt }) as unknown as Viewer;
 const media = (v: Viewer | null) =>
-  new ConversationMedia({ viewer: v, mongo, now: () => new Date() });
+  new ConversationMedia({
+    viewer: v,
+    mongo,
+    access: { isOrgAgent: async () => false } as never,
+    now: () => new Date(),
+  });
 
 async function photoMessage() {
   const conversation = await mongo.db.conversations.create({

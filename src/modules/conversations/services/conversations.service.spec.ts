@@ -18,6 +18,11 @@ let notified: string[];
 let uploadRows: Record<string, { accountId: string; kind: string }>;
 const service = () =>
   new ConversationsService(mongo, {
+    access: { isOrgAgent: async () => false } as never,
+    organisations: {
+      idsOf: async () => [],
+      publicOf: async () => undefined,
+    } as never,
     uploads: { upload: async (key) => uploadRows[key] },
     directory: {
       profile: async (id) =>
@@ -58,7 +63,7 @@ describe("open", () => {
   test("opens one conversation per claim, whatever the races", async () => {
     const c = claim();
     const s = service();
-    const [a, b] = await Promise.all([s.open(F, c), s.open(F, c)]);
+    const [a, b] = await Promise.all([s.open(F, c, null), s.open(F, c, null)]);
     expect(a._id.equals(b._id)).toBe(true);
     expect(await mongo.db.conversations.count({})).toBe(1);
     expect(a).toMatchObject({
@@ -74,7 +79,7 @@ describe("openedClaims", () => {
   test("lists the claims that already have a conversation", async () => {
     const s = service();
     const [a, b] = [claim(), claim()];
-    await s.open(F, a);
+    await s.open(F, a, null);
     const opened = await s.openedClaims([a._id, b._id]);
     expect([...opened]).toEqual([a._id.toHexString()]);
   });
@@ -82,7 +87,7 @@ describe("openedClaims", () => {
 
 describe("otherSide", () => {
   test("shows a display name and a badge, never an id", async () => {
-    const chat = await service().open(F, claim());
+    const chat = await service().open(F, claim(), null);
     expect(await service().otherSide(as(C), chat)).toEqual({
       displayName: "Awa",
       finderBadge: true,
@@ -101,7 +106,7 @@ describe("otherSide", () => {
 describe("send", () => {
   test("stores the text, counts it and tells the other side", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     const sent = await s.send(as(C), chat, { text: " Bonjour " });
     expect(sent).toMatchObject({
       senderId: C,
@@ -116,7 +121,7 @@ describe("send", () => {
 
   test("refuses empty input, contacts in the first ten messages, and always for low trust", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     expect(await code(s.send(as(C), chat, { text: "  " }))).toBe(
       "validation.errors.invalid-input",
     );
@@ -137,7 +142,7 @@ describe("send", () => {
 
   test("a photo key must be the sender's own chat upload, on no message yet", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     const key = "66666666-0000-7000-8000-666666666666";
     expect(await code(s.send(as(C), chat, { text: "", photoKey: key }))).toBe(
       "validation.errors.invalid-input",
@@ -146,7 +151,7 @@ describe("send", () => {
 
   test("two parallel sends of one photo key leave one message and one count", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     const key = "66666666-0000-7000-8000-666666666666";
     uploadRows[key] = { accountId: C, kind: CHAT_PHOTO_KIND };
     const results = await Promise.allSettled([
@@ -162,7 +167,7 @@ describe("send", () => {
 
   test("a message that fails to store gives its reservation back, a photo already used is invalid", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     const key = "77777777-0000-7000-8000-777777777777";
     uploadRows[key] = { accountId: C, kind: CHAT_PHOTO_KIND };
     await mongo.db.messages.create({
@@ -189,7 +194,7 @@ describe("send", () => {
 
   test("a money request is delivered, flagged and reported", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     const sent = await s.send(as(C), chat, { text: "envoie moi 5000 fcfa" });
     expect(sent.flagged).toBe(true);
     expect(
@@ -202,7 +207,7 @@ describe("send", () => {
 
   test("a block that lands first refuses the message and leaves the counter alone", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     await s.block(as(F), chat);
     expect(await code(s.send(as(C), chat, { text: "Bonjour" }))).toBe(
       "conversations.errors.blocked",
@@ -221,7 +226,7 @@ describe("send", () => {
 describe("messages", () => {
   test("pages the latest first with a total", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     for (const text of ["un", "deux", "trois"])
       await s.send(as(C), chat, { text });
     const page = await s.messages(chat, { first: 2 });
@@ -233,8 +238,8 @@ describe("messages", () => {
 describe("report", () => {
   test("the other side reports once; own, foreign and unknown messages are refused", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
-    const other = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
+    const other = await s.open(F, claim(), null);
     const sent = await s.send(as(C), chat, { text: "Bonjour" });
     const foreign = await s.send(as(C), other, { text: "Salut" });
     await s.report(as(F), chat, sent._id.toHexString());
@@ -256,7 +261,7 @@ describe("report", () => {
 describe("block", () => {
   test("either side blocks, a stranger cannot, and blocking twice answers as is", async () => {
     const s = service();
-    const chat = await s.open(F, claim());
+    const chat = await s.open(F, claim(), null);
     expect(await code(s.block(as(X), chat))).toBe(
       "conversations.errors.not-participant",
     );
@@ -270,7 +275,7 @@ describe("block", () => {
 describe("mine", () => {
   test("lists the viewer's conversations only", async () => {
     const s = service();
-    await s.open(F, claim());
+    await s.open(F, claim(), null);
     expect(await s.mine(as(C))).toHaveLength(1);
     expect(await s.mine(as(X))).toHaveLength(0);
   });

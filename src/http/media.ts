@@ -9,6 +9,11 @@ import {
   conversationKinds,
 } from "../modules/conversations";
 import { ListingMedia, listingKinds } from "../modules/listings";
+import {
+  type DocumentRequirements,
+  OrganisationMedia,
+  organisationKinds,
+} from "../modules/organisations";
 import type { Now } from "../shared/dates";
 import { requireClientMiddleware } from "./csrf";
 
@@ -37,11 +42,17 @@ export const mediaApp = (
           listingMedia: new ListingMedia(options),
           claimMedia: new ClaimMedia(options),
           conversationMedia: new ConversationMedia(options),
+          organisationMedia: new OrganisationMedia(options),
         };
       })
       .plugin(
-        mediaRoutes<ChatMediaRequirements>(
-          [...listingKinds, ...claimKinds, ...conversationKinds],
+        mediaRoutes<ChatMediaRequirements & DocumentRequirements>(
+          [
+            ...listingKinds,
+            ...claimKinds,
+            ...conversationKinds,
+            ...organisationKinds,
+          ],
           {
             bucket,
             prefix: MEDIA_PREFIX,

@@ -5,7 +5,7 @@ import {
   throttleReportWrite,
 } from "../conversations.guards";
 import { scamNotice } from "../conversations.texts";
-import { conversationOf, conversationsOf } from "./support";
+import { conversationOf, conversationsOf, isMine } from "./support";
 
 // Every operation calls its guard first: the signed-in account, and for a
 // conversation, that it is one of its two sides. Nothing returned names the
@@ -60,8 +60,8 @@ export const conversationResolvers: Resolvers = {
   },
   Message: {
     id: (message) => message._id.toHexString(),
-    mine: (message, _, ctx) => message.senderId === requireUser(ctx).id,
-    scamWarning: (message, _, ctx) =>
-      message.flagged && message.senderId !== requireUser(ctx).id,
+    mine: (message, _, ctx) => isMine(ctx, message),
+    scamWarning: async (message, _, ctx) =>
+      message.flagged && !(await isMine(ctx, message)),
   },
 };
