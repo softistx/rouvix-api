@@ -143,6 +143,19 @@ export const listings = defineCollection({
       .regex(/^[0-9a-f]{64}$/)
       .nullable()
       .default(null),
+    // Keyed hashes of the holder's name (its words, folded and sorted) and of
+    // the number's last four characters: what a saved alert on one's own
+    // document matches, never the text. Cleared with the fields.
+    idHolderHash: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .nullable()
+      .default(null),
+    idLast4Hash: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .nullable()
+      .default(null),
     public: publicIdText.default({ maskedNumber: null, holderHint: null }),
   }),
   timestamps: true,

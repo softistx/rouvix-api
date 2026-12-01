@@ -10,11 +10,13 @@ const BODIES: Record<Language, Record<NotificationKind, string>> = {
     MATCH: "Un objet pourrait correspondre à une de vos annonces.",
     MESSAGE: "Vous avez un nouveau message.",
     CLAIM: "Une réclamation vous concerne.",
+    ALERT: "Une annonce correspond à votre alerte.",
   },
   en: {
     MATCH: "An item may match one of your listings.",
     MESSAGE: "You have a new message.",
     CLAIM: "A claim concerns you.",
+    ALERT: "A listing matches your alert.",
   },
 };
 

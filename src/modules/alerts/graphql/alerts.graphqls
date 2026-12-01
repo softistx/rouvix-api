@@ -1,0 +1,80 @@
+enum AlertKind {
+  "A public search saved: tells of each new listing it would find."
+  SEARCH
+  "\"A CNI found under my name\": tells of a found ID document whose holder-name hash or number ending equals the one given. Nothing is public."
+  MY_DOCUMENT
+}
+
+"A saved search's near: a point and a distance."
+type AlertNear {
+  point: GeoPoint!
+  radiusM: Int!
+}
+
+"The filter of a saved search, as it was given."
+type AlertFilter {
+  text: String
+  kind: ListingKind
+  categoryKey: String
+  documentType: String
+  city: String
+  dateFrom: Date
+  dateTo: Date
+  near: AlertNear
+}
+
+"""
+An account's saved alert, its own. A document alert holds no plain text: the
+holder's name is hashed and the number's last characters hashed and sealed, so
+only whether each was given can be said.
+"""
+type SavedAlert {
+  id: ID!
+  kind: AlertKind!
+  "`SEARCH` only."
+  filter: AlertFilter
+  "`MY_DOCUMENT` only: the document type (`CNI`)."
+  documentType: String
+  "`MY_DOCUMENT`: a holder name was given (it is not kept, nor returned)."
+  hasHolderName: Boolean!
+  "`MY_DOCUMENT`: the number's last four characters were given (not returned)."
+  hasIdNumberLast4: Boolean!
+  "`MY_DOCUMENT`: the area the document must be found in, when one was given."
+  place: AlertNear
+  createdAt: DateTime!
+}
+
+input CreateAlertInput {
+  kind: AlertKind!
+  "`SEARCH`: the search to save; it must narrow by at least one field."
+  filter: ListingFilter
+  "`MY_DOCUMENT`: required, one of the country's document types."
+  documentType: String @constraint(pattern: "^[A-Z][A-Z0-9_]*$")
+  """
+  `MY_DOCUMENT`: the holder's name, surname and given names in any order and
+  case (two words at least). Only its hash is kept.
+  """
+  holderName: String @constraint(minLength: 1, maxLength: 120)
+  "`MY_DOCUMENT`: the last four characters of the number. Only a hash and a sealed copy are kept."
+  idNumberLast4: String @constraint(minLength: 1, maxLength: 12)
+  "`MY_DOCUMENT`: only tell of a document found within this distance of the point."
+  place: ListingNearInput
+}
+
+extend type Query {
+  "The viewer's saved alerts, newest first, ten at most. Needs a signed-in, unsuspended account."
+  myAlerts: [SavedAlert!]! @listSize(assumedSize: 10)
+}
+
+extend type Mutation {
+  """
+  Saves an alert. Needs a signed-in, unsuspended account. Ten at most
+  (`alerts.errors.limit` 409, `limit` param). One `validation.errors.invalid-input`
+  lists a search that narrows by nothing (`input.filter` required), a
+  document alert with neither a holder name nor an ending (`input.holderName`
+  required), a holder name of one word, an ending that is not four characters.
+  """
+  createAlert(input: CreateAlertInput!): SavedAlert!
+  "Archives the viewer's own alert and answers its id; another account's or an unknown id is `alerts.errors.alert-not-found` (404)."
+  deleteAlert(id: ID!): ID!
+}

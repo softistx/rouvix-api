@@ -19,6 +19,7 @@ const SETTINGS_QUERY = graphql(`
         notifyMatch
         notifyMessage
         notifyClaim
+        notifyAlert
         emailCopies
         pushPreviews
       }
@@ -160,6 +161,7 @@ describe("settings", () => {
         notifyMatch: true,
         notifyMessage: true,
         notifyClaim: true,
+        notifyAlert: true,
         emailCopies: false,
         pushPreviews: false,
       },

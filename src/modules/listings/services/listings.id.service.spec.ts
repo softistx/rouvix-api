@@ -50,6 +50,8 @@ const stored = (photo: { key: string; blurredKey: string | null }) => ({
 const NOTHING_READ = {
   idFields: null,
   idNumberHash: null,
+  idHolderHash: null,
+  idLast4Hash: null,
   public: { maskedNumber: null, holderHint: null },
 };
 

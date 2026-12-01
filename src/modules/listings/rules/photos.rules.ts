@@ -23,6 +23,8 @@ export function publicPhotoKeys(listing: {
 export const NO_ID_FIELDS = {
   idFields: null,
   idNumberHash: null,
+  idHolderHash: null,
+  idLast4Hash: null,
   public: { maskedNumber: null, holderHint: null },
 } as const;
 

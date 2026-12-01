@@ -72,6 +72,7 @@ export class NotifyService {
     const path = pathOf(
       event.kind,
       preview && { listingId: preview.listingId },
+      listingId?.toHexString() ?? null,
     );
     this.deps.background.run("push", () =>
       this.pushTo(accountId, { ...words, url: path }),

@@ -137,6 +137,33 @@ type Account {
   trustScore: Int!
 }
 
+"""The filter of a saved search, as it was given."""
+type AlertFilter {
+  categoryKey: String
+  city: String
+  dateFrom: Date
+  dateTo: Date
+  documentType: String
+  kind: ListingKind
+  near: AlertNear
+  text: String
+}
+
+enum AlertKind {
+  """
+  "A CNI found under my name": tells of a found ID document whose holder-name hash or number ending equals the one given. Nothing is public.
+  """
+  MY_DOCUMENT
+  """A public search saved: tells of each new listing it would find."""
+  SEARCH
+}
+
+"""A saved search's near: a point and a distance."""
+type AlertNear {
+  point: GeoPoint!
+  radiusM: Int!
+}
+
 """Standard base64 with padding, in its canonical spelling."""
 scalar Base64 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4648#section-4")
 
@@ -242,6 +269,27 @@ input CountryInput {
   mapZoom: Int! @constraint(min: 1, max: 18)
   names: LocalizedTextInput!
   phonePattern: String! @constraint(minLength: 1, maxLength: 200)
+}
+
+input CreateAlertInput {
+  """`MY_DOCUMENT`: required, one of the country's document types."""
+  documentType: String @constraint(pattern: "^[A-Z][A-Z0-9_]*$")
+  """`SEARCH`: the search to save; it must narrow by at least one field."""
+  filter: ListingFilter
+  """
+  `MY_DOCUMENT`: the holder's name, surname and given names in any order and
+  case (two words at least). Only its hash is kept.
+  """
+  holderName: String @constraint(minLength: 1, maxLength: 120)
+  """
+  `MY_DOCUMENT`: the last four characters of the number. Only a hash and a sealed copy are kept.
+  """
+  idNumberLast4: String @constraint(minLength: 1, maxLength: 12)
+  kind: AlertKind!
+  """
+  `MY_DOCUMENT`: only tell of a document found within this distance of the point.
+  """
+  place: ListingNearInput
 }
 
 input CreateOrganisationInput {
@@ -760,6 +808,66 @@ type MapMarker {
 }
 
 """
+A lost listing and a found one that scored past the threshold, as one side of
+it reads it. It holds the other listing's PUBLIC view only: no phone number, no
+exact point, no ID number, no holder name.
+"""
+type Match {
+  createdAt: DateTime!
+  id: ID!
+  """The other listing, masked as a visitor reads it."""
+  listing: PublicListing!
+  """The viewer's side's own listing."""
+  listingId: ID!
+  reasons: [MatchReason!]! @listSize(assumedSize: 6)
+  """0 to 1: 1 for the same ID document."""
+  score: Float!
+  status: MatchStatus!
+}
+
+"""What a match says about how the two listings fit."""
+enum MatchReason {
+  """Colours, brand, marks (an ID document: its masked number) agree."""
+  ATTRIBUTES
+  """Same category (and document type)."""
+  CATEGORY
+  """Found on or soon after the day of the loss."""
+  DATE
+  """
+  The same ID document: its keyed number hash is equal (the number itself is never shown).
+  """
+  ID_NUMBER
+  """The found point lies in or near the loss area."""
+  PLACE
+  """The texts read alike."""
+  TEXT
+}
+
+"""Where a match stands for the side that reads it."""
+enum MatchStatus {
+  """An owner's claim on it was accepted."""
+  CLAIMED
+  """The side dismissed it: the other side still sees it."""
+  DISMISSED
+  NEW
+  """The side opened it."""
+  SEEN
+}
+
+"""
+The matching threshold and the weights of the score's four parts (spec §6).
+They add up to 1.
+"""
+type MatchingSettings {
+  attributesWeight: Float!
+  dateWeight: Float!
+  distanceWeight: Float!
+  textWeight: Float!
+  """A pair scoring at least this much is a match: 0 (excluded) to 1."""
+  threshold: Float!
+}
+
+"""
 A member of an organisation, or a person invited to it. The phone number is
 masked (`+237••••••••01`): an administrator tells two invitations apart and
 learns nothing more; the whole number is its holder's, through `Viewer.account`.
@@ -812,6 +920,14 @@ type Mutation {
   """
   confirmSignInCode(challenge: String! @constraint(minLength: 8, maxLength: 200), code: String! @constraint(pattern: "^[0-9]{6}$"), displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), phone: PhoneNumber!): SignInResult!
   """
+  Saves an alert. Needs a signed-in, unsuspended account. Ten at most
+  (`alerts.errors.limit` 409, `limit` param). One `validation.errors.invalid-input`
+  lists a search that narrows by nothing (`input.filter` required), a
+  document alert with neither a holder name nor an ending (`input.holderName`
+  required), a holder name of one word, an ending that is not four characters.
+  """
+  createAlert(input: CreateAlertInput!): SavedAlert!
+  """
   Makes an organisation, its creator becoming its administrator. Needs a signed-in,
   unsuspended account. Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
   """
@@ -832,10 +948,21 @@ type Mutation {
   """
   declareListing(input: DeclareListingInput!): Listing!
   """
+  Archives the viewer's own alert and answers its id; another account's or an unknown id is `alerts.errors.alert-not-found` (404).
+  """
+  deleteAlert(id: ID!): ID!
+  """
   Archives a safe place, returning its id. Needs the platform admin;
   `config.errors.safe-place-not-found` (404) for an unknown one.
   """
   deleteSafePlace(id: ID!): ID!
+  """
+  Dismisses a match for the viewer's side only (the other side keeps it).
+  Needs the author or an agent of the listing on that side; any other viewer
+  and an unknown id are `matching.errors.match-not-found` (404), as is a match
+  whose other listing is no longer public.
+  """
+  dismissMatch(id: ID!): Match!
   """
   Adds 90 days to an open listing, three times at most
   (`listings.errors.extension-limit` 409). Needs the author or an agent.
@@ -849,6 +976,10 @@ type Mutation {
   SMS: the token is returned.
   """
   inviteMember(phone: String! @constraint(minLength: 8, maxLength: 24), role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): InviteMemberPayload!
+  """
+  Marks a new match seen by the viewer's side; a dismissed one stays dismissed. Same guard and refusals as `dismissMatch`.
+  """
+  markMatchSeen(id: ID!): Match!
   """
   Marks notices read, all or none: an id that is no notice of the account's
   (unknown, malformed or another account's) refuses the call,
@@ -933,6 +1064,12 @@ type Mutation {
   """
   updateListing(id: ID!, input: ListingContentInput!, publish: Boolean! = false, version: Int!): Listing!
   """
+  Replaces the threshold and weights. Needs the platform admin. A weight or the
+  threshold out of range, or weights not adding up to 1, is
+  `validation.errors.invalid-input` (`input.threshold`, `input.weights`).
+  """
+  updateMatchingSettings(input: UpdateMatchingSettingsInput!): MatchingSettings!
+  """
   Changes the signed-in account's own profile. Needs a signed-in, unsuspended
   account.
   """
@@ -999,9 +1136,11 @@ type NotificationEdge {
 }
 
 """
-What a notice is about (spec §5.6): the three events an account chooses among.
+What a notice is about (spec §5.6): the events an account chooses among.
 """
 enum NotificationKind {
+  """A public listing satisfies one of the account's saved alerts."""
+  ALERT
   """A claim concerns one of its listings, or one it made."""
   CLAIM
   """An item may match one of the account's listings."""
@@ -1285,6 +1424,21 @@ type Query {
   """
   mapListings(bbox: BoundingBoxInput!, filter: ListingFilter, zoom: Int @constraint(min: 0, max: 22)): ListingMap!
   """
+  The matches of a listing its side has not dismissed, best first, 50 at most,
+  whose other listing is still public. Needs the author or an agent of its
+  organisation; anybody else, an unknown id and a removed listing are
+  `listings.errors.listing-not-found` (404).
+  """
+  matchesFor(listingId: ID!): [Match!]! @listSize(assumedSize: 50)
+  """
+  The threshold and weights in force. Needs the platform admin (403 `auth.errors.forbidden`).
+  """
+  matchingSettings: MatchingSettings!
+  """
+  The viewer's saved alerts, newest first, ten at most. Needs a signed-in, unsuspended account.
+  """
+  myAlerts: [SavedAlert!]! @listSize(assumedSize: 10)
+  """
   A listing as its author or its organisation's agents see it. Needs a
   signed-in, unsuspended account; anybody else, and an unknown id, is
   `listings.errors.listing-not-found` (404).
@@ -1401,6 +1555,31 @@ type SafePlaceNear {
   place: SafePlace!
 }
 
+"""
+An account's saved alert, its own. A document alert holds no plain text: the
+holder's name is hashed and the number's last characters hashed and sealed, so
+only whether each was given can be said.
+"""
+type SavedAlert {
+  createdAt: DateTime!
+  """`MY_DOCUMENT` only: the document type (`CNI`)."""
+  documentType: String
+  """`SEARCH` only."""
+  filter: AlertFilter
+  """`MY_DOCUMENT`: a holder name was given (it is not kept, nor returned)."""
+  hasHolderName: Boolean!
+  """
+  `MY_DOCUMENT`: the number's last four characters were given (not returned).
+  """
+  hasIdNumberLast4: Boolean!
+  id: ID!
+  kind: AlertKind!
+  """
+  `MY_DOCUMENT`: the area the document must be found in, when one was given.
+  """
+  place: AlertNear
+}
+
 """A Semantic Versioning 2.0.0 version, such as 1.0.0-rc.1."""
 scalar SemVer @specifiedBy(url: "https://semver.org/spec/v2.0.0.html")
 
@@ -1415,6 +1594,8 @@ type Settings {
   emailCopies: Boolean!
   """The account's language, which also words its pushes and e-mails."""
   locale: Language!
+  """... for a saved alert that a listing satisfies."""
+  notifyAlert: Boolean!
   """... for a claim."""
   notifyClaim: Boolean!
   """A push and an e-mail copy for a possible match."""
@@ -1535,6 +1716,14 @@ scalar UUIDv4 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
 """A version 7 (time-ordered) UUID."""
 scalar UUIDv7 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
 
+input UpdateMatchingSettingsInput {
+  attributesWeight: Float! @constraint(min: 0, max: 1)
+  dateWeight: Float! @constraint(min: 0, max: 1)
+  distanceWeight: Float! @constraint(min: 0, max: 1)
+  textWeight: Float! @constraint(min: 0, max: 1)
+  threshold: Float! @constraint(min: 0.01, max: 1)
+}
+
 """What `updateProfile` changes: a field left out stays as it is."""
 input UpdateProfileInput {
   """Not blank, 60 characters at most."""
@@ -1546,6 +1735,7 @@ input UpdateProfileInput {
 input UpdateSettingsInput {
   emailCopies: Boolean
   locale: Language
+  notifyAlert: Boolean
   notifyClaim: Boolean
   notifyMatch: Boolean
   notifyMessage: Boolean

@@ -15,6 +15,8 @@ import { listingsIdFields } from "./2026-11-29-listings-id-fields.migration";
 import { aiObjectsErrors } from "./2026-11-30-ai-objects-errors.migration";
 import { notificationsErrors } from "./2026-12-01-notifications-errors.migration";
 import { signInErrors } from "./2026-12-01-sign-in-errors.migration";
+import { listingsIdHashes } from "./2026-12-02-listings-id-hashes.migration";
+import { matchingErrors } from "./2026-12-02-matching-errors.migration";
 
 // The migrations `bun run db:migrate` applies, in EXECUTION order: the only
 // thing `migrate`, `rollback` and the boot check read. A new migration is
@@ -40,4 +42,6 @@ export const migrations: readonly Migration[] = [
   aiObjectsErrors,
   notificationsErrors,
   signInErrors,
+  listingsIdHashes,
+  matchingErrors,
 ];

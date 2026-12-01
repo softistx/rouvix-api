@@ -36,6 +36,19 @@ describe("idVault", () => {
     expect(ephemeralIdVault().numberHash("CM", "9907315846")).not.toBe(hash);
   });
 
+  test("the other hashes are keyed, per country, and apart from the number's", () => {
+    const vault = idVault(key);
+    const holder = vault.fieldHash("holder", "CM", "ESSAI JEAN");
+    expect(holder).toMatch(/^[0-9a-f]{64}$/);
+    expect(vault.fieldHash("holder", "CM", "ESSAI JEAN")).toBe(holder);
+    expect(vault.fieldHash("holder", "GA", "ESSAI JEAN")).not.toBe(holder);
+    expect(vault.fieldHash("last4", "CM", "ESSAI JEAN")).not.toBe(holder);
+    expect(vault.numberHash("CM", "ESSAI JEAN")).not.toBe(holder);
+    expect(ephemeralIdVault().fieldHash("holder", "CM", "ESSAI JEAN")).not.toBe(
+      holder,
+    );
+  });
+
   test("a key of another length is refused", () => {
     expect(() => idVault(randomBytes(16))).toThrow(TypeError);
   });

@@ -22,6 +22,7 @@ describe("settingsOf", () => {
       notifyMatch: true,
       notifyMessage: true,
       notifyClaim: true,
+      notifyAlert: true,
       emailCopies: false,
       pushPreviews: false,
     });
@@ -119,6 +120,12 @@ describe("pathOf", () => {
     expect(pathOf("MESSAGE", null)).toBe("/messages");
     expect(pathOf("MATCH", null)).toBe("/me");
     expect(pathOf("CLAIM", null)).toBe("/me");
+  });
+
+  test("an alert always opens the public listing, previews or not", () => {
+    expect(pathOf("ALERT", null, "abc")).toBe("/items/abc");
+    expect(pathOf("ALERT", { listingId: "abc" }, "abc")).toBe("/items/abc");
+    expect(pathOf("ALERT", null)).toBe("/me");
   });
 
   test("opens the listing with a preview", () => {

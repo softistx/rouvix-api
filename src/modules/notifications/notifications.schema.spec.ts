@@ -50,6 +50,7 @@ describe("notifications in the schema", () => {
     expect(fieldsOf("Settings")).toEqual([
       "emailCopies",
       "locale",
+      "notifyAlert",
       "notifyClaim",
       "notifyMatch",
       "notifyMessage",

@@ -7,6 +7,7 @@ export interface NotificationSettings {
   notifyMatch: boolean;
   notifyMessage: boolean;
   notifyClaim: boolean;
+  notifyAlert: boolean;
   emailCopies: boolean;
   pushPreviews: boolean;
 }
@@ -15,6 +16,7 @@ export const DEFAULT_SETTINGS: NotificationSettings = {
   notifyMatch: true,
   notifyMessage: true,
   notifyClaim: true,
+  notifyAlert: true,
   emailCopies: false,
   pushPreviews: false,
 };
@@ -24,12 +26,14 @@ export const KIND_SETTING = {
   MATCH: "notifyMatch",
   MESSAGE: "notifyMessage",
   CLAIM: "notifyClaim",
+  ALERT: "notifyAlert",
 } as const satisfies Record<NotificationKind, keyof NotificationSettings>;
 
 export const SETTING_NAMES = [
   "notifyMatch",
   "notifyMessage",
   "notifyClaim",
+  "notifyAlert",
   "emailCopies",
   "pushPreviews",
 ] as const satisfies readonly (keyof NotificationSettings)[];
@@ -40,6 +44,7 @@ export const settingsOf = (
   notifyMatch: stored?.notifyMatch ?? DEFAULT_SETTINGS.notifyMatch,
   notifyMessage: stored?.notifyMessage ?? DEFAULT_SETTINGS.notifyMessage,
   notifyClaim: stored?.notifyClaim ?? DEFAULT_SETTINGS.notifyClaim,
+  notifyAlert: stored?.notifyAlert ?? DEFAULT_SETTINGS.notifyAlert,
   emailCopies: stored?.emailCopies ?? DEFAULT_SETTINGS.emailCopies,
   pushPreviews: stored?.pushPreviews ?? DEFAULT_SETTINGS.pushPreviews,
 });
@@ -110,11 +115,17 @@ export function previewOf(
 
 // Where a click on a push or a link in a mail lands: the listing's page when
 // there is a preview (the account chose to see detail), else the page of the
-// event's kind, which names no item.
+// event's kind, which names no item. An alert's notice always opens the public
+// listing that satisfied it (`listingId`): the page is the listing's own, and a
+// path names no detail of it.
 export function pathOf(
   kind: NotificationKind,
   preview: { listingId: string } | null,
+  listingId: string | null = null,
 ): string {
+  if (kind === "ALERT" && listingId !== null) {
+    return `/items/${encodeURIComponent(listingId)}`;
+  }
   if (preview !== null)
     return `/items/${encodeURIComponent(preview.listingId)}`;
   return kind === "MESSAGE" ? "/messages" : "/me";

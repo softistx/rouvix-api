@@ -5,12 +5,15 @@
 // `visitor-read` counts a public read per address and fails open. The three
 // sign-in scopes (src/throttle/sign-in.ts) guard an SMS that costs money and a
 // code that opens a session: they fail CLOSED, a counter that cannot answer
-// refuses the call.
+// refuses the call. `alert-write` counts the alerts an account saves (per
+// account, a day) and fails closed too: a document alert is a guess at a
+// found document, and the guesses must stay slow.
 export type ThrottleScope =
   | "visitor-read"
   | "sign-in-phone"
   | "sign-in-client"
-  | "sign-in-confirm";
+  | "sign-in-confirm"
+  | "alert-write";
 
 export interface ThrottleVerdict {
   allowed: boolean;
