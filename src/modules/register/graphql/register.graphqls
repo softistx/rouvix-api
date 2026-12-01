@@ -61,6 +61,8 @@ type RegisterEntry {
   "The FOUND listing the entry was published as."
   listingId: ID
   transferredTo: TransferTarget
+  "When the item passed the organisation's destruction delay and was proposed for destruction; null before. Only a proposal: an agent destroys it."
+  destructionProposedAt: DateTime
   events: [RegisterEvent!]! @listSize(assumedSize: 50)
   "Passed back to `updateRegisterEntry` to lock the write."
   version: Int!

@@ -7,3 +7,7 @@ export {
   ConversationsService,
   type MessageDocument,
 } from "./conversations.service";
+export {
+  ConversationsRetention,
+  type ConversationsRetentionDeps,
+} from "./conversations-retention.service";

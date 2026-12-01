@@ -17,6 +17,7 @@ import {
   locked,
 } from "../listings.errors";
 import { PHOTO_KIND } from "../listings.media";
+import { ENDED_STATUSES } from "../listings.retention";
 import {
   addDays,
   CLOSABLE_STATUSES,
@@ -85,6 +86,47 @@ export class ListingsService {
   // modules that attach an upload of their own kind to a record.
   upload(key: string) {
     return this.mongo.db.listingUploads.findById(key);
+  }
+
+  // The uploads of a kind older than `before` (an orphan sweep reads them).
+  // Paged by key after `after`, so a sweep walks them all.
+  orphanUploads(
+    kind: string,
+    before: Date,
+    after: string | null,
+    limit: number,
+  ) {
+    return this.mongo.db.listingUploads.findMany({
+      filter: {
+        kind,
+        createdAt: { $lte: before },
+        ...(after !== null && { _id: { $gt: after } }),
+      },
+      limit,
+      sort: { _id: 1 },
+    });
+  }
+
+  // The listings that ended on or before `cutoff` (a listing with no close
+  // date by its last write), by id after `after`: the chat purge's pages.
+  endedBefore(cutoff: Date, after: ObjectId | null, limit: number) {
+    return this.mongo.db.listings.findMany({
+      filter: {
+        status: { $in: [...ENDED_STATUSES] },
+        $or: [
+          { closedAt: { $lte: cutoff } },
+          { closedAt: null, updatedAt: { $lte: cutoff } },
+        ],
+        ...(after !== null && { _id: { $gt: after } }),
+      },
+      sort: { _id: 1 },
+      limit,
+    });
+  }
+
+  // Forgets an upload: its key cannot be used again (the retention sweeps').
+  async dropUpload(key: string) {
+    await this.mongo.db.listingUploads.deleteMany({ _id: key });
   }
 
   // Whether a media key is the photo of an ID document, or one the OCR found
@@ -244,6 +286,7 @@ export class ListingsService {
       return this.mongo.as(viewer.id).db.listings.update(id, {
         expiresAt: addDays(listing.expiresAt ?? this.deps.now(), LISTING_DAYS),
         extendedCount: listing.extendedCount + 1,
+        expiryReminderAt: null,
         version: listing.version,
       });
     });

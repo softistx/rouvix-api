@@ -1521,6 +1521,14 @@ enum NotificationKind {
   ALERT
   """A claim concerns one of its listings, or one it made."""
   CLAIM
+  """
+  One of the account's listings is about to expire (seven days before): always on.
+  """
+  EXPIRY
+  """
+  A found ID document nobody claimed in 30 days: its finder is shown the nearest safe places. Always on.
+  """
+  ID_UNCLAIMED
   """An item may match one of the account's listings."""
   MATCH
   """A new message in one of its conversations."""
@@ -2072,6 +2080,10 @@ organisation's agents: no other organisation, and no visitor, reads it.
 type RegisterEntry {
   categoryKey: String!
   description: String
+  """
+  When the item passed the organisation's destruction delay and was proposed for destruction; null before. Only a proposal: an agent destroys it.
+  """
+  destructionProposedAt: DateTime
   events: [RegisterEvent!]! @listSize(assumedSize: 50)
   """The day it was found."""
   foundAt: Date!

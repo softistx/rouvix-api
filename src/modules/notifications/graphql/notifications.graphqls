@@ -10,6 +10,10 @@ enum NotificationKind {
   ALERT
   "A moderator's decision about the account or one of its listings: always on."
   MODERATION
+  "One of the account's listings is about to expire (seven days before): always on."
+  EXPIRY
+  "A found ID document nobody claimed in 30 days: its finder is shown the nearest safe places. Always on."
+  ID_UNCLAIMED
 }
 
 """

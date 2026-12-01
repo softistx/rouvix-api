@@ -4,5 +4,6 @@ export { claimResolvers as claims } from "./resolvers";
 export {
   type ClaimDocument,
   ClaimMedia,
+  ClaimsRetention,
   ClaimsService,
 } from "./services";

@@ -29,6 +29,8 @@ export const KIND_SETTING = {
   CLAIM: "notifyClaim",
   ALERT: "notifyAlert",
   MODERATION: null,
+  EXPIRY: null,
+  ID_UNCLAIMED: null,
 } as const satisfies Record<
   NotificationKind,
   keyof NotificationSettings | null

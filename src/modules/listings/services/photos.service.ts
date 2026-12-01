@@ -119,8 +119,10 @@ export class PhotosService {
   // Removes the stored rendition of each photo and its blurred copy, if any
   // (their upload records stay: they are the account's upload ledger for the
   // hourly budget).
+  // Answers how many objects could not be removed (0: all are gone), for the
+  // retention jobs, which keep a reference to what is still there.
   async discard(photos: readonly Pick<ListingPhoto, "key" | "blurredKey">[]) {
-    await this.discardObjects(objectKeysOf(photos));
+    return this.discardObjects(objectKeysOf(photos));
   }
 
   // Removes the blurred copies alone: photos whose ID processing starts over.
@@ -132,6 +134,7 @@ export class PhotosService {
   // behind: the listing's own write has committed, and an orphan sweep (a
   // later slice) takes what remains.
   private async discardObjects(objectKeys: readonly string[]) {
+    let failed = 0;
     for (const key of objectKeys) {
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         try {
@@ -140,9 +143,11 @@ export class PhotosService {
         } catch (error) {
           if (attempt === 3) {
             console.error(`rouvix-api: object ${key} not removed:`, error);
+            failed += 1;
           } else await this.pause(attempt * 200);
         }
       }
     }
+    return failed;
   }
 }

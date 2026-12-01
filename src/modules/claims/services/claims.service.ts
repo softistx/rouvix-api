@@ -371,15 +371,18 @@ export class ClaimsService {
 
   // A selfie goes: its object and its upload row, so the key cannot be used
   // again. Never throws: what failed is logged.
-  private async dropSelfie(key: string | null | undefined) {
-    if (!key) return;
+  // Answers whether the object is gone (nothing to drop counts as gone).
+  async dropSelfie(key: string | null | undefined): Promise<boolean> {
+    if (!key) return true;
     try {
       await this.deps.bucket.delete({
         key: mediaObjectKey(SELFIE_KIND, key, SELFIE_FULL),
       });
       await this.mongo.db.listingUploads.deleteMany({ _id: key });
+      return true;
     } catch (error) {
       console.error(`rouvix-api: selfie ${key} not removed:`, error);
+      return false;
     }
   }
 
