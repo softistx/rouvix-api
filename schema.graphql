@@ -164,6 +164,28 @@ type AlertNear {
   radiusM: Int!
 }
 
+"""One line of the append-only audit log."""
+type AuditEntry {
+  """What was done, e.g. `account.suspend`."""
+  action: String!
+  actorId: String!
+  createdAt: DateTime!
+  detail: String
+  id: ID!
+  targetId: String
+  targetType: String!
+}
+
+type AuditEntryConnection {
+  edges: [AuditEntryEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type AuditEntryEdge {
+  node: AuditEntry!
+}
+
 """Standard base64 with padding, in its canonical spelling."""
 scalar Base64 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4648#section-4")
 
@@ -1061,6 +1083,11 @@ type MessageEdge {
   node: Message!
 }
 
+"""An account the platform named a moderator."""
+type Moderator {
+  id: ID!
+}
+
 type Mutation {
   """
   Accepts a waiting claim on a listing the viewer may edit: the listing becomes
@@ -1080,6 +1107,8 @@ type Mutation {
   token is `organisations.errors.invitation-invalid` (404). Repeating it is harmless.
   """
   acceptMembership(token: String! @constraint(minLength: 40, maxLength: 128)): OrganisationMembership!
+  """Names an account a moderator. The platform admin only; idempotent."""
+  addModerator(accountId: ID!): Boolean!
   """
   Blocks the conversation for both sides; blocking twice answers it as it is.
   """
@@ -1166,11 +1195,17 @@ type Mutation {
   whose other listing is no longer public.
   """
   dismissMatch(id: ID!): Match!
+  """Answers a report with no action. Moderators only."""
+  dismissReport(id: ID!, note: String @constraint(maxLength: 1000)): Report!
   """
   Adds 90 days to an open listing, three times at most
   (`listings.errors.extension-limit` 409). Needs the author or an agent.
   """
   extendListing(id: ID!): Listing!
+  """
+  Grants the verified badge to an organisation that asked. Moderators only.
+  """
+  grantVerification(organisationId: ID!): Boolean!
   """
   Hands a published item over: confirms the agreed handover with the code its
   owner reads out (`handovers.errors.*` for a wrong or locked code).
@@ -1228,6 +1263,10 @@ type Mutation {
   """
   rejectClaim(id: ID!): ClaimReview!
   """
+  Refuses a verification request; its partner place goes. Moderators only.
+  """
+  rejectVerification(organisationId: ID!, reason: String @constraint(maxLength: 1000)): Boolean!
+  """
   Takes a listing down for good, returning its id. Needs the author or an agent.
   """
   removeListing(id: ID!): ID!
@@ -1237,6 +1276,19 @@ type Mutation {
   administrator being removed.
   """
   removeMember(memberId: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): ID!
+  """Removes a moderator. The platform admin only; idempotent."""
+  removeModerator(accountId: ID!): Boolean!
+  """
+  Removes the reported listing and actions the open reports on it; its author
+  is told. Moderators only.
+  """
+  removeReportedListing(note: String @constraint(maxLength: 1000), reportId: ID!): Report!
+  """
+  Reports a listing, an account or an organisation (a message goes through
+  its own conversation, or here with its id). One open report per reporter and
+  target; a second is the first. Never the reporter's own.
+  """
+  report(reason: String! @constraint(minLength: 1, maxLength: 500), target: ReportTarget!, targetId: String!): Boolean!
   """
   Reports a message of the other side to the moderators; reporting twice is reporting once. True once recorded.
   """
@@ -1258,12 +1310,16 @@ type Mutation {
   on `documents.<i>`; throttled.
   """
   requestVerification(documents: [String!]! @constraint(minItems: 1, maxItems: 5), slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """Lifts a suspension. Moderators only."""
+  restoreAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
   """
   One review per side, within 14 days of the confirmed handover
   (`handovers.errors.review-closed` 409, `handovers.errors.already-reviewed` 409,
   `handovers.errors.not-confirmed` 409).
   """
   reviewHandover(conversationId: ID!, stars: Int! @constraint(min: 1, max: 5), thanks: String @constraint(maxLength: 300)): Review!
+  """Takes the badge back; its partner place goes. Moderators only."""
+  revokeVerification(organisationId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
   """
   Sends a message (a photo needs its key from `/media/conversation-photos`).
   Counted per account (`throttle.errors.too-many`). Links and phone numbers in the first ten messages, or always from a low-trust account: `conversations.errors.blocked-content`. A blocked conversation: `conversations.errors.blocked`. A message that asks for money is delivered, flagged for the other side, and reported.
@@ -1320,6 +1376,12 @@ type Mutation {
   a country the platform serves).
   """
   suggestFromPhoto(input: SuggestFromPhotoInput!): ObjectSuggestion!
+  """
+  Suspends an account: it passes no guard until restored, and is told. With
+  `reportId`, that report is actioned by it. Moderators only; never another
+  moderator or the platform admin.
+  """
+  suspendAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500), reportId: ID): Boolean!
   """Passes a stored or published entry on; its listing is closed."""
   transferRegisterEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63), to: TransferTarget!): RegisterEntry!
   """
@@ -1435,6 +1497,10 @@ enum NotificationKind {
   MATCH
   """A new message in one of its conversations."""
   MESSAGE
+  """
+  A moderator's decision about the account or one of its listings: always on.
+  """
+  MODERATION
 }
 
 """A MongoDB ObjectId: 24 hexadecimal digits."""
@@ -1724,6 +1790,10 @@ input PushSubscriptionInput {
 
 type Query {
   """
+  The audit log, the newest first. Moderators and the platform admin only.
+  """
+  auditLog(after: String, first: Int = 20 @constraint(min: 1, max: 100)): AuditEntryConnection!
+  """
   The categories of item in tree order (a root, then its children). Public.
   `includeInactive` needs the platform admin, as for `countries`.
   """
@@ -1789,6 +1859,8 @@ type Query {
   The threshold and weights in force. Needs the platform admin (403 `auth.errors.forbidden`).
   """
   matchingSettings: MatchingSettings!
+  """The accounts named moderators. The platform admin only."""
+  moderators: [Moderator!]!
   """
   The viewer's saved alerts, newest first, ten at most. Needs a signed-in, unsuspended account.
   """
@@ -1846,6 +1918,8 @@ type Query {
   organisation's entry alike.
   """
   registerEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """The reports in `status`, the oldest first while open. Moderators only."""
+  reports(after: String, first: Int = 20 @constraint(min: 1, max: 100), status: ReportStatus = OPEN): ReportConnection!
   """
   The place at a point, or null where the provider knows none. The same
   guard and refusal as `geocode`.
@@ -1867,6 +1941,8 @@ type Query {
   proposes one). `conversations.errors.not-participant` for any other account.
   """
   suggestSafePlaces(conversationId: ID!): [SafePlaceNear!]! @listSize(assumedSize: 5)
+  """The organisations waiting for the verified badge. Moderators only."""
+  verificationRequests(after: String, first: Int = 20 @constraint(min: 1, max: 100)): VerificationRequestConnection!
   """
   The signed-in account and its roles and organisations; null for an anonymous
   request. A suspended account is still answered, with `suspendedAt` set, so
@@ -1993,6 +2069,56 @@ type RegisterStorage {
 input RegisterStorageInput {
   box: String @constraint(minLength: 1, maxLength: 60)
   shelf: String @constraint(minLength: 1, maxLength: 60)
+}
+
+"""
+A report as the moderators read it. Nothing outside the moderators' own
+queries returns one: the reported person never learns who reported them.
+"""
+type Report {
+  """Opened by the rules (a message that asks for money), with no reporter."""
+  auto: Boolean!
+  createdAt: DateTime!
+  handledAt: DateTime
+  id: ID!
+  note: String
+  reason: String!
+  """The account the report is about, when there is one."""
+  reportedId: String
+  """The account that reported; null for a report the rules opened."""
+  reporterId: String
+  status: ReportStatus!
+  target: ReportTarget!
+  """The id of the reported listing, message, account or organisation."""
+  targetId: String!
+}
+
+type ReportConnection {
+  edges: [ReportEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ReportEdge {
+  node: Report!
+}
+
+"""
+Where a report stands: waiting for a moderator, answered with an action, or
+answered with none.
+"""
+enum ReportStatus {
+  ACTIONED
+  DISMISSED
+  OPEN
+}
+
+"""What a report names."""
+enum ReportTarget {
+  ACCOUNT
+  LISTING
+  MESSAGE
+  ORGANISATION
 }
 
 """A review one side left about the other after a handover."""
@@ -2271,6 +2397,28 @@ input UpdateSettingsInput {
 
 """A UTC offset from -12:00 to +14:00, such as +05:30."""
 scalar UtcOffset
+
+"""
+An organisation that asked for the verified badge, as the moderators see it.
+"""
+type VerificationRequest {
+  """The keys of the documents it attached, read through `/media`."""
+  documentKeys: [String!]!
+  id: ID!
+  name: String!
+  requestedAt: DateTime
+  slug: String!
+}
+
+type VerificationRequestConnection {
+  edges: [VerificationRequestEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type VerificationRequestEdge {
+  node: VerificationRequest!
+}
 
 """
 Where an organisation stands on the verified badge: none asked yet, asked and
