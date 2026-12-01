@@ -172,28 +172,34 @@ describe("parallel decisions", () => {
     expect(["ACCEPTED", "WITHDRAWN"]).toContain(stored?.status as string);
   });
 
-  test("a claim whose listing cannot be claimed waits again", async () => {
-    const finder = await listingsAs(kit, 1);
-    const claimant = await listingsAs(kit, 2);
-    const listing = await listingOf(
-      (await publishFound(finder))._id.toHexString(),
-    );
-    const claim = await claimant.services.claims.create(
-      claimant.viewer,
-      listing,
-      { answers: ["Z"] },
-    );
-    await mongo.db.listings.updateMany(
-      { _id: listing._id },
-      { status: "CLOSED" },
-    );
-    await refusal(
-      finder.services.claims.decide(finder.viewer, claim, "ACCEPTED"),
-    );
-    expect(
-      (await mongo.db.claims.findById(claim._id.toHexString()))?.status,
-    ).toBe("PENDING");
-  });
+  test.each([
+    ["CLAIMED", "PENDING"],
+    ["CLOSED", "EXPIRED"],
+  ] as const)(
+    "a claim whose listing is %s ends %s",
+    async (listingStatus, expected) => {
+      const finder = await listingsAs(kit, 1);
+      const claimant = await listingsAs(kit, 2);
+      const listing = await listingOf(
+        (await publishFound(finder))._id.toHexString(),
+      );
+      const claim = await claimant.services.claims.create(
+        claimant.viewer,
+        listing,
+        { answers: ["Z"] },
+      );
+      await mongo.db.listings.updateMany(
+        { _id: listing._id },
+        { status: listingStatus },
+      );
+      await refusal(
+        finder.services.claims.decide(finder.viewer, claim, "ACCEPTED"),
+      );
+      expect(
+        (await mongo.db.claims.findById(claim._id.toHexString()))?.status,
+      ).toBe(expected);
+    },
+  );
 });
 
 describe("a selfie key", () => {

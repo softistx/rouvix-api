@@ -31,7 +31,7 @@ import { ClaimLimits } from "./claims.limits";
 export type ClaimDocument = ReadDocumentOf<typeof claims>;
 
 export interface ClaimsDeps {
-  listings: Pick<ListingsService, "markClaimed">;
+  listings: Pick<ListingsService, "markClaimed" | "find">;
   notifier: Pick<NotifyService, "notify">;
   vault: IdVault;
   bucket: Pick<MediaBucket, "delete">;
@@ -213,12 +213,27 @@ export class ClaimsService {
     return decided;
   }
 
-  // An accepted claim whose listing could not be claimed waits again.
+  // An accepted claim whose listing could not be claimed waits again while
+  // the listing is still open (or already claimed). A listing that closed
+  // meanwhile was settled before this claim stopped being ACCEPTED, so the
+  // claim expires here and its selfie goes, as `settle` would have done.
   private async reopen(claim: ClaimDocument) {
-    await this.mongo.db.claims.updateMany(
-      { _id: claim._id, status: "ACCEPTED" },
-      { status: "PENDING", decidedAt: null },
+    const listing = await this.deps.listings.find(
+      claim.listingId.toHexString(),
     );
+    const filter = { _id: claim._id, status: "ACCEPTED" as const };
+    if (listing?.status === "OPEN" || listing?.status === "CLAIMED") {
+      await this.mongo.db.claims.updateMany(filter, {
+        status: "PENDING",
+        decidedAt: null,
+      });
+      return;
+    }
+    const changed = await this.mongo.db.claims.updateMany(filter, {
+      status: "EXPIRED",
+      selfieKey: null,
+    });
+    if (changed > 0) await this.dropSelfie(claim.selfieKey);
   }
 
   // The claim written, a second live claim of the account on the listing (the

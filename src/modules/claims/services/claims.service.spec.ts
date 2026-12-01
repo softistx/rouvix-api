@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mongo } from "@/config/db";
 import { type AuthApp, authApp } from "~/auth";
+import { selfieOf } from "~/claims";
 import { clearDatabase, resetConfig } from "~/db";
 import { listingsAs } from "~/listings";
 import { issuesOf, refusal } from "~/refusals";
 import { publishFound } from "~/search";
+import { ClaimsService } from "./claims.service";
 
 let kit: AuthApp;
 beforeEach(async () => {
@@ -226,5 +228,39 @@ describe("withdraw, decide and settle", () => {
       "OTHER",
     );
     expect((await claimOf(claim._id.toHexString())).status).toBe("EXPIRED");
+  });
+
+  test("a listing closed while an accept is in flight expires the claim", async () => {
+    const { finder, claimant, listing } = await waiting();
+    const key = await selfieOf(kit, claimant);
+    const claim = await mongo.db.claims.findFirst({
+      listingId: listing._id,
+    });
+    if (claim === undefined) throw new Error("no claim");
+    await mongo.db.claims.updateMany({ _id: claim._id }, { selfieKey: key });
+    const deleted: string[] = [];
+    const service = new ClaimsService(mongo, {
+      listings: {
+        find: (id) => mongo.db.listings.findById(id),
+        markClaimed: async (viewer, id) => {
+          await finder.listings.close(viewer, id, "OTHER");
+          throw new Error("listing closed");
+        },
+      },
+      notifier: { notify: async () => null },
+      vault: finder.services.claims["deps"].vault,
+      bucket: { delete: async ({ key: object }) => void deleted.push(object) },
+      background: { run: () => undefined },
+      now: () => new Date(),
+    });
+    const fresh = await claimOf(claim._id.toHexString());
+    await expect(
+      service.decide(finder.viewer, { ...fresh, selfieKey: key }, "ACCEPTED"),
+    ).rejects.toThrow("listing closed");
+    const after = await claimOf(claim._id.toHexString());
+    expect(after.status).toBe("EXPIRED");
+    expect(after.selfieKey).toBeNull();
+    expect(deleted.length).toBe(1);
+    expect(await mongo.db.listingUploads.findById(key)).toBeUndefined();
   });
 });
