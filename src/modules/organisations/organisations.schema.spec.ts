@@ -52,4 +52,15 @@ describe("what a visitor reaches from an organisation's page", () => {
       "PublicPlace",
     ]);
   });
+
+  test("the counter line is a member's: only Organisation carries a contact", () => {
+    const withContact = (field: string) =>
+      Object.values(schema.getTypeMap())
+        .filter(isObjectType)
+        .filter((type) => field in type.getFields())
+        .map((type) => type.name);
+    expect(withContact("contactPhone")).toEqual(["Organisation"]);
+    expect(withContact("contactEmail")).toEqual(["Organisation"]);
+    expect(reachable("PublicOrganisation").has("Organisation")).toBe(false);
+  });
 });

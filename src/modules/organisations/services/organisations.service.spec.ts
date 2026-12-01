@@ -279,6 +279,25 @@ describe("requestVerification", () => {
     const error = await refusal(service.requestVerification(viewer, b, [DOC]));
     expect(error.extensions["code"]).toBe("validation.errors.invalid-input");
   });
+
+  test("two organisations attaching one key at once leave one carrier and one refusal", async () => {
+    const viewer = await viewerAt(1);
+    const a = await service.create(viewer, input("mairie-a"));
+    const b = await service.create(viewer, input("mairie-b"));
+    upload(viewer.id);
+    const results = await Promise.allSettled([
+      service.requestVerification(viewer, a, [DOC]),
+      service.requestVerification(viewer, b, [DOC]),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const lost = results.find((r) => r.status === "rejected");
+    expect((lost as PromiseRejectedResult).reason.extensions.code).toBe(
+      "validation.errors.invalid-input",
+    );
+    expect(
+      await mongo.db.organisations.count({ "verificationDocuments.key": DOC }),
+    ).toBe(1);
+  });
 });
 
 describe("setSafePlace", () => {

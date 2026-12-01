@@ -5,6 +5,7 @@ import type { Auth } from "@/auth/auth";
 import type { AppMongo } from "@/config/db";
 import type { SafePlacesService } from "@/modules/config";
 import type { Now } from "@/shared/dates";
+import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
 import { retryWriteConflicts } from "@/shared/locked";
 import { scoped } from "@/tenancy";
@@ -127,23 +128,30 @@ export class OrganisationsService {
     const issues = documentIssues(keys, await this.ownDocuments(viewer, keys));
     if (issues.length > 0) throw invalidInput(issues);
     const now = this.deps.now();
-    const { modifiedCount } = await this.mongo.db.organisations.raw.updateOne(
-      {
-        _id: organisation._id,
-        verificationStatus: { $nin: ["REQUESTED", "VERIFIED"] },
-        verifiedAt: null,
-      },
-      {
-        $set: {
-          verificationStatus: "REQUESTED",
-          verificationRequestedAt: now,
-          verificationDocuments: keys.map((key) => ({ key })),
-          updatedAt: now,
-          updatedBy: viewer.id,
+    // A key two requests attach at once is stopped by the unique index of the
+    // keys: the loser answers like a key already in use.
+    const { modifiedCount } = await this.mongo.db.organisations.raw
+      .updateOne(
+        {
+          _id: organisation._id,
+          verificationStatus: { $nin: ["REQUESTED", "VERIFIED"] },
+          verifiedAt: null,
         },
-        $inc: { version: 1 },
-      },
-    );
+        {
+          $set: {
+            verificationStatus: "REQUESTED",
+            verificationRequestedAt: now,
+            verificationDocuments: keys.map((key) => ({ key })),
+            updatedAt: now,
+            updatedBy: viewer.id,
+          },
+          $inc: { version: 1 },
+        },
+      )
+      .catch((error) => {
+        if (!isDuplicate(error)) throw error;
+        throw invalidInput(documentIssues(keys, new Set()));
+      });
     if (modifiedCount === 0) throw await this.requestRefusal(organisation._id);
     return this.mongo.db.organisations.getById(organisation._id);
   }
@@ -151,6 +159,8 @@ export class OrganisationsService {
   // Flags the organisation as a safe place, or takes the flag off. Only a
   // verified organisation with an address and a point may carry it: its
   // partner place is made (or removed) with the flag.
+  // Temporary, until rouvix-api#12: drop the partner place when verification
+  // is revoked (a revoked organisation keeps its partner place until then).
   async setSafePlace(viewer: Viewer, organisationId: ObjectId, safe: boolean) {
     return locked(async () => {
       const found = await this.mongo.db.organisations.findById(organisationId);

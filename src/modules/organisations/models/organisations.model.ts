@@ -83,8 +83,11 @@ export const organisations = defineCollection({
     { key: { slug: 1 }, unique: true, name: "organisations_slug_unique" },
     {
       key: { "verificationDocuments.key": 1 },
-      name: "organisations_document_key",
-      sparse: true,
+      name: "organisations_document_key_unique",
+      unique: true,
+      partialFilterExpression: {
+        "verificationDocuments.key": { $type: "string" },
+      },
     },
   ],
 });
