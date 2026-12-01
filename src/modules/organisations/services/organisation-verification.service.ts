@@ -3,9 +3,9 @@ import { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { SafePlacesService } from "@/modules/config";
-import { quietly } from "@/modules/moderation";
 import type { Now } from "@/shared/dates";
 import { toConnection } from "@/shared/pagination";
+import { quietly } from "@/shared/quietly";
 import type { organisations } from "../models";
 import {
   organisationNotFound,

@@ -3,8 +3,9 @@ import type { Auth } from "@/auth/auth";
 import type { AppMongo } from "@/config/db";
 import { LOW_TRUST, type TrustScores } from "@/modules/conversations";
 import type { Now } from "@/shared/dates";
+import { quietly } from "@/shared/quietly";
 import { TRUST_START, trustScoreOf } from "../moderation.rules";
-import { firstCounters, quietly } from "../moderation.utils";
+import { firstCounters } from "../moderation.utils";
 
 // What moves an account's trust (spec §5.13), told by the modules that know:
 // a failed proof (claims), an upheld report and a suspension (moderation), a

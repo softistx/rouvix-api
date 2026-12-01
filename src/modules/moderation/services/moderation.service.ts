@@ -4,13 +4,13 @@ import type { ListingsService } from "@/modules/listings";
 import type { NotifyService } from "@/modules/notifications";
 import type { OrganisationVerification } from "@/modules/organisations";
 import { invalidInput } from "@/shared/errors";
+import { quietly } from "@/shared/quietly";
 import {
   accountNotFound,
   ownAccount,
   staffAccount,
 } from "../moderation.errors";
 import { noteIssues, reasonIssues } from "../moderation.rules";
-import { quietly } from "../moderation.utils";
 import type { AuditWriter } from "./audit-log.service";
 import type { ReportDocument, ReportsService } from "./reports.service";
 import type { SuspensionsService } from "./suspensions.service";
