@@ -145,3 +145,50 @@ describe("list", () => {
     expect(next.edges).toHaveLength(2);
   });
 });
+
+describe("partner organisations", () => {
+  const org = (over: Partial<{ name: string; hours: string | null }> = {}) => ({
+    _id: new ObjectId(),
+    name: "Mairie de test",
+    city: "Douala",
+    countryCode: "CM",
+    location: {
+      type: "Point" as const,
+      coordinates: [9.7043, 4.0511] as [number, number],
+    },
+    hours: null,
+    ...over,
+  });
+
+  test("a partner shows among the places near a point, whatever the kind asked", async () => {
+    const partner = org();
+    await service.syncPartner(partner);
+    const near = await service.near(douala, { radiusM: 1000, first: 5 });
+    expect(near.map((n) => n.place.kind)).toContain("PARTNER_ORG");
+    expect(
+      near.find((n) => n.place.kind === "PARTNER_ORG")?.place.orgId,
+    ).toEqual(partner._id);
+  });
+
+  test("syncing again updates the one place; parallel syncs leave one", async () => {
+    const partner = org();
+    await Promise.all([
+      service.syncPartner(partner),
+      service.syncPartner(partner),
+    ]);
+    await service.syncPartner({ ...partner, name: "Mairie centrale" });
+    const places = await mongo.db.safePlaces.findMany({
+      filter: { orgId: partner._id },
+    });
+    expect(places).toHaveLength(1);
+    expect(places[0]?.name).toBe("Mairie centrale");
+  });
+
+  test("dropping removes the place and is harmless twice", async () => {
+    const partner = org();
+    await service.syncPartner(partner);
+    await service.dropPartner(partner._id);
+    await service.dropPartner(partner._id);
+    expect(await mongo.db.safePlaces.count({ orgId: partner._id })).toBe(0);
+  });
+});

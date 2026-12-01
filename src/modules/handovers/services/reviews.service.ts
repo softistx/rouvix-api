@@ -1,7 +1,7 @@
 import type { ReadDocumentOf } from "@softistx/mongo";
-import type { Viewer } from "@/auth/access";
+import type { Access, Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
-import type { Directory } from "@/modules/conversations";
+import { type Directory, sideOf } from "@/modules/conversations";
 import type { Now } from "@/shared/dates";
 import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
@@ -19,6 +19,7 @@ export type ReviewDocument = ReadDocumentOf<typeof reviews>;
 
 export interface ReviewsDeps {
   directory: Pick<Directory, "setFinderBadge">;
+  access: Pick<Access, "isOrgAgent">;
   now: Now;
 }
 
@@ -46,9 +47,8 @@ export class ReviewsService {
     handover: HandoverDocument,
     input: { stars: number; thanks?: string | null | undefined },
   ) {
-    if (handover.finderId !== viewer.id && handover.claimantId !== viewer.id) {
-      throw notClaimant();
-    }
+    const side = await sideOf(this.deps.access, viewer, handover);
+    if (side === null) throw notClaimant();
     if (handover.status !== "CONFIRMED" || handover.confirmedAt === null) {
       throw notConfirmed();
     }
@@ -57,8 +57,7 @@ export class ReviewsService {
     if (!reviewOpen(handover.confirmedAt, this.deps.now())) {
       throw reviewClosed();
     }
-    const toId =
-      handover.finderId === viewer.id ? handover.claimantId : handover.finderId;
+    const toId = side === "FINDER" ? handover.claimantId : handover.finderId;
     try {
       const made = await this.mongo.as(viewer.id).db.reviews.create({
         handoverId: handover._id,

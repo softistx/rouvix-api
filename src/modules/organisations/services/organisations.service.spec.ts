@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import type { ObjectId } from "mongodb";
 import { viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { scoped } from "@/tenancy";
@@ -11,14 +12,31 @@ import { OrganisationsService } from "./organisations.service";
 
 let kit: AuthApp;
 let service: OrganisationsService;
+let uploadRows: Record<string, { accountId: string; kind: string }>;
+let partners: string[];
 
 beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
+  uploadRows = {};
+  partners = [];
   service = new OrganisationsService(
     mongo,
     kit.auth,
     new OrganisationRelations(kit.auth),
+    {
+      safePlaces: {
+        syncPartner: async (org: { _id: ObjectId; name: string }) => {
+          partners.push(`sync:${org.name}`);
+          return undefined as never;
+        },
+        dropPartner: async (id: ObjectId) => {
+          partners.push(`drop:${id.toHexString()}`);
+        },
+      },
+      uploads: { upload: async (key: string) => uploadRows[key] },
+      now: () => new Date(),
+    } as never,
   );
 });
 
@@ -111,5 +129,221 @@ describe("bySlug and ofViewer", () => {
       "b-ville",
     ]);
     expect(await service.ofViewer(await viewerAt(3))).toEqual([]);
+  });
+});
+
+const POINT = { latitude: 4.05, longitude: 9.7 };
+const DOC = "11111111-1111-4111-8111-111111111111";
+const DOC2 = "22222222-2222-4222-8222-222222222222";
+const upload = (
+  accountId: string,
+  key = DOC,
+  kind = "organisation-documents",
+) => {
+  uploadRows[key] = { accountId, kind };
+  return key;
+};
+const verify = (id: ObjectId) =>
+  mongo.db.organisations.raw.updateOne(
+    { _id: id },
+    { $set: { verifiedAt: new Date(), verificationStatus: "VERIFIED" } },
+  );
+
+describe("update", () => {
+  test("changes the profile and bumps the version; a stale version is refused", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    const updated = await service.update(
+      viewer,
+      org._id,
+      { address: "Rue 1", location: POINT, hours: "8h-16h" },
+      org.version,
+    );
+    expect(updated).toMatchObject({
+      address: "Rue 1",
+      hours: "8h-16h",
+      location: { type: "Point", coordinates: [9.7, 4.05] },
+    });
+    expect(updated.version).toBe(org.version + 1);
+    const error = await refusal(
+      service.update(viewer, org._id, { hours: "x" }, org.version),
+    );
+    expect(error.extensions["code"]).toBe("organisations.errors.stale-version");
+  });
+
+  test("a safe place keeps its partner place in step and cannot lose its point", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    const set = await service.update(
+      viewer,
+      org._id,
+      { address: "Rue 1", location: POINT },
+      org.version,
+    );
+    await verify(org._id);
+    await service.setSafePlace(viewer, org._id, true);
+    expect(partners).toEqual(["sync:Mairie mairie"]);
+    const current = await mongo.db.organisations.getById(org._id);
+    const renamed = await service.update(
+      viewer,
+      org._id,
+      { name: "Mairie centrale" },
+      current.version,
+    );
+    expect(partners.at(-1)).toBe("sync:Mairie centrale");
+    const error = await refusal(
+      service.update(viewer, org._id, { location: null }, renamed.version),
+    );
+    expect(error.extensions["code"]).toBe("organisations.errors.no-location");
+    expect(set.isSafePlace).toBe(false);
+  });
+});
+
+describe("requestVerification", () => {
+  test("puts the status at REQUESTED with the documents", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    const done = await service.requestVerification(viewer, org, [
+      upload(viewer.id),
+    ]);
+    expect(done).toMatchObject({
+      verificationStatus: "REQUESTED",
+      verificationDocuments: [{ key: DOC }],
+      verifiedAt: null,
+    });
+  });
+
+  test("refuses a document that is not the requester's own, of another kind, unknown or doubled", async () => {
+    const viewer = await viewerAt(1);
+    const other = await viewerAt(2);
+    const org = await service.create(viewer, input("mairie"));
+    upload(other.id, DOC);
+    upload(viewer.id, DOC2, "listing-photos");
+    for (const keys of [
+      [DOC],
+      [DOC2],
+      ["33333333-3333-4333-8333-333333333333"],
+      [],
+    ]) {
+      const error = await refusal(
+        service.requestVerification(viewer, org, keys),
+      );
+      expect(error.extensions["code"]).toBe("validation.errors.invalid-input");
+    }
+    expect(
+      (await mongo.db.organisations.getById(org._id)).verificationStatus,
+    ).toBe("NONE");
+  });
+
+  test("two parallel requests leave one winner and one verification-pending", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    upload(viewer.id, DOC);
+    upload(viewer.id, DOC2);
+    const results = await Promise.allSettled([
+      service.requestVerification(viewer, org, [DOC]),
+      service.requestVerification(viewer, org, [DOC2]),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const lost = results.find((r) => r.status === "rejected");
+    expect((lost as PromiseRejectedResult).reason.extensions.code).toBe(
+      "organisations.errors.verification-pending",
+    );
+  });
+
+  test("a verified organisation cannot ask again; a rejected one can", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    await mongo.db.organisations.raw.updateOne(
+      { _id: org._id },
+      { $set: { verificationStatus: "REJECTED" } },
+    );
+    const again = await mongo.db.organisations.getById(org._id);
+    await service.requestVerification(viewer, again, [upload(viewer.id)]);
+    await verify(org._id);
+    const verified = await mongo.db.organisations.getById(org._id);
+    const error = await refusal(
+      service.requestVerification(viewer, verified, [upload(viewer.id, DOC2)]),
+    );
+    expect(error.extensions["code"]).toBe(
+      "organisations.errors.already-verified",
+    );
+  });
+
+  test("a document already carried by an organisation is refused", async () => {
+    const viewer = await viewerAt(1);
+    const a = await service.create(viewer, input("mairie-a"));
+    const b = await service.create(viewer, input("mairie-b"));
+    upload(viewer.id);
+    await service.requestVerification(viewer, a, [DOC]);
+    const error = await refusal(service.requestVerification(viewer, b, [DOC]));
+    expect(error.extensions["code"]).toBe("validation.errors.invalid-input");
+  });
+
+  test("two organisations attaching one key at once leave one carrier and one refusal", async () => {
+    const viewer = await viewerAt(1);
+    const a = await service.create(viewer, input("mairie-a"));
+    const b = await service.create(viewer, input("mairie-b"));
+    upload(viewer.id);
+    const results = await Promise.allSettled([
+      service.requestVerification(viewer, a, [DOC]),
+      service.requestVerification(viewer, b, [DOC]),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const lost = results.find((r) => r.status === "rejected");
+    expect((lost as PromiseRejectedResult).reason.extensions.code).toBe(
+      "validation.errors.invalid-input",
+    );
+    expect(
+      await mongo.db.organisations.count({ "verificationDocuments.key": DOC }),
+    ).toBe(1);
+  });
+});
+
+describe("setSafePlace", () => {
+  test("needs the badge, then a point and an address", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    const unverified = await refusal(
+      service.setSafePlace(viewer, org._id, true),
+    );
+    expect(unverified.extensions["code"]).toBe(
+      "organisations.errors.not-verified",
+    );
+    await verify(org._id);
+    const noPoint = await refusal(service.setSafePlace(viewer, org._id, true));
+    expect(noPoint.extensions["code"]).toBe("organisations.errors.no-location");
+    expect(partners).toEqual([]);
+  });
+
+  test("flags with a partner place, and withdraws it", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    await service.update(
+      viewer,
+      org._id,
+      { address: "Rue 1", location: POINT },
+      org.version,
+    );
+    await verify(org._id);
+    const on = await service.setSafePlace(viewer, org._id, true);
+    expect(on.isSafePlace).toBe(true);
+    const off = await service.setSafePlace(viewer, org._id, false);
+    expect(off.isSafePlace).toBe(false);
+    expect(partners).toEqual([
+      "sync:Mairie mairie",
+      `drop:${org._id.toHexString()}`,
+    ]);
+  });
+});
+
+describe("publicBySlug", () => {
+  test("finds the page, and an unknown slug is organisation-not-found", async () => {
+    await service.create(await viewerAt(1), input("mairie"));
+    expect((await service.publicBySlug("mairie")).slug).toBe("mairie");
+    const error = await refusal(service.publicBySlug("autre"));
+    expect(error.extensions["code"]).toBe(
+      "organisations.errors.organisation-not-found",
+    );
   });
 });

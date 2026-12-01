@@ -1,6 +1,6 @@
 import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
 import type { ObjectId } from "mongodb";
-import type { Viewer } from "@/auth/access";
+import type { Access, Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
@@ -12,6 +12,7 @@ import {
   conversationBlocked,
   notParticipant,
 } from "../conversations.errors";
+import { sideOf } from "../conversations.guards";
 import type { Directory, TrustScores } from "../conversations.janus";
 import {
   asksForMoney,
@@ -21,7 +22,6 @@ import {
   refusesContact,
 } from "../conversations.rules";
 import { anonymousName } from "../conversations.texts";
-import { isParticipant, otherOf } from "../conversations.utils";
 import type { conversations, messages } from "../models";
 import { ConversationReports } from "./conversation-reports.service";
 import { MessageStore } from "./message-store.service";
@@ -38,6 +38,15 @@ export interface ConversationsDeps {
     ): Promise<{ accountId: string; kind: string } | undefined>;
   };
   trust: TrustScores;
+  // Who works in an organisation (janus), and the organisations a viewer works
+  // in and what the other side may read of one: its name and its badge.
+  access: Pick<Access, "isOrgAgent">;
+  organisations: {
+    idsOf(viewer: Viewer): Promise<ObjectId[]>;
+    publicOf(
+      id: ObjectId,
+    ): Promise<{ name: string; verified: boolean } | undefined>;
+  };
   notifier: Pick<NotifyService, "notify">;
   background: { run(name: string, task: () => Promise<unknown>): void };
   now: Now;
@@ -75,10 +84,23 @@ export class ConversationsService {
       : undefined;
   }
 
-  // The viewer's conversations, the latest first.
-  mine(viewer: Viewer) {
+  // The side the viewer is on (see `sideOf`), or null for an outsider.
+  sideOf(viewer: Viewer, conversation: ConversationDocument) {
+    return sideOf(this.deps.access, viewer, conversation);
+  }
+
+  // The viewer's conversations, the latest first: their own, and those of the
+  // organisations they work in.
+  async mine(viewer: Viewer) {
+    const orgIds = await this.deps.organisations.idsOf(viewer);
     return this.mongo.db.conversations.findMany({
-      filter: { $or: [{ finderId: viewer.id }, { claimantId: viewer.id }] },
+      filter: {
+        $or: [
+          { finderId: viewer.id, orgId: null },
+          { claimantId: viewer.id },
+          ...(orgIds.length > 0 ? [{ orgId: { $in: orgIds } }] : []),
+        ],
+      },
       limit: 50,
       sort: { updatedAt: -1 },
     });
@@ -94,14 +116,16 @@ export class ConversationsService {
   }
 
   // The conversation of an accepted claim, opened once whatever the races: a
-  // second call answers the first one's. `finderId` is who accepted it.
-  async open(finderId: string, claim: AcceptedClaim) {
+  // second call answers the first one's. `finderId` is who accepted it;
+  // `orgId` the organisation whose register the listing is in, if any.
+  async open(finderId: string, claim: AcceptedClaim, orgId: ObjectId | null) {
     try {
       return await this.mongo.as(finderId).db.conversations.create({
         listingId: claim.listingId,
         claimId: claim._id,
         finderId,
         claimantId: claim.claimantId,
+        orgId,
       });
     } catch (error) {
       if (!isDuplicate(error)) throw error;
@@ -133,12 +157,22 @@ export class ConversationsService {
   }
 
   // What the viewer may know of the other side: a display name and a badge.
+  // The claimant of an organisation's item sees the organisation's name and
+  // its verified badge, never the agent's account; the organisation's agents
+  // see the claimant's display name.
   async otherSide(
     viewer: Viewer,
     conversation: ConversationDocument,
   ): Promise<{ displayName: string; finderBadge: boolean }> {
+    const side = await this.sideOf(viewer, conversation);
+    if (side === "CLAIMANT" && conversation.orgId !== null) {
+      const org = await this.deps.organisations.publicOf(conversation.orgId);
+      if (org !== undefined) {
+        return { displayName: org.name, finderBadge: org.verified };
+      }
+    }
     const profile = await this.deps.directory.profile(
-      otherOf(conversation, viewer.id),
+      side === "CLAIMANT" ? conversation.finderId : conversation.claimantId,
     );
     return {
       displayName: profile?.displayName ?? anonymousName(viewer.locale),
@@ -164,6 +198,8 @@ export class ConversationsService {
     }
     if (issues.length > 0) throw invalidInput(issues);
     if (conversation.status === "BLOCKED") throw conversationBlocked();
+    const side = await this.sideOf(viewer, conversation);
+    if (side === null) throw notParticipant();
     const text = input.text?.trim() ?? "";
     const lowTrust = await this.deps.trust.isLow(viewer.id);
     if (refusesContact(text, conversation.messageCount, lowTrust)) {
@@ -175,9 +211,13 @@ export class ConversationsService {
       text,
       photoKey: input.photoKey ?? null,
       flagged,
+      asOrgId: side === "FINDER" ? conversation.orgId : null,
     });
     if (flagged) await this.reports.automatic(message);
-    this.tell(otherOf(conversation, viewer.id), conversation.listingId);
+    this.tell(
+      side === "CLAIMANT" ? conversation.finderId : conversation.claimantId,
+      conversation.listingId,
+    );
     return message;
   }
 
@@ -195,7 +235,7 @@ export class ConversationsService {
     if (
       message === undefined ||
       !message.conversationId.equals(conversation._id) ||
-      message.senderId === viewer.id
+      (await this.isOwn(viewer, conversation, message))
     ) {
       throw invalidInput([
         { path: "messageId", code: "validation.errors.invalid" },
@@ -205,11 +245,26 @@ export class ConversationsService {
     return message;
   }
 
+  // A message the viewer's side wrote: their own, or an organisation's.
+  private async isOwn(
+    viewer: Viewer,
+    conversation: ConversationDocument,
+    message: MessageDocument,
+  ) {
+    if (message.senderId === viewer.id) return true;
+    return (
+      message.asOrgId !== null &&
+      (await this.sideOf(viewer, conversation)) === "FINDER"
+    );
+  }
+
   // Either side blocks the conversation: one conditional write on its open
   // status, so the one that wins a race with a send decides it. Blocking a
   // blocked conversation answers it as it is.
   async block(viewer: Viewer, conversation: ConversationDocument) {
-    if (!isParticipant(conversation, viewer.id)) throw notParticipant();
+    if ((await this.sideOf(viewer, conversation)) === null) {
+      throw notParticipant();
+    }
     await this.mongo
       .as(viewer.id)
       .db.conversations.updateMany(

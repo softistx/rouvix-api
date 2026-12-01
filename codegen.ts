@@ -33,6 +33,8 @@ const config: CodegenConfig = {
           Account: "@/auth/access#Viewer as AccountModel",
           // An organisation and a member, from their documents.
           Organisation: "@/modules/organisations#OrganisationDocument",
+          RegisterEntry: "@/modules/register#RegisterEntryDocument",
+          PublicOrganisation: "@/modules/organisations#OrganisationDocument",
           Member: "@/modules/organisations#MemberDocument",
           // The config module's documents.
           Listing: "@/modules/listings#ListingDocument",

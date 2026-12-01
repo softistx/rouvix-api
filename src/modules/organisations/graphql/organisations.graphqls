@@ -16,6 +16,17 @@ enum OrganisationRole {
   ADMIN
 }
 
+"""
+Where an organisation stands on the verified badge: none asked yet, asked and
+waiting for a moderator, granted, or refused (it may ask again).
+"""
+enum VerificationStatus {
+  NONE
+  REQUESTED
+  VERIFIED
+  REJECTED
+}
+
 "Whether a member has accepted their invitation."
 enum MemberStatus {
   INVITED
@@ -36,7 +47,69 @@ type Organisation {
   countryCode: String!
   "When the platform granted the verified badge; null while unverified."
   verifiedAt: DateTime
+  verificationStatus: VerificationStatus!
+  "The street address, as the public page shows it."
+  address: String
+  "Where the register is; a safe place needs it."
+  point: GeoPoint
+  "Opening hours, free text."
+  hours: String
+  contactPhone: String
+  contactEmail: String
+  "Whether the organisation offers itself as a safe place for handovers."
+  isSafePlace: Boolean!
+  "How long a stored item is kept before the register may destroy it."
+  destructionDelayDays: Int!
+  "Passed back to `updateOrganisation` to lock the write."
+  version: Int!
   createdAt: DateTime!
+}
+
+"""
+An organisation as anybody reads it: only its public fields. No member, no
+contact, no verification document, no counter of its register.
+"""
+type PublicOrganisation {
+  slug: String!
+  name: String!
+  kind: OrganisationKind!
+  city: String!
+  "Whether the platform granted the verified badge."
+  verified: Boolean!
+  address: String
+  point: GeoPoint
+  hours: String
+  "Whether it is a safe place for handovers."
+  isSafePlace: Boolean!
+  """
+  The found items its register holds open, newest first.
+  """
+  items(
+    first: Int = 20 @constraint(min: 1, max: 100)
+    after: String
+  ): OrganisationItemConnection!
+}
+
+type OrganisationItemEdge {
+  node: PublicListing!
+}
+
+type OrganisationItemConnection {
+  edges: [OrganisationItemEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"What an administrator states of the public profile; a field given is the new value, null clears it."
+input UpdateOrganisationInput {
+  name: String @constraint(minLength: 2, maxLength: 120)
+  city: String @constraint(minLength: 1, maxLength: 120)
+  address: String @constraint(minLength: 1, maxLength: 200)
+  point: GeoPointInput
+  hours: String @constraint(minLength: 1, maxLength: 400)
+  contactPhone: String @constraint(minLength: 1, maxLength: 30)
+  contactEmail: String @constraint(minLength: 3, maxLength: 120)
+  destructionDelayDays: Int @constraint(min: 30, max: 730)
 }
 
 "The viewer's place in one organisation."
@@ -99,6 +172,13 @@ extend type Viewer {
 }
 
 extend type Query {
+  """
+  The public page of an organisation. Public, counted per address: an unknown
+  slug is `organisations.errors.organisation-not-found` (404).
+  """
+  organisationBySlug(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+  ): PublicOrganisation!
   """
   An organisation the viewer works in. Needs an agent or an administrator of it:
   401 without a viewer, 403 `accounts.errors.suspended`, and 404
@@ -165,4 +245,35 @@ type Mutation {
     slug: String! @constraint(minLength: 2, maxLength: 63)
     memberId: ID!
   ): ID!
+  """
+  Changes the public profile under `version` (`organisations.errors.stale-version`
+  409 when someone wrote first). Needs an administrator (the refusals of
+  `organisationMembers`); throttled (429 `throttle.errors.too-many`).
+  Clearing the point of a safe place is `organisations.errors.no-location` (409).
+  """
+  updateOrganisation(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    input: UpdateOrganisationInput!
+    version: Int!
+  ): Organisation!
+  """
+  Asks the platform for the verified badge with one to five private documents
+  (keys uploaded to `/media/organisation-documents`). Needs an administrator;
+  the status becomes `REQUESTED`. Refusals: `organisations.errors.verification-pending`
+  and `organisations.errors.already-verified` (409), `validation.errors.invalid-input`
+  on `documents.<i>`; throttled.
+  """
+  requestVerification(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    documents: [String!]! @constraint(minItems: 1, maxItems: 5)
+  ): Organisation!
+  """
+  Offers the organisation as a safe place for handovers, or withdraws it. Needs
+  an administrator; `organisations.errors.not-verified` and
+  `organisations.errors.no-location` (409) when turning it on.
+  """
+  setSafePlace(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+    safe: Boolean!
+  ): Organisation!
 }

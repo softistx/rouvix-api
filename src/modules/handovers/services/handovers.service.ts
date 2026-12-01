@@ -1,10 +1,10 @@
 import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
 import { ObjectId } from "mongodb";
-import type { Viewer } from "@/auth/access";
+import type { Access, Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import { fromGeoJson, type SafePlacesService } from "@/modules/config";
 import type { ConversationDocument } from "@/modules/conversations";
-import { conversationBlocked } from "@/modules/conversations";
+import { conversationBlocked, sideOf } from "@/modules/conversations";
 import type { ListingDocument } from "@/modules/listings";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
@@ -31,17 +31,31 @@ import { HandoverLimits } from "./handover-limits.service";
 
 export type HandoverDocument = ReadDocumentOf<typeof handovers>;
 
+// What the two sides of a conversation and of its handover share.
+export type HandoverSides = {
+  finderId: string;
+  claimantId: string;
+  orgId: ObjectId | null;
+};
+
 // Radius and count of the places suggested around a found item.
 const PLACES_RADIUS_M = 10_000;
 const PLACES_COUNT = 5;
 
 export interface HandoversDeps {
   safePlaces: Pick<SafePlacesService, "near" | "find">;
+  access: Pick<Access, "isOrgAgent">;
   listings: {
     find(id: string): Promise<ListingDocument | undefined>;
     close(viewer: Viewer, id: string, reason: "RECOVERED"): Promise<unknown>;
   };
   matches: { settleFound(foundId: ObjectId): Promise<void> };
+  // The register of the organisation the item is kept at (a port: the
+  // register module depends on this one): told when a handover of one of its
+  // entries is confirmed, so the entry is marked however it was confirmed.
+  register: {
+    handedOver(viewer: Viewer, handover: HandoverDocument): Promise<void>;
+  };
   notifier: Pick<NotifyService, "notify">;
   background: { run(name: string, task: () => Promise<unknown>): void };
   vault: Pick<IdVault, "fieldHash">;
@@ -65,6 +79,15 @@ export class HandoversService {
     this.limits = new HandoverLimits(mongo, deps.now);
   }
 
+  // The handover of a listing that is agreed or confirmed: the one the
+  // register must not let an entry be transferred or destroyed under.
+  openOfListing(listingId: ObjectId) {
+    return this.mongo.db.handovers.findFirst({
+      listingId,
+      status: { $in: ["AGREED", "CONFIRMED"] },
+    });
+  }
+
   ofConversation(conversation: ConversationDocument) {
     return this.mongo.db.handovers.findFirst({
       conversationId: conversation._id,
@@ -77,17 +100,22 @@ export class HandoversService {
       : undefined;
   }
 
-  // Police places around the listing, nearest first.
-  // Temporary, until softistx/rouvix-api#11: partner organisations join the
-  // suggestions once they can register.
+  // The places around the listing, nearest first: the police stations and the
+  // verified partner organisations that flagged themselves as safe places
+  // (spec §5.12; a partner's place exists only while it is verified).
   async suggestSafePlaces(listing: ListingDocument) {
     const point = fromGeoJson(listing.geo ?? listing.place.point);
     return this.deps.safePlaces.near(point, {
       radiusM: PLACES_RADIUS_M,
       first: PLACES_COUNT,
       countryCode: listing.countryCode,
-      kind: "POLICE",
     });
+  }
+
+  // Whether the viewer is on the finder side of the handover: the account that
+  // accepted the claim, or any agent of the organisation the item is in.
+  async isFinderSide(viewer: Viewer, sides: HandoverSides) {
+    return (await sideOf(this.deps.access, viewer, sides)) === "FINDER";
   }
 
   // The finder proposes a place and a time; a proposal still waiting is
@@ -97,7 +125,7 @@ export class HandoversService {
     conversation: ConversationDocument,
     input: { safePlaceId: string; at: Date },
   ) {
-    if (conversation.finderId !== viewer.id) throw notFinder();
+    if (!(await this.isFinderSide(viewer, conversation))) throw notFinder();
     if (conversation.status === "BLOCKED") throw conversationBlocked();
     const issues = proposalIssues(input.at, this.deps.now());
     const place = isObjectIdString(input.safePlaceId)
@@ -162,7 +190,7 @@ export class HandoversService {
   // good code is the one conditional write AGREED to CONFIRMED, then the
   // listing and what hangs on it settle (a failure there is logged).
   async confirm(viewer: Viewer, handover: HandoverDocument, code: string) {
-    if (handover.finderId !== viewer.id) throw notFinder();
+    if (!(await this.isFinderSide(viewer, handover))) throw notFinder();
     if (handover.status !== "AGREED" || handover.codeHash === null) {
       throw notAgreed();
     }
@@ -193,6 +221,14 @@ export class HandoversService {
     const steps: [string, () => Promise<unknown>][] = [
       ["close", () => this.deps.listings.close(viewer, id, "RECOVERED")],
       ["match", () => this.deps.matches.settleFound(handover.listingId)],
+      ...(handover.orgId === null
+        ? []
+        : [
+            [
+              "register",
+              () => this.deps.register.handedOver(viewer, handover),
+            ] as [string, () => Promise<unknown>],
+          ]),
     ];
     for (const [name, run] of steps) {
       try {
@@ -224,6 +260,7 @@ export class HandoversService {
         claimId: conversation.claimId,
         finderId: conversation.finderId,
         claimantId: conversation.claimantId,
+        orgId: conversation.orgId,
         status: "PROPOSED",
         ...fields,
       });

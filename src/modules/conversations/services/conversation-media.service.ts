@@ -1,7 +1,7 @@
-import type { Viewer } from "@/auth/access";
+import type { Access, Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { Now } from "@/shared/dates";
-import { isParticipant } from "../conversations.utils";
+import { sideOf } from "../conversations.guards";
 
 // The most reads one photo keeps a note of.
 export const MAX_PHOTO_VIEWS = 50;
@@ -14,6 +14,7 @@ export class ConversationMedia {
   constructor(
     private readonly options: {
       viewer: Viewer | null;
+      access: Pick<Access, "isOrgAgent">;
       mongo: AppMongo;
       now: Now;
     },
@@ -27,7 +28,10 @@ export class ConversationMedia {
     const conversation = await mongo.db.conversations.findById(
       message.conversationId.toHexString(),
     );
-    if (conversation === undefined || !isParticipant(conversation, viewer.id)) {
+    if (
+      conversation === undefined ||
+      (await sideOf(this.options.access, viewer, conversation)) === null
+    ) {
       return false;
     }
     // One atomic push, the list cut to its last fifty: parallel reads each

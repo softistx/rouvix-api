@@ -1,5 +1,6 @@
 import { type MediaBucket, mediaObjectKey } from "@softistx/alxia-media";
 import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
+import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { ConversationsService } from "@/modules/conversations";
@@ -169,13 +170,23 @@ export class ClaimsService {
   // lists its conversations or opens one.
   private async openChat(viewer: Viewer, claim: ClaimDocument) {
     try {
-      await this.deps.conversations.open(viewer.id, claim);
+      await this.deps.conversations.open(
+        viewer.id,
+        claim,
+        await this.orgOf(claim.listingId),
+      );
     } catch (error) {
       console.error(
         `rouvix-api: chat of claim ${claim._id} not opened:`,
         error,
       );
     }
+  }
+
+  // The organisation whose register the claim's listing is in, if any.
+  private async orgOf(listingId: ObjectId) {
+    const listing = await this.deps.listings.find(listingId.toHexString());
+    return listing?.orgId ?? null;
   }
 
   // Opens the chat of every accepted claim of the viewer (as claimant, or as
@@ -203,7 +214,11 @@ export class ClaimsService {
         claim.claimantId === viewer.id ? claim.decidedBy : viewer.id;
       if (finderId === null || finderId === claim.claimantId) continue;
       try {
-        await this.deps.conversations.open(finderId, claim);
+        await this.deps.conversations.open(
+          finderId,
+          claim,
+          await this.orgOf(claim.listingId),
+        );
       } catch (error) {
         console.error(
           `rouvix-api: chat of claim ${claim._id} not healed:`,

@@ -12,11 +12,27 @@ export const organisationKind = z.enum([
 ]);
 export type OrganisationKind = z.infer<typeof organisationKind>;
 
+// Where an organisation stands on the "vérifié" badge (spec §5.12). The
+// organisation asks (`REQUESTED`); the platform's decision (`VERIFIED` with
+// `verifiedAt`, or `REJECTED`) is the moderation slice's (#12).
+export const verificationStatus = z.enum([
+  "NONE",
+  "REQUESTED",
+  "VERIFIED",
+  "REJECTED",
+]);
+export type VerificationStatus = z.infer<typeof verificationStatus>;
+
+export const DEFAULT_DESTRUCTION_DAYS = 180;
+
 // The tenant: every organisation-owned document carries its `_id` as
 // `organisationId`. `slug` names it in URLs (`/:slug`) and is retired with it:
 // an archived organisation keeps its slug, so a link never comes to name
 // another one. `verifiedAt` is the "vérifié" badge, granted by the platform
-// (a moderator, a later slice); an organisation starts unverified.
+// (a moderator, a later slice); an organisation starts unverified. `address`,
+// `location`, `hours` and the two contacts are the public page's (spec §5.12);
+// `verificationDocuments` are media keys of the private `organisation-documents`
+// kind, read by the organisation's administrators and the moderators only.
 export const organisations = defineCollection({
   name: "organisations",
   schema: z.object({
@@ -31,6 +47,33 @@ export const organisations = defineCollection({
     city: z.string().trim().min(1).max(120),
     countryCode: z.string().regex(/^[A-Z]{2}$/),
     verifiedAt: z.date().nullable().default(null),
+    address: z.string().trim().min(1).max(200).nullable().default(null),
+    location: z
+      .object({
+        type: z.literal("Point"),
+        coordinates: z.tuple([
+          z.number().min(-180).max(180),
+          z.number().min(-90).max(90),
+        ]),
+      })
+      .nullable()
+      .default(null),
+    hours: z.string().trim().min(1).max(400).nullable().default(null),
+    contactPhone: z.string().trim().min(1).max(30).nullable().default(null),
+    contactEmail: z.string().trim().min(3).max(120).nullable().default(null),
+    verificationStatus: verificationStatus.default("NONE"),
+    verificationRequestedAt: z.date().nullable().default(null),
+    verificationDocuments: z
+      .array(z.object({ key: z.uuid() }))
+      .max(5)
+      .default([]),
+    isSafePlace: z.boolean().default(false),
+    destructionDelayDays: z
+      .number()
+      .int()
+      .min(30)
+      .max(730)
+      .default(DEFAULT_DESTRUCTION_DAYS),
   }),
   timestamps: true,
   softDelete: true,
@@ -38,5 +81,13 @@ export const organisations = defineCollection({
   actors,
   indexes: [
     { key: { slug: 1 }, unique: true, name: "organisations_slug_unique" },
+    {
+      key: { "verificationDocuments.key": 1 },
+      name: "organisations_document_key_unique",
+      unique: true,
+      partialFilterExpression: {
+        "verificationDocuments.key": { $type: "string" },
+      },
+    },
   ],
 });

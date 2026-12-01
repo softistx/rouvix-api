@@ -44,4 +44,5 @@ export {
   pushSubscriptions,
 } from "./notifications/models";
 export { members, organisations } from "./organisations/models";
+export { registerEntries } from "./register/models";
 export { translations } from "./translations/translations.model";

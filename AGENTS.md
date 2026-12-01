@@ -65,6 +65,15 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   an unknown slug and for one the viewer is no member of, then 403 for an agent calling an admin
   operation. Organisation-owned collections declare `tenantField` first and are read and
   written through `scoped()`; the `organisations` collection is the tenant itself.
+- The register (`src/modules/register`, collection `registerEntries`, tenant-owned) is private to
+  the organisation's agents: every resolver calls `requireOrgAgent` first, and another
+  organisation's entry is `register.errors.entry-not-found`. Entries are numbered per
+  organisation (the last number plus one, retried on the unique index). Every status change is
+  one conditional write on the status it leaves and appends its event, so two parallel calls
+  leave one winner. Publishing declares a FOUND listing (`listings.declare` with the
+  organisation's `orgId`, kept at its address); handing over confirms the entry's own handover
+  through `HandoversService.confirm`. The moderators' decision on a verification request is the
+  moderation slice's: `requestVerification` leaves the status `REQUESTED`.
 - A phone number never leaves the API whole but to its holder (`Account.phone`, reachable
   through `Viewer.account` only); everywhere else it is masked (`maskPhone`).
   `accounts.schema.spec.ts` guards it.
@@ -91,7 +100,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 
 ## Ports
 
-`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer`, `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write` and `handover-write`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
+`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer`, `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write` and `verification-write`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
 and never defaulted but by `createApp`, from the environment (`SMS_PROVIDER`; the log adapter is
 refused in production). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and `fakePush`.
 

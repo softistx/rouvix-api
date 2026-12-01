@@ -1,6 +1,7 @@
 import type { ReadDocumentOf } from "@softistx/mongo";
 import type { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
+import { isDuplicate } from "@/shared/duplicate-key";
 import { toConnection } from "@/shared/pagination";
 import { countryNotFound, locked, safePlaceNotFound } from "../config.errors";
 import {
@@ -13,6 +14,16 @@ import type { SafePlaceKind, safePlaces } from "../models";
 import type { CountriesService } from "./countries.service";
 
 export type SafePlaceDocument = ReadDocumentOf<typeof safePlaces>;
+
+// What a partner place copies of its organisation.
+export interface PartnerOrganisation {
+  _id: ObjectId;
+  name: string;
+  city: string;
+  countryCode: string;
+  location: { type: "Point"; coordinates: [number, number] };
+  hours: string | null;
+}
 
 export interface SafePlaceInput {
   countryCode: string;
@@ -118,6 +129,42 @@ export class SafePlacesService {
     }
     await this.mongo.db.safePlaces.delete(id);
     return id.toHexString();
+  }
+
+  // Makes the organisation a partner place, or brings its place up to date
+  // (its name, town, point and hours): one place per organisation, the unique
+  // index of `orgId` deciding two parallel flags.
+  async syncPartner(org: PartnerOrganisation) {
+    const fields = {
+      countryCode: org.countryCode,
+      city: org.city,
+      name: org.name,
+      kind: "PARTNER_ORG" as const,
+      location: org.location,
+      hours: org.hours,
+      orgId: org._id,
+    };
+    const existing = await this.mongo.db.safePlaces.findFirst({
+      orgId: org._id,
+    });
+    if (existing) return this.mongo.db.safePlaces.update(existing._id, fields);
+    try {
+      return await this.mongo.db.safePlaces.create(fields);
+    } catch (error) {
+      if (!isDuplicate(error)) throw error;
+      const raced = await this.mongo.db.safePlaces.findFirst({
+        orgId: org._id,
+      });
+      if (!raced) throw error;
+      return this.mongo.db.safePlaces.update(raced._id, fields);
+    }
+  }
+
+  // Takes the organisation's partner place away (nothing to do when it has
+  // none): the place is derived from the organisation, so it is removed, not
+  // archived, and the flag can come back.
+  async dropPartner(orgId: ObjectId) {
+    await this.mongo.db.safePlaces.raw.deleteMany({ orgId });
   }
 
   private async assertCountry(code: string) {

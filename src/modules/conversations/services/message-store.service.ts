@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { Now } from "@/shared/dates";
@@ -29,7 +30,12 @@ export class MessageStore {
   async store(
     viewer: Viewer,
     conversation: ConversationDocument,
-    fields: { text: string; photoKey: string | null; flagged: boolean },
+    fields: {
+      text: string;
+      photoKey: string | null;
+      flagged: boolean;
+      asOrgId: ObjectId | null;
+    },
   ) {
     try {
       return await this.mongo.as(viewer.id).db.messages.create({

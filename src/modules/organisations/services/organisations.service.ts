@@ -1,16 +1,49 @@
 import { ConflictError, type ReadDocumentOf } from "@softistx/mongo";
 import { ObjectId } from "mongodb";
-import type { Viewer } from "@/auth/access";
+import { subjectOf, type Viewer } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
 import type { AppMongo } from "@/config/db";
+import type { SafePlacesService } from "@/modules/config";
+import type { Now } from "@/shared/dates";
+import { isDuplicate } from "@/shared/duplicate-key";
+import { invalidInput } from "@/shared/errors";
 import { retryWriteConflicts } from "@/shared/locked";
 import { scoped } from "@/tenancy";
 import type { OrganisationKind, organisations } from "../models";
-import { slugReserved, slugTaken, staleVersion } from "../organisations.errors";
+import {
+  alreadyVerified,
+  locked,
+  lockedOn,
+  noLocation,
+  notVerified,
+  organisationNotFound,
+  slugReserved,
+  slugTaken,
+  staleVersion,
+  verificationPending,
+} from "../organisations.errors";
 import type { OrganisationRelations } from "../organisations.janus";
-import { isReservedSlug } from "../organisations.rules";
+import { DOCUMENT_KIND } from "../organisations.media";
+import {
+  documentIssues,
+  isReservedSlug,
+  profileIssues,
+} from "../organisations.rules";
+import { type ProfileInput, profileChanges } from "../organisations.utils";
 
 export type OrganisationDocument = ReadDocumentOf<typeof organisations>;
+
+// What the service reads of the rest of the app: the partner places a safe
+// organisation is listed in, the upload rows the documents are checked against.
+export interface OrganisationsDeps {
+  safePlaces: Pick<SafePlacesService, "syncPartner" | "dropPartner">;
+  uploads: {
+    upload(
+      key: string,
+    ): Promise<{ accountId: string; kind: string } | undefined>;
+  };
+  now: Now;
+}
 
 export interface CreateOrganisationInput {
   name: string;
@@ -27,7 +60,169 @@ export class OrganisationsService {
     private readonly mongo: AppMongo,
     private readonly auth: Pick<Auth, "permissions">,
     private readonly relations: OrganisationRelations,
+    private readonly deps: OrganisationsDeps,
   ) {}
+
+  // The ids of the organisations the viewer works in (an administrator
+  // included), for the conversations an organisation's agents share.
+  async idsOf(viewer: Viewer) {
+    const ids = await this.ids(subjectOf(viewer), "work");
+    return ids.map((id) => new ObjectId(id));
+  }
+
+  // What a person on the other side of a conversation sees of an organisation:
+  // its name and whether it wears the badge; undefined when it is gone.
+  async publicOf(id: ObjectId) {
+    const found = await this.mongo.db.organisations.findById(id);
+    return found && { name: found.name, verified: found.verifiedAt !== null };
+  }
+
+  // The page anybody reads: the organisation `slug` names, or the 404 an
+  // unknown slug gets from every other read of an organisation.
+  async publicBySlug(slug: string) {
+    const found = await this.bySlug(slug);
+    if (found === undefined) throw organisationNotFound();
+    return found;
+  }
+
+  // Changes the profile the administrator states, under the `version` they
+  // read: a lost version is the 409 `stale-version` at once. A safe place keeps
+  // its partner place in step, and cannot lose its point.
+  update(
+    viewer: Viewer,
+    organisationId: ObjectId,
+    input: ProfileInput,
+    version: number,
+  ) {
+    const issues = profileIssues({ ...input });
+    if (issues.length > 0) throw invalidInput(issues);
+    return lockedOn(async () => {
+      const found = await this.mongo.db.organisations.findById(organisationId);
+      if (found === undefined) throw organisationNotFound();
+      if (input.location === null && found.isSafePlace) throw noLocation();
+      const updated = await this.mongo
+        .as(viewer.id)
+        .db.organisations.update(organisationId, {
+          ...profileChanges(input),
+          version,
+        });
+      if (updated.isSafePlace) await this.syncPartner(updated);
+      return updated;
+    });
+  }
+
+  // Asks the platform for the badge: the documents (one to five private
+  // uploads of the requester's own) go on the organisation, whose status moves
+  // from NONE or REJECTED to REQUESTED in one conditional write, so two
+  // parallel requests leave one winner and one `verification-pending`. The
+  // moderators' decision is the moderation slice's.
+  async requestVerification(
+    viewer: Viewer,
+    organisation: OrganisationDocument,
+    keys: string[],
+  ) {
+    if (organisation.verifiedAt !== null) throw alreadyVerified();
+    if (organisation.verificationStatus === "REQUESTED") {
+      throw verificationPending();
+    }
+    const issues = documentIssues(keys, await this.ownDocuments(viewer, keys));
+    if (issues.length > 0) throw invalidInput(issues);
+    const now = this.deps.now();
+    // A key two requests attach at once is stopped by the unique index of the
+    // keys: the loser answers like a key already in use.
+    const { modifiedCount } = await this.mongo.db.organisations.raw
+      .updateOne(
+        {
+          _id: organisation._id,
+          verificationStatus: { $nin: ["REQUESTED", "VERIFIED"] },
+          verifiedAt: null,
+        },
+        {
+          $set: {
+            verificationStatus: "REQUESTED",
+            verificationRequestedAt: now,
+            verificationDocuments: keys.map((key) => ({ key })),
+            updatedAt: now,
+            updatedBy: viewer.id,
+          },
+          $inc: { version: 1 },
+        },
+      )
+      .catch((error) => {
+        if (!isDuplicate(error)) throw error;
+        throw invalidInput(documentIssues(keys, new Set()));
+      });
+    if (modifiedCount === 0) throw await this.requestRefusal(organisation._id);
+    return this.mongo.db.organisations.getById(organisation._id);
+  }
+
+  // Flags the organisation as a safe place, or takes the flag off. Only a
+  // verified organisation with an address and a point may carry it: its
+  // partner place is made (or removed) with the flag.
+  // Temporary, until rouvix-api#12: drop the partner place when verification
+  // is revoked (a revoked organisation keeps its partner place until then).
+  async setSafePlace(viewer: Viewer, organisationId: ObjectId, safe: boolean) {
+    return locked(async () => {
+      const found = await this.mongo.db.organisations.findById(organisationId);
+      if (found === undefined) throw organisationNotFound();
+      if (safe && found.verifiedAt === null) throw notVerified();
+      if (safe && (found.location === null || found.address === null)) {
+        throw noLocation();
+      }
+      const updated = await this.mongo
+        .as(viewer.id)
+        .db.organisations.update(organisationId, {
+          isSafePlace: safe,
+          version: found.version,
+        });
+      if (safe) await this.syncPartner(updated);
+      else await this.deps.safePlaces.dropPartner(organisationId);
+      return updated;
+    });
+  }
+
+  // The keys among `keys` the viewer uploaded to the documents kind and no
+  // organisation carries yet.
+  private async ownDocuments(viewer: Viewer, keys: readonly string[]) {
+    const rows = await Promise.all(
+      keys.map(
+        async (key) => [key, await this.deps.uploads.upload(key)] as const,
+      ),
+    );
+    const mine = rows
+      .filter(
+        ([, row]) => row?.accountId === viewer.id && row.kind === DOCUMENT_KIND,
+      )
+      .map(([key]) => key);
+    const taken = await this.mongo.db.organisations.findMany({
+      filter: { "verificationDocuments.key": { $in: mine } },
+    });
+    const used = new Set(
+      taken.flatMap((one) => one.verificationDocuments.map((d) => d.key)),
+    );
+    return new Set(mine.filter((key) => !used.has(key)));
+  }
+
+  // Why a conditional request wrote nothing: someone requested first, or the
+  // badge was granted meanwhile.
+  private async requestRefusal(id: ObjectId) {
+    const now = await this.mongo.db.organisations.findById(id);
+    if (now === undefined) return organisationNotFound();
+    return now.verifiedAt === null ? verificationPending() : alreadyVerified();
+  }
+
+  private syncPartner(organisation: OrganisationDocument) {
+    const { location } = organisation;
+    if (location === null) return Promise.resolve();
+    return this.deps.safePlaces.syncPartner({
+      _id: organisation._id,
+      name: organisation.name,
+      city: organisation.city,
+      countryCode: organisation.countryCode,
+      location,
+      hours: organisation.hours,
+    });
+  }
 
   // The slug of the organisation `id` names, or null when it is gone.
   async slugOf(id: ObjectId) {

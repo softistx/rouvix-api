@@ -1155,6 +1155,11 @@ type Mutation {
   """
   deleteSafePlace(id: ID!): ID!
   """
+  Destroys a stored or published entry once the organisation's delay has passed
+  since receipt (`register.errors.too-early` 409, `days`); its listing is closed.
+  """
+  destroyRegisterEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """
   Dismisses a match for the viewer's side only (the other side keeps it).
   Needs the author or an agent of the listing on that side; any other viewer
   and an unknown id are `matching.errors.match-not-found` (404), as is a match
@@ -1166,6 +1171,12 @@ type Mutation {
   (`listings.errors.extension-limit` 409). Needs the author or an agent.
   """
   extendListing(id: ID!): Listing!
+  """
+  Hands a published item over: confirms the agreed handover with the code its
+  owner reads out (`handovers.errors.*` for a wrong or locked code).
+  `register.errors.handover-not-found` (404) for a handover of another listing.
+  """
+  handOverRegisterEntry(code: String! @constraint(maxLength: 12), handoverId: ID!, id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
   """
   Invites a phone number as `role`, or sends a new invitation to a phone already
   invited. Needs an administrator (the refusals of `organisationMembers`); a
@@ -1192,6 +1203,18 @@ type Mutation {
   403, `handovers.errors.already-agreed` 409, `conversations.errors.blocked` 409.
   """
   proposeHandover(at: DateTime!, conversationId: ID!, safePlaceId: ID!): Handover!
+  """
+  Publishes a stored entry as a FOUND listing kept at the organisation.
+  `organisations.errors.no-location` (409) while the organisation has no map
+  point; `register.errors.invalid-status` (409) unless the entry is stored.
+  """
+  publishRegisterEntry(id: ID!, input: RegisterPublishInput!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """
+  Writes an item into the register under the next number. Needs an agent;
+  `validation.errors.invalid-input` lists each field (`foundAt` in the future,
+  `photoKeys.<i>` with `listings.errors.photo-invalid`).
+  """
+  receiveRegisterItem(input: RegisterIntakeInput!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
   """
   The claimant lost the code: a new one is shown once and the old one stops
   working, the tries start again. Only while the handover is agreed
@@ -1228,6 +1251,14 @@ type Mutation {
   """
   requestSignInCode(channel: SignInChannel!, phone: PhoneNumber!): SignInCodeSent!
   """
+  Asks the platform for the verified badge with one to five private documents
+  (keys uploaded to `/media/organisation-documents`). Needs an administrator;
+  the status becomes `REQUESTED`. Refusals: `organisations.errors.verification-pending`
+  and `organisations.errors.already-verified` (409), `validation.errors.invalid-input`
+  on `documents.<i>`; throttled.
+  """
+  requestVerification(documents: [String!]! @constraint(minItems: 1, maxItems: 5), slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """
   One review per side, within 14 days of the confirmed handover
   (`handovers.errors.review-closed` 409, `handovers.errors.already-reviewed` 409,
   `handovers.errors.not-confirmed` 409).
@@ -1259,6 +1290,12 @@ type Mutation {
   """
   setMemberRole(memberId: ID!, role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): Member!
   """
+  Offers the organisation as a safe place for handovers, or withdraws it. Needs
+  an administrator; `organisations.errors.not-verified` and
+  `organisations.errors.no-location` (409) when turning it on.
+  """
+  setSafePlace(safe: Boolean!, slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """
   Ends the session the request signed in with; false when it has none. Needs
   no guard beyond a session.
   """
@@ -1283,6 +1320,8 @@ type Mutation {
   a country the platform serves).
   """
   suggestFromPhoto(input: SuggestFromPhotoInput!): ObjectSuggestion!
+  """Passes a stored or published entry on; its listing is closed."""
+  transferRegisterEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63), to: TransferTarget!): RegisterEntry!
   """
   Forgets the account's subscription for `endpoint`: true when there was one.
   """
@@ -1301,10 +1340,24 @@ type Mutation {
   """
   updateMatchingSettings(input: UpdateMatchingSettingsInput!): MatchingSettings!
   """
+  Changes the public profile under `version` (`organisations.errors.stale-version`
+  409 when someone wrote first). Needs an administrator (the refusals of
+  `organisationMembers`); throttled (429 `throttle.errors.too-many`).
+  Clearing the point of a safe place is `organisations.errors.no-location` (409).
+  """
+  updateOrganisation(input: UpdateOrganisationInput!, slug: String! @constraint(minLength: 2, maxLength: 63), version: Int!): Organisation!
+  """
   Changes the signed-in account's own profile. Needs a signed-in, unsuspended
   account.
   """
   updateProfile(input: UpdateProfileInput!): Account!
+  """
+  Edits a stored or published entry under `version`
+  (`register.errors.stale-version` 409). A published entry changes only
+  `receivedFrom` and `storage`: another field is `register.errors.invalid-status`
+  (409). `register.errors.entry-not-found` (404).
+  """
+  updateRegisterEntry(id: ID!, input: RegisterEditInput!, slug: String! @constraint(minLength: 2, maxLength: 63), version: Int!): RegisterEntry!
   """
   Replaces a safe place's fields (stated whole). Needs the platform admin; the
   refusals of `createSafePlace`, `config.errors.safe-place-not-found` (404), and,
@@ -1419,16 +1472,41 @@ An organisation, the tenant of its members and, later, of its register. Its
 `slug` names it in the UI at `/:slug`.
 """
 type Organisation {
+  """The street address, as the public page shows it."""
+  address: String
   city: String!
+  contactEmail: String
+  contactPhone: String
   """ISO 3166-1 alpha-2."""
   countryCode: String!
   createdAt: DateTime!
+  """How long a stored item is kept before the register may destroy it."""
+  destructionDelayDays: Int!
+  """Opening hours, free text."""
+  hours: String
   id: ID!
+  """Whether the organisation offers itself as a safe place for handovers."""
+  isSafePlace: Boolean!
   kind: OrganisationKind!
   name: String!
+  """Where the register is; a safe place needs it."""
+  point: GeoPoint
   slug: String!
+  verificationStatus: VerificationStatus!
   """When the platform granted the verified badge; null while unverified."""
   verifiedAt: DateTime
+  """Passed back to `updateOrganisation` to lock the write."""
+  version: Int!
+}
+
+type OrganisationItemConnection {
+  edges: [OrganisationItemEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type OrganisationItemEdge {
+  node: PublicListing!
 }
 
 """
@@ -1595,6 +1673,26 @@ type PublicListingEdge {
 }
 
 """
+An organisation as anybody reads it: only its public fields. No member, no
+contact, no verification document, no counter of its register.
+"""
+type PublicOrganisation {
+  address: String
+  city: String!
+  hours: String
+  """Whether it is a safe place for handovers."""
+  isSafePlace: Boolean!
+  """The found items its register holds open, newest first."""
+  items(after: String, first: Int = 20 @constraint(min: 1, max: 100)): OrganisationItemConnection!
+  kind: OrganisationKind!
+  name: String!
+  point: GeoPoint
+  slug: String!
+  """Whether the platform granted the verified badge."""
+  verified: Boolean!
+}
+
+"""
 The place as a visitor sees it: a point blurred to about 110 m unless the item is kept in a public place.
 """
 type PublicPlace {
@@ -1725,11 +1823,29 @@ type Query {
   """
   organisation(slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
   """
+  The public page of an organisation. Public, counted per address: an unknown
+  slug is `organisations.errors.organisation-not-found` (404).
+  """
+  organisationBySlug(slug: String! @constraint(minLength: 2, maxLength: 63)): PublicOrganisation!
+  """
   The members and pending invitations of an organisation, oldest first. Needs an
   administrator of it (403 `auth.errors.forbidden` for an agent; the 401, 403 and
   404 of `organisation`).
   """
   organisationMembers(after: String, first: Int = 20 @constraint(min: 1, max: 100), slug: String! @constraint(minLength: 2, maxLength: 63)): MemberConnection!
+  """
+  The register of an organisation, newest entry first, one status when given.
+  Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
+  `organisations.errors.organisation-not-found` for an unknown slug and for an
+  organisation the viewer is no member of alike.
+  """
+  registerEntries(after: String, first: Int = 20 @constraint(min: 1, max: 100), slug: String! @constraint(minLength: 2, maxLength: 63), status: RegisterStatus): RegisterEntryConnection!
+  """
+  One entry of the register. The refusals of `registerEntries`, and 404
+  `register.errors.entry-not-found` for an unknown id and for another
+  organisation's entry alike.
+  """
+  registerEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
   """
   The place at a point, or null where the provider knows none. The same
   guard and refusal as `geocode`.
@@ -1764,6 +1880,120 @@ scalar RGB @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
 
 """A CSS rgba() color, such as rgba(255, 0, 0, 0.5)."""
 scalar RGBA @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
+
+"""What an agent changes of an entry; a field given is the new value."""
+input RegisterEditInput {
+  categoryKey: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  description: String @constraint(maxLength: 2000)
+  foundAt: Date
+  photoKeys: [ID!] @constraint(maxItems: 5)
+  receivedFrom: String @constraint(minLength: 1, maxLength: 200)
+  storage: RegisterStorageInput
+  title: String @constraint(minLength: 3, maxLength: 120)
+}
+
+"""
+An item an organisation received, numbered in its register. Private to the
+organisation's agents: no other organisation, and no visitor, reads it.
+"""
+type RegisterEntry {
+  categoryKey: String!
+  description: String
+  events: [RegisterEvent!]! @listSize(assumedSize: 50)
+  """The day it was found."""
+  foundAt: Date!
+  id: ID!
+  """The FOUND listing the entry was published as."""
+  listingId: ID
+  """The entry's number in the register, from 1, in order of receipt."""
+  number: Int!
+  photoKeys: [ID!]! @listSize(assumedSize: 5)
+  receivedAt: DateTime!
+  """Who brought the item, as the agent wrote it."""
+  receivedFrom: String
+  status: RegisterStatus!
+  storage: RegisterStorage!
+  title: String!
+  transferredTo: TransferTarget
+  """Passed back to `updateRegisterEntry` to lock the write."""
+  version: Int!
+}
+
+type RegisterEntryConnection {
+  edges: [RegisterEntryEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type RegisterEntryEdge {
+  node: RegisterEntry!
+}
+
+"""One line of the history of an entry: who did what, when."""
+type RegisterEvent {
+  at: DateTime!
+  """The account of the agent: private to the organisation's agents."""
+  by: ID!
+  detail: String
+  type: RegisterEventType!
+}
+
+enum RegisterEventType {
+  DESTROYED
+  EDITED
+  HANDED_OVER
+  PUBLISHED
+  RECEIVED
+  TRANSFERRED
+}
+
+"""What an agent states when an item is received."""
+input RegisterIntakeInput {
+  """An active root category of `categories`."""
+  categoryKey: String! @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  description: String @constraint(maxLength: 2000)
+  """Not in the future."""
+  foundAt: Date!
+  """
+  Media keys of photos the agent uploaded to `/media/listing-photos`, five at most.
+  """
+  photoKeys: [ID!]! @constraint(maxItems: 5)
+  receivedFrom: String @constraint(minLength: 1, maxLength: 200)
+  storage: RegisterStorageInput
+  title: String! @constraint(minLength: 3, maxLength: 120)
+}
+
+"""What publishing adds to an entry to make it a listing."""
+input RegisterPublishInput {
+  attributes: ListingAttributesInput!
+  documentType: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  photoKeys: [ID!] @constraint(maxItems: 5)
+  """One to three questions only the owner can answer."""
+  questions: [ListingQuestionInput!]! @constraint(minItems: 1, maxItems: 3)
+}
+
+enum RegisterStatus {
+  """Destroyed after the organisation's delay."""
+  DESTROYED
+  """Given to its owner, with the handover code."""
+  HANDED_OVER
+  """Published as a FOUND listing."""
+  PUBLISHED
+  """Received and kept; not published."""
+  STORED
+  """Passed on to the police or to the issuing authority."""
+  TRANSFERRED
+}
+
+type RegisterStorage {
+  box: String
+  shelf: String
+}
+
+input RegisterStorageInput {
+  box: String @constraint(minLength: 1, maxLength: 60)
+  shelf: String @constraint(minLength: 1, maxLength: 60)
+}
 
 """A review one side left about the other after a handover."""
 type Review {
@@ -1979,6 +2209,11 @@ An instant, as an integer number of milliseconds since 1970-01-01T00:00:00Z.
 """
 scalar Timestamp
 
+enum TransferTarget {
+  ISSUER
+  POLICE
+}
+
 """A ULID: 26 characters of Crockford base32."""
 scalar ULID @specifiedBy(url: "https://github.com/ulid/spec")
 
@@ -2002,6 +2237,20 @@ input UpdateMatchingSettingsInput {
   threshold: Float! @constraint(min: 0.01, max: 1)
 }
 
+"""
+What an administrator states of the public profile; a field given is the new value, null clears it.
+"""
+input UpdateOrganisationInput {
+  address: String @constraint(minLength: 1, maxLength: 200)
+  city: String @constraint(minLength: 1, maxLength: 120)
+  contactEmail: String @constraint(minLength: 3, maxLength: 120)
+  contactPhone: String @constraint(minLength: 1, maxLength: 30)
+  destructionDelayDays: Int @constraint(min: 30, max: 730)
+  hours: String @constraint(minLength: 1, maxLength: 400)
+  name: String @constraint(minLength: 2, maxLength: 120)
+  point: GeoPointInput
+}
+
 """What `updateProfile` changes: a field left out stays as it is."""
 input UpdateProfileInput {
   """Not blank, 60 characters at most."""
@@ -2022,6 +2271,17 @@ input UpdateSettingsInput {
 
 """A UTC offset from -12:00 to +14:00, such as +05:30."""
 scalar UtcOffset
+
+"""
+Where an organisation stands on the verified badge: none asked yet, asked and
+waiting for a moderator, granted, or refused (it may ask again).
+"""
+enum VerificationStatus {
+  NONE
+  REJECTED
+  REQUESTED
+  VERIFIED
+}
 
 """The signed-in caller: their account, and what they hold."""
 type Viewer {

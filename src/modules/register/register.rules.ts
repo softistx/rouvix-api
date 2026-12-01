@@ -1,0 +1,79 @@
+import { DAY_MS } from "@/shared/dates";
+import type { FieldIssue } from "@/shared/errors";
+import type { RegisterStatus } from "./models";
+
+// The statuses each operation of the register starts from. A handed-over, a
+// transferred and a destroyed item are out of the register's hands: nothing
+// changes them any more.
+export const FROM: Record<
+  "edit" | "publish" | "handOver" | "transfer" | "destroy",
+  readonly RegisterStatus[]
+> = {
+  edit: ["STORED", "PUBLISHED"],
+  publish: ["STORED"],
+  handOver: ["PUBLISHED"],
+  transfer: ["STORED", "PUBLISHED"],
+  destroy: ["STORED", "PUBLISHED"],
+};
+
+// What a published entry still lets its agents change: where it lies and who
+// brought it. Its words and photos are its listing's, changed there.
+export const PUBLISHED_EDITS = ["receivedFrom", "storage"] as const;
+
+export const MAX_PHOTOS = 5;
+
+// The items an organisation without the badge keeps open at once (owner
+// decision pending: assumed, lifted by the verification).
+export const MAX_OPEN_UNVERIFIED = 10;
+
+// The day an item was found is not in the future.
+export function dateIssues(
+  foundAt: Date | undefined,
+  today: Date,
+): FieldIssue[] {
+  return foundAt !== undefined && foundAt.getTime() > today.getTime()
+    ? [{ path: "foundAt", code: "validation.errors.out-of-range" }]
+    : [];
+}
+
+// The photos of an intake or an edit: at most five, each the agent's own
+// upload that no entry carries yet, none repeated.
+export function photoIssues(
+  keys: readonly string[],
+  free: ReadonlySet<string>,
+): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  if (keys.length > MAX_PHOTOS) {
+    issues.push({
+      path: "photoKeys",
+      code: "validation.errors.too-many",
+      params: { max: MAX_PHOTOS },
+    });
+  }
+  const seen = new Set<string>();
+  keys.forEach((key, i) => {
+    const reason = seen.has(key)
+      ? "duplicate"
+      : free.has(key)
+        ? undefined
+        : "unknown";
+    seen.add(key);
+    if (reason !== undefined) {
+      issues.push({
+        path: `photoKeys.${i}`,
+        code: "listings.errors.photo-invalid",
+        params: { reason },
+      });
+    }
+  });
+  return issues;
+}
+
+// Whether the entry changes only what a published one allows.
+export const isPublishedEdit = (changed: readonly string[]) =>
+  changed.every((key) => (PUBLISHED_EDITS as readonly string[]).includes(key));
+
+// The day a stored item may be destroyed: its reception plus the organisation's
+// delay.
+export const destructionDue = (receivedAt: Date, delayDays: number) =>
+  new Date(receivedAt.getTime() + delayDays * DAY_MS);

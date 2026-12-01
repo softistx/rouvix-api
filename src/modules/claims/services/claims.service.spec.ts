@@ -277,7 +277,7 @@ describe("withdraw, decide and settle", () => {
       conversations: {
         open: async (finderId, accepted) => {
           if (failing) throw new Error("mongo down");
-          return real.conversations.open(finderId, accepted);
+          return real.conversations.open(finderId, accepted, null);
         },
         openedClaims: (ids) => real.conversations.openedClaims(ids),
       },

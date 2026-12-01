@@ -18,6 +18,7 @@ let closeFails: boolean;
 let notified: string[];
 const service = () =>
   new HandoversService(mongo, {
+    access: { isOrgAgent: async () => false } as never,
     safePlaces: {
       near: async () => [],
       find: async (id: ObjectId) =>
@@ -32,6 +33,7 @@ const service = () =>
         if (closeFails) throw new Error("boom");
       },
     },
+    register: { handedOver: async () => undefined },
     matches: {
       settleFound: async () => {
         calls.push("match");
@@ -328,9 +330,10 @@ describe("reads", () => {
     expect(s.find("nope")).toBeUndefined();
   });
 
-  test("suggests police places only", async () => {
+  test("suggests every safe place kind", async () => {
     let asked: unknown;
     const s = new HandoversService(mongo, {
+      access: { isOrgAgent: async () => false } as never,
       safePlaces: {
         near: async (_p, o) => {
           asked = o;
@@ -339,6 +342,7 @@ describe("reads", () => {
         find: async () => undefined,
       },
       listings: { find: async () => undefined, close: async () => undefined },
+      register: { handedOver: async () => undefined },
       matches: { settleFound: async () => undefined },
       notifier: { notify: async () => undefined as never },
       background: { run: () => undefined },
@@ -351,7 +355,6 @@ describe("reads", () => {
       countryCode: "CM",
     } as never);
     expect(asked).toMatchObject({
-      kind: "POLICE",
       countryCode: "CM",
       first: 5,
     });

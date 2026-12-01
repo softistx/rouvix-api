@@ -17,10 +17,10 @@ import { EmbeddingsService } from "./ai";
 import {
   CategoriesService,
   CountriesService,
-  GeocodingService,
+  SafePlacesService,
 } from "./config";
 import { ListingEmbeddings, ListingsService } from "./listings";
-import { type ListingRanker, MapService, SearchService } from "./search";
+import type { ListingRanker } from "./search";
 import {
   accountServices,
   chatServices,
@@ -28,6 +28,8 @@ import {
   matchingServices,
   notificationsServices,
   photoServices,
+  registerServices,
+  searchServices,
   suggestionServices,
 } from "./service-parts";
 
@@ -65,6 +67,9 @@ export interface ServiceDeps {
   mail: { from: string; uiUrl: string };
 }
 
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 // The services of one request, wired to each other and to their ports.
 // Nothing built here outlives the request.
 export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
@@ -72,13 +77,8 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const mongo = viewer ? rest.mongo.as(viewer.id) : rest.mongo;
   const countries = new CountriesService(mongo);
   const categories = new CategoriesService(mongo);
-  const pause = (ms: number) =>
-    new Promise<void>((resolve) => setTimeout(resolve, ms));
   const photos = photoServices(mongo, rest, countries, pause);
-  // The embedding job runs after a listing's photo job (listings.service.ts),
-  // and reads the listing it embeds: the closure is called after both exist.
-  // The matching job follows it: both settle after a publish and each edit,
-  // and neither throws at the listing's author.
+  // Embedding then matching run after a publish and each edit, lazily.
   const indexing = {
     index: async (id: string) => {
       await embeddings.index(id);
@@ -103,12 +103,17 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const notifications = notificationsServices(mongo, rest, (id) =>
     listings.find(id.toHexString()),
   );
+  const safePlaces = new SafePlacesService(mongo, countries);
+  const accounts = accountServices(mongo, rest, { safePlaces, listings });
   const chat = chatServices(mongo, rest, {
-    countries,
+    safePlaces,
+    organisations: accounts.organisations,
     listings,
     matches: () => matching.matches,
+    register: () => register,
     notifier: notifications.notifier,
   });
+  const register = registerServices(mongo, rest, { listings, ...chat });
   const claims = claimsServices(
     mongo,
     rest,
@@ -134,14 +139,14 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     ...chat,
     ...suggestions,
     claims,
+    register,
     countries,
     categories,
     photos,
     listings,
-    search: new SearchService(mongo, { now: rest.now, ranker: rest.ranker }),
-    map: new MapService(mongo, { now: rest.now }),
-    geocoding: new GeocodingService(rest.geocoder),
-    ...accountServices(mongo, rest),
+    ...searchServices(mongo, rest),
+    safePlaces,
+    ...accounts,
   };
 }
 

@@ -1,3 +1,4 @@
+import { ConflictError } from "@softistx/mongo";
 import { defineCodes } from "@/i18n/define-codes";
 import { fail, failOnFields } from "@/shared/errors";
 import { locked as lock } from "@/shared/locked";
@@ -14,6 +15,10 @@ export const codes = defineCodes("organisations", [
   "invitation-invalid",
   "last-admin",
   "stale-version",
+  "verification-pending",
+  "already-verified",
+  "not-verified",
+  "no-location",
 ]);
 
 // A slug that names no organisation, and one the viewer is no member of: the
@@ -69,6 +74,23 @@ export const invitationInvalid = () =>
 export const lastAdmin = () =>
   fail("organisations.errors.last-admin", { status: 409 });
 
+// A verification request while one waits for a moderator.
+export const verificationPending = () =>
+  fail("organisations.errors.verification-pending", { status: 409 });
+
+// A verification request from an organisation that already wears the badge.
+export const alreadyVerified = () =>
+  fail("organisations.errors.already-verified", { status: 409 });
+
+// The safe-place flag of an organisation that is not verified.
+export const notVerified = () =>
+  fail("organisations.errors.not-verified", { status: 409 });
+
+// The safe-place flag of an organisation with no address or map point: nobody
+// could find it.
+export const noLocation = () =>
+  fail("organisations.errors.no-location", { status: 409 });
+
 export const staleVersion = () =>
   fail("organisations.errors.stale-version", { status: 409 });
 
@@ -76,3 +98,8 @@ export const staleVersion = () =>
 // keeps losing is the whole-call 409 `stale-version`.
 export const locked = <T>(write: () => Promise<T>) =>
   lock(false, write, { stale: staleVersion });
+
+// The same for a write that names the version it read: a lost version is the
+// 409 at once, nothing retried.
+export const lockedOn = <T>(write: () => Promise<T>) =>
+  lock(true, write, { stale: staleVersion, lost: [ConflictError] });

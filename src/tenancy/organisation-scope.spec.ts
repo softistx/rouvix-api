@@ -69,7 +69,7 @@ describe("the collections", () => {
     const owned = Object.entries(collections).filter(([, definition]) =>
       isTenantOwned(definition, "organisationId"),
     );
-    expect(owned.map(([name]) => name)).toEqual(["members"]);
+    expect(owned.map(([name]) => name)).toEqual(["members", "registerEntries"]);
     for (const [, definition] of owned) {
       for (const index of definition.indexes) {
         expect(Object.keys(index.key)[0]).toBe("organisationId");
@@ -100,6 +100,7 @@ describe("the collections", () => {
       "notifications",
       "organisations",
       "pushSubscriptions",
+      "registerEntries",
       "reviews",
       "safePlaces",
       "savedAlerts",

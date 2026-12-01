@@ -1,4 +1,4 @@
-import type { FieldIssue } from "@/shared/errors";
+import { type FieldIssue, idsIssue } from "@/shared/errors";
 import { normalizePhone } from "@/shared/phone";
 
 // The phone of an input as the API stores it (E.164), or the issue on `path`.
@@ -82,3 +82,50 @@ export const holdsAdmin = (member: {
   role: "AGENT" | "ADMIN";
   status: "INVITED" | "ACTIVE";
 }) => member.role === "ADMIN" && member.status === "ACTIVE";
+
+export const MAX_DOCUMENTS = 5;
+
+// The issues of the documents a verification request sends: one to five media
+// keys, each the requester's own upload of the documents kind, none repeated
+// nor already on another request (`free` holds the keys that may be attached).
+export function documentIssues(
+  keys: readonly string[],
+  free: ReadonlySet<string>,
+): FieldIssue[] {
+  if (keys.length === 0) {
+    return [{ path: "documents", code: "validation.errors.required" }];
+  }
+  if (keys.length > MAX_DOCUMENTS) {
+    return [
+      {
+        path: "documents",
+        code: "validation.errors.too-many",
+        params: { max: MAX_DOCUMENTS },
+      },
+    ];
+  }
+  const seen = new Set<string>();
+  return keys.flatMap((key, i) => {
+    const repeated = seen.has(key);
+    seen.add(key);
+    return repeated || !free.has(key)
+      ? [idsIssue(i, "validation.errors.invalid", undefined, "documents")]
+      : [];
+  });
+}
+
+// A profile field that may be cleared elsewhere but not here: stating null for
+// the name, the kind, the town or the retention delay is refused as required.
+const REQUIRED_PROFILE = [
+  "name",
+  "kind",
+  "city",
+  "destructionDelayDays",
+] as const;
+
+export function profileIssues(input: Record<string, unknown>): FieldIssue[] {
+  return REQUIRED_PROFILE.filter((key) => input[key] === null).map((path) => ({
+    path,
+    code: "validation.errors.required" as const,
+  }));
+}

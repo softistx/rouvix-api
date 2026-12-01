@@ -9,6 +9,7 @@ import { listings } from "./listings";
 import { matching } from "./matching";
 import { notifications } from "./notifications";
 import { organisations } from "./organisations";
+import { register } from "./register";
 import { search } from "./search";
 import { translationResolvers } from "./translations";
 
@@ -25,6 +26,7 @@ export const resolvers = [
   matching,
   notifications,
   organisations,
+  register,
   search,
   translationResolvers,
 ];

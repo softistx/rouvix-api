@@ -109,6 +109,35 @@ export class ListingsService {
     return listing;
   }
 
+  // How many found items an organisation holds open to the public.
+  countOpenOfOrganisation(orgId: ObjectId) {
+    return this.mongo.db.listings.count({
+      orgId,
+      kind: "FOUND",
+      status: "OPEN",
+    });
+  }
+
+  // The found items an organisation's register holds open to the public, the
+  // newest first: what its public page lists.
+  async openOfOrganisation(
+    orgId: ObjectId,
+    page: { first: number; after: string | null | undefined },
+  ) {
+    const filter = { orgId, kind: "FOUND" as const, status: "OPEN" as const };
+    const [items, total] = await Promise.all([
+      this.mongo.db.listings.paginateByCursor({
+        filter,
+        limit: page.first,
+        after: page.after ?? null,
+        orderBy: "createdAt",
+        direction: "desc",
+      }),
+      this.mongo.db.listings.count(filter),
+    ]);
+    return toConnection(page.after, items, total);
+  }
+
   async mine(
     viewer: Viewer,
     page: { first: number; after: string | null | undefined },

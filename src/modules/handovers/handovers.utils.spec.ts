@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { isCodeShaped } from "./handovers.rules";
-import { isFinder, newCode, sameHash } from "./handovers.utils";
+import { newCode, sameHash } from "./handovers.utils";
 
 describe("newCode", () => {
   test("is six digits, leading zeros kept", () => {
@@ -17,12 +17,5 @@ describe("sameHash", () => {
     expect(sameHash("ab12", "ab12")).toBe(true);
     expect(sameHash("ab12", "ab13")).toBe(false);
     expect(sameHash("ab12", "ab123")).toBe(false);
-  });
-});
-
-describe("isFinder", () => {
-  test("tells the finder from the claimant", () => {
-    expect(isFinder({ finderId: "f" }, "f")).toBe(true);
-    expect(isFinder({ finderId: "f" }, "c")).toBe(false);
   });
 });

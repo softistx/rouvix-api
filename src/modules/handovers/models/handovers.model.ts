@@ -21,6 +21,9 @@ export const handovers = defineCollection({
     claimId: id(),
     finderId: accountId,
     claimantId: accountId,
+    // The organisation of the conversation, copied from it: its agents are on
+    // the finder side (propose, confirm, review).
+    orgId: id().nullable().default(null),
     status: handoverStatus,
     // The place copied from the safe place when it was proposed, so a later
     // edit of the place does not move an agreed handover.
@@ -43,5 +46,10 @@ export const handovers = defineCollection({
     },
     { key: { finderId: 1, status: 1 }, name: "handovers_finder" },
     { key: { listingId: 1 }, name: "handovers_listing" },
+    {
+      key: { orgId: 1, status: 1 },
+      name: "handovers_org",
+      partialFilterExpression: { orgId: { $type: "objectId" } },
+    },
   ],
 });
