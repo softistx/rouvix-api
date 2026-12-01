@@ -1,4 +1,4 @@
-"What a notice is about (spec §5.6): the three events an account chooses among."
+"What a notice is about (spec §5.6): the events an account chooses among."
 enum NotificationKind {
   "An item may match one of the account's listings."
   MATCH
@@ -6,6 +6,8 @@ enum NotificationKind {
   MESSAGE
   "A claim concerns one of its listings, or one it made."
   CLAIM
+  "A public listing satisfies one of the account's saved alerts."
+  ALERT
 }
 
 """
@@ -48,6 +50,8 @@ type Settings {
   notifyMessage: Boolean!
   "... for a claim."
   notifyClaim: Boolean!
+  "... for a saved alert that a listing satisfies."
+  notifyAlert: Boolean!
   "A copy of each notice that is on, by e-mail, once the address is verified."
   emailCopies: Boolean!
   "Item detail (an object's title) in a push or a mail; off, they name the kind of event only."
@@ -60,6 +64,7 @@ input UpdateSettingsInput {
   notifyMatch: Boolean
   notifyMessage: Boolean
   notifyClaim: Boolean
+  notifyAlert: Boolean
   emailCopies: Boolean
   pushPreviews: Boolean
 }

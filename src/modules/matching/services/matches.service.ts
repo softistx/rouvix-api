@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
 import type { ListingDocument } from "@/modules/listings";
 import type { Now } from "@/shared/dates";
+import { isDuplicate } from "@/shared/duplicate-key";
 import { matchNotFound } from "../matching.errors";
 import { statusOf } from "../matching.rules";
 import type { MatchReason, matches, SideStatus } from "../models";
@@ -20,13 +21,7 @@ export interface MatchView {
 
 const MAX_MATCHES = 50;
 const PUBLIC = ["OPEN", "CLAIMED"] as const;
-const DUPLICATE_KEY = 11000;
-
-const isDuplicate = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === DUPLICATE_KEY;
+const UNTOLD_BATCH = 50;
 
 // The matches (spec §5.7, §6): created by the job, listed and dismissed by the
 // sides. A pair is unique (`lostId`, `foundId`), which is what keeps the job
@@ -53,7 +48,7 @@ export class MatchesService {
         lost: "NEW",
         found: "NEW",
         claimedAt: null,
-        notifiedAt: now,
+        notifiedAt: null,
         createdAt: now,
         updatedAt: now,
       });
@@ -62,6 +57,27 @@ export class MatchesService {
       if (isDuplicate(error)) return false;
       throw error;
     }
+  }
+
+  // The pairs of a listing whose authors were not told yet (a run that stopped
+  // or a notice that failed between the insert and `markTold`).
+  untold(listingId: ObjectId): Promise<MatchDocument[]> {
+    return this.mongo.db.matches.findMany({
+      filter: {
+        notifiedAt: null,
+        $or: [{ lostId: listingId }, { foundId: listingId }],
+      },
+      limit: UNTOLD_BATCH,
+    });
+  }
+
+  // Both authors were told: the pair is never told again.
+  async markTold(id: ObjectId): Promise<void> {
+    const now = this.now();
+    await this.mongo.db.matches.raw.updateOne(
+      { _id: id },
+      { $set: { notifiedAt: now, updatedAt: now } },
+    );
   }
 
   // The matches of a listing its side has not dismissed, best first, whose

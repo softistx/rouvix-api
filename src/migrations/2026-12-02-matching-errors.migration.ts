@@ -9,7 +9,7 @@ import {
 
 export const id = "2026-12-02-matching-errors";
 
-// The messages of the matching and alerts' codes (match not found, alert limit, alert not found). `down` deletes exactly the keys `up` created.
+// The messages of the matching and alerts' codes (match not found, alert limit, alert not found, too many alerts). `down` deletes exactly the keys `up` created.
 const seeds = () => translationSeeds({ fr, en });
 
 export const matchingErrors = defineMigration({

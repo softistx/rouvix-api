@@ -70,10 +70,16 @@ export const savedAlerts = defineCollection({
 });
 
 // A saved alert already told about a listing: one document per pair, which
-// makes the job's re-runs (an edit, a retry) silent.
+// makes the job's re-runs (an edit, a retry) silent. `notifiedAt` stays null
+// until the owner was told: a hit still null is told again by the next run.
 export const alertHits = defineCollection({
   name: "alertHits",
-  schema: z.object({ _id: id(), alertId: id(), listingId: id() }),
+  schema: z.object({
+    _id: id(),
+    alertId: id(),
+    listingId: id(),
+    notifiedAt: z.date().nullable().default(null),
+  }),
   timestamps: true,
   indexes: [
     {

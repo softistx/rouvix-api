@@ -206,7 +206,7 @@ embedding job. Usage of Claude counted per day; a daily cap from settings.
 - In-app notices (`notifications` connection, `markRead`), Web Push
   (`subscribePush`, `unsubscribePush`), e-mail when verified. SMS carries the sign-in
   code only in v1 (SMS and WhatsApp alerts come later).
-- `Settings { locale, notifyMatch, notifyMessage, notifyClaim, emailCopies, pushPreviews }`.
+- `Settings { locale, notifyMatch, notifyMessage, notifyClaim, notifyAlert, emailCopies, pushPreviews }`.
   Push payloads carry no item detail unless previews are on.
 
 ### 5.7 `matching`

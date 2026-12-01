@@ -1136,9 +1136,11 @@ type NotificationEdge {
 }
 
 """
-What a notice is about (spec §5.6): the three events an account chooses among.
+What a notice is about (spec §5.6): the events an account chooses among.
 """
 enum NotificationKind {
+  """A public listing satisfies one of the account's saved alerts."""
+  ALERT
   """A claim concerns one of its listings, or one it made."""
   CLAIM
   """An item may match one of the account's listings."""
@@ -1592,6 +1594,8 @@ type Settings {
   emailCopies: Boolean!
   """The account's language, which also words its pushes and e-mails."""
   locale: Language!
+  """... for a saved alert that a listing satisfies."""
+  notifyAlert: Boolean!
   """... for a claim."""
   notifyClaim: Boolean!
   """A push and an e-mail copy for a possible match."""
@@ -1731,6 +1735,7 @@ input UpdateProfileInput {
 input UpdateSettingsInput {
   emailCopies: Boolean
   locale: Language
+  notifyAlert: Boolean
   notifyClaim: Boolean
   notifyMatch: Boolean
   notifyMessage: Boolean

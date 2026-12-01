@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mongo } from "@/config/db";
 import { noEmbedder } from "@/embedder";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
@@ -159,6 +160,41 @@ describe("a lost and a found listing that fit", () => {
     await declare(finder, "FOUND");
     expect(kit.ollama.adapter.calls).toEqual([]);
     expect(await matchesOf(owner, lostId)).toHaveLength(1);
+  });
+});
+
+describe("a notice that fails", () => {
+  test("skips nobody else, leaves the pair untold, and the rerun tells the one missed", async () => {
+    const owner = await listingsAs(kit, 1);
+    const finder = await listingsAs(kit, 2);
+    const lostId = await declare(owner, "LOST");
+    const real = finder.services.notifier.notify.bind(finder.services.notifier);
+    const notify = spyOn(finder.services.notifier, "notify").mockImplementation(
+      (accountId, event) =>
+        accountId === owner.viewer.id
+          ? Promise.reject(new Error("push down"))
+          : real(accountId, event),
+    );
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    const foundId = await declare(finder, "FOUND");
+    expect(log.mock.calls.flat().join("\n")).toContain("pair not told");
+    log.mockRestore();
+    // The finder was told, the owner was not, and the pair is still untold.
+    expect(await noticesOf(finder)).toHaveLength(1);
+    expect(await noticesOf(owner)).toEqual([]);
+    const pair = await mongo.db.matches.raw.findOne({});
+    expect(pair?.notifiedAt).toBeNull();
+    notify.mockRestore();
+    await finder.services.matching.run(foundId);
+    expect(await noticesOf(owner)).toEqual([
+      { kind: "MATCH", listingId: lostId },
+    ]);
+    expect((await mongo.db.matches.raw.findOne({}))?.notifiedAt).toBeInstanceOf(
+      Date,
+    );
+    // Told: a further run tells nobody.
+    await finder.services.matching.run(foundId);
+    expect(await noticesOf(owner)).toHaveLength(1);
   });
 });
 

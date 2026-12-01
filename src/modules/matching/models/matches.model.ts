@@ -22,8 +22,10 @@ export type SideStatus = z.infer<typeof sideStatus>;
 // A lost listing and a found one that scored past the threshold (spec §6).
 // Platform data, written by the matching job for any author, so it stamps no
 // actor. It holds ids and a score and nothing of either listing: the other
-// side is read through the listings' own masked view. `notifiedAt` is set
-// when the pair is created: the unique pair is what makes a re-run silent.
+// side is read through the listings' own masked view. `notifiedAt` is null
+// from the insert until both authors were told: the unique pair keeps a re-run
+// from recording it twice, `notifiedAt` from telling twice, and a pair still
+// null is told again by the next run.
 export const matches = defineCollection({
   name: "matches",
   schema: z.object({
@@ -35,7 +37,7 @@ export const matches = defineCollection({
     lost: sideStatus.default("NEW"),
     found: sideStatus.default("NEW"),
     claimedAt: z.date().nullable().default(null),
-    notifiedAt: z.date(),
+    notifiedAt: z.date().nullable().default(null),
   }),
   timestamps: true,
   indexes: [

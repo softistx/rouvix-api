@@ -13,6 +13,7 @@ export const accountSettings = defineCollection({
     notifyMatch: z.boolean(),
     notifyMessage: z.boolean(),
     notifyClaim: z.boolean(),
+    notifyAlert: z.boolean().default(true),
     emailCopies: z.boolean(),
     pushPreviews: z.boolean(),
   }),

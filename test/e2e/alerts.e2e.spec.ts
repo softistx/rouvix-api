@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mongo } from "@/config/db";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
@@ -6,7 +6,9 @@ import { clearDatabase, resetConfig } from "~/db";
 import { graphql } from "~/generated/graphql";
 import { documentContent, listingsAs, photoOf } from "~/listings";
 import { FAKE_CNI, fakeCniLines } from "~/ocr";
+import { fakeSubscription } from "~/push";
 import { douala, publishFound } from "~/search";
+import { memoryThrottle } from "~/throttle";
 
 // Saved alerts (spec §5.8): ten at most, a document alert as hashes only, told
 // in the matching job, once, without any public trace.
@@ -32,6 +34,12 @@ const ALERTS_QUERY = graphql(`
 
 const DELETE_MUTATION = graphql(`
   mutation DeleteAlert($id: ID!) { deleteAlert(id: $id) }
+`);
+
+const SUBSCRIBE_PUSH_MUTATION = graphql(`
+  mutation AlertSubscribePush($input: PushSubscriptionInput!) {
+    subscribePush(input: $input)
+  }
 `);
 
 const NOTICES_QUERY = graphql(`
@@ -168,6 +176,36 @@ describe("the alerts", () => {
   });
 });
 
+describe("the alerts' throttle", () => {
+  test("20 a day per account in the alert-write scope, then a 429 with the wait; another account is not held", async () => {
+    // Only the alert scope is counted: signing in is not what is under test.
+    const counted = memoryThrottle(2, 120);
+    const throttled = authApp({
+      throttle: {
+        take: (scope, key) =>
+          scope === "alert-write"
+            ? counted.take(scope, key)
+            : Promise.resolve({ allowed: true, retryAfter: 0 }),
+      },
+    });
+    const me = await listingsAs(throttled, 1);
+    const other = await listingsAs(throttled, 2);
+    const as = (who: Me) => (input: object) =>
+      throttled.client(who.token).query(CREATE_MUTATION, {
+        variables: { input: input as never },
+      });
+    const input = { kind: "SEARCH", filter: { text: "sac" } };
+    expect((await as(me)(input)).errors).toBeUndefined();
+    expect((await as(me)(input)).errors).toBeUndefined();
+    const refused = await as(me)(input);
+    expect(codeOf(refused)).toBe("alerts.errors.too-many-alerts");
+    expect(refused.errors?.[0]?.extensions).toMatchObject({
+      params: { retryAfter: 120, minutes: 2 },
+    });
+    expect((await as(other)(input)).errors).toBeUndefined();
+  });
+});
+
 describe("a search alert", () => {
   const search = {
     kind: "SEARCH",
@@ -182,19 +220,58 @@ describe("a search alert", () => {
     const finder = await listingsAs(kit, 2);
     await create(watcher, search);
     await create(finder, search);
+    await kit.client(watcher.token).query(SUBSCRIBE_PUSH_MUTATION, {
+      variables: { input: fakeSubscription(1) },
+    });
     const listing = await publishFound(finder, {
       place: { label: "Test", point: douala(), keptAt: "WITH_FINDER" },
     });
     await kit.auth.background.settled();
     const id = listing._id.toHexString();
     expect(await noticesOf(watcher)).toEqual([
-      { kind: "MATCH", listingId: id },
+      { kind: "ALERT", listingId: id },
     ]);
     expect(await noticesOf(finder)).toEqual([]);
+    // Its own words and its own link: the public listing, not a match page.
+    expect(kit.push.sent.map((sent) => sent.payload)).toMatchObject([
+      { body: "Une annonce correspond à votre alerte.", url: `/items/${id}` },
+    ]);
     // An edit, a second run: silent.
     await finder.services.matching.run(id);
     await watcher.services.matching.run(id);
     expect(await noticesOf(watcher)).toHaveLength(1);
+  });
+
+  test("one owner whose notice fails skips no other, and the rerun tells that one only", async () => {
+    const first = await listingsAs(kit, 1);
+    const second = await listingsAs(kit, 2);
+    const finder = await listingsAs(kit, 3);
+    await create(first, search);
+    await create(second, search);
+    const real = finder.services.notifier.notify.bind(finder.services.notifier);
+    const notify = spyOn(finder.services.notifier, "notify").mockImplementation(
+      (accountId, event) =>
+        accountId === first.viewer.id
+          ? Promise.reject(new Error("push down"))
+          : real(accountId, event),
+    );
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    const listing = await publishFound(finder, {
+      place: { label: "Test", point: douala(), keptAt: "WITH_FINDER" },
+    });
+    await kit.auth.background.settled();
+    expect(log.mock.calls.flat().join("\n")).toContain("alert not told");
+    log.mockRestore();
+    const id = listing._id.toHexString();
+    expect(await noticesOf(first)).toEqual([]);
+    expect(await noticesOf(second)).toEqual([{ kind: "ALERT", listingId: id }]);
+    notify.mockRestore();
+    await finder.services.matching.run(id);
+    expect(await noticesOf(first)).toEqual([{ kind: "ALERT", listingId: id }]);
+    expect(await noticesOf(second)).toHaveLength(1);
+    const hits = await mongo.db.alertHits.raw.find({}).toArray();
+    expect(hits).toHaveLength(2);
+    for (const hit of hits) expect(hit.notifiedAt).toBeInstanceOf(Date);
   });
 
   test("is silent for a listing the search would not find", async () => {
@@ -273,10 +350,10 @@ describe("a document alert", () => {
     });
     const foundId = await foundCni(finder);
     expect(await noticesOf(owner)).toEqual([
-      { kind: "MATCH", listingId: foundId },
+      { kind: "ALERT", listingId: foundId },
     ]);
     expect(await noticesOf(byEnding)).toEqual([
-      { kind: "MATCH", listingId: foundId },
+      { kind: "ALERT", listingId: foundId },
     ]);
     expect(await noticesOf(stranger)).toEqual([]);
     expect(await noticesOf(wrongEnding)).toEqual([]);

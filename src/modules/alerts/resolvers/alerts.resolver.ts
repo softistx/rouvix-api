@@ -1,6 +1,7 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { fromGeoJson } from "@/modules/config";
+import { throttleAlertWrite } from "../alerts.guards";
 
 // Every operation is the signed-in account's own and calls `requireUser`
 // first. A document alert returns no hash and no text: only whether the name
@@ -10,11 +11,14 @@ export const alertResolvers: Resolvers = {
     myAlerts: (_, __, ctx) => ctx.services.alerts.list(requireUser(ctx).id),
   },
   Mutation: {
-    createAlert: (_, { input }, ctx) =>
-      ctx.services.alerts.create(requireUser(ctx), {
+    createAlert: async (_, { input }, ctx) => {
+      const viewer = requireUser(ctx);
+      await throttleAlertWrite(ctx, viewer.id);
+      return ctx.services.alerts.create(viewer, {
         ...input,
         place: input.place,
-      }),
+      });
+    },
     deleteAlert: (_, { id }, ctx) =>
       ctx.services.alerts.remove(requireUser(ctx), id),
   },
