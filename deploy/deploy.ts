@@ -37,8 +37,19 @@ const info = await Bun.file(envFile)
 if (info === null) fail(`${envFile} does not exist (copy deploy/.env.example)`);
 if (((info?.mode ?? 0) & 0o077) !== 0) fail(`${envFile} must be mode 600`);
 
+// The push override is added when the VAPID private key file exists (the fixed path
+// deploy/secrets/vapid_key, the one the override mounts). Production has no Web Push
+// adapter yet and the API refuses to start with VAPID keys set, so the deploy stops.
+const vapidKeyFile = join(root, "deploy/secrets/vapid_key");
+const hasVapidKey = await Bun.file(vapidKeyFile).exists();
+if (hasVapidKey) {
+  fail(
+    "push needs @softistx/push, not available yet; remove deploy/secrets/vapid_key",
+  );
+}
+const composeFiles = ["-f", join(root, "deploy/docker-compose.yaml")];
 const compose = (...rest: string[]) =>
-  $`docker compose -f ${join(root, "deploy/docker-compose.yaml")} --env-file ${envFile} ${rest}`;
+  $`docker compose ${composeFiles} --env-file ${envFile} ${rest}`;
 
 const tokenFile = join(homedir(), ".config/secrets/npm-sofistx-read-token");
 const token =

@@ -85,6 +85,7 @@ x-api-env: &api-env
   NODE_ENV: production
   UI_URL: ${PUBLIC_SCHEME:-https}://${UI_HOSTNAME:?}
   MAIL_FROM: ${MAIL_FROM:?}
+  # bumail's SMTP submission (465/587 with AUTH).
   MAIL_URL: ${MAIL_URL:?}
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@rouvix-redis:6379
   # The UI's API_PROXY_SECRET (32 characters or more). Not with TRUSTED_PROXIES.

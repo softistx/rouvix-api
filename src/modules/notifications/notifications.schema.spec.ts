@@ -28,7 +28,7 @@ const fieldsReturning = (target: GraphQLNamedType) =>
 
 describe("notifications in the schema", () => {
   test("a notice names its kind and its listing, and nothing of the item", () => {
-    expect(fieldsOf("Notification")).toEqual([
+    expect(fieldsOf("Notice")).toEqual([
       "createdAt",
       "id",
       "kind",
@@ -37,17 +37,18 @@ describe("notifications in the schema", () => {
     ]);
   });
 
-  test("a notice is reachable through the account's own connection and markRead only", () => {
+  test("a notice is reachable through the account's own connection and markNoticesRead only", () => {
+    expect(fieldsReturning(typeMap["Notice"] as GraphQLNamedType)).toEqual([
+      "Mutation.markNoticesRead",
+      "NoticeEdge.node",
+    ]);
     expect(
-      fieldsReturning(typeMap["Notification"] as GraphQLNamedType),
-    ).toEqual(["Mutation.markRead", "NotificationEdge.node"]);
-    expect(
-      fieldsReturning(typeMap["NotificationConnection"] as GraphQLNamedType),
-    ).toEqual(["Query.notifications"]);
+      fieldsReturning(typeMap["NoticeConnection"] as GraphQLNamedType),
+    ).toEqual(["Query.notices"]);
   });
 
-  test("the settings are the account's own, through Viewer and updateSettings only", () => {
-    expect(fieldsOf("Settings")).toEqual([
+  test("the settings are the account's own, through notificationPreferences and updateNotificationPreferences only", () => {
+    expect(fieldsOf("NotificationPreferences")).toEqual([
       "emailCopies",
       "locale",
       "notifyAlert",
@@ -56,9 +57,11 @@ describe("notifications in the schema", () => {
       "notifyMessage",
       "pushPreviews",
     ]);
-    expect(fieldsReturning(typeMap["Settings"] as GraphQLNamedType)).toEqual([
-      "Viewer.settings",
-      "Mutation.updateSettings",
+    expect(
+      fieldsReturning(typeMap["NotificationPreferences"] as GraphQLNamedType),
+    ).toEqual([
+      "Query.notificationPreferences",
+      "Mutation.updateNotificationPreferences",
     ]);
   });
 

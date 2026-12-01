@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { chmod } from "node:fs/promises";
+import { tmpdir } from "node:os";
 
 // src/config/env.ts is checked once, at import: each case re-imports it under
 // its own environment.
@@ -151,31 +153,46 @@ describe("env", () => {
   test("the VAPID keys are all three or none, and refuse a malformed key", async () => {
     const none = await parsed({
       VAPID_PUBLIC_KEY: undefined,
-      VAPID_PRIVATE_KEY: undefined,
+      VAPID_PRIVATE_KEY_FILE: undefined,
       VAPID_SUBJECT: undefined,
     });
     expect(none.env.VAPID_PUBLIC_KEY).toBeUndefined();
     const pub = "A".repeat(87);
-    const priv = "B".repeat(43);
+    const keyFile = `${tmpdir()}/rouvix-vapid-${Math.random()}`;
+    await Bun.write(keyFile, `${"B".repeat(43)}\n`);
+    const badFile = `${tmpdir()}/rouvix-vapid-bad-${Math.random()}`;
+    await Bun.write(badFile, "too-short");
+    await chmod(keyFile, 0o600);
+    await chmod(badFile, 0o600);
     await expect(
       parsed({
         VAPID_PUBLIC_KEY: pub,
-        VAPID_PRIVATE_KEY: undefined,
+        VAPID_PRIVATE_KEY_FILE: undefined,
         VAPID_SUBJECT: undefined,
       }),
     ).rejects.toThrow("VAPID_* is incomplete");
     await expect(
       parsed({
         VAPID_PUBLIC_KEY: "short",
-        VAPID_PRIVATE_KEY: priv,
+        VAPID_PRIVATE_KEY_FILE: keyFile,
         VAPID_SUBJECT: "mailto:ops@rouvix.example.com",
       }),
     ).rejects.toThrow();
+    await expect(
+      parsed({
+        VAPID_PUBLIC_KEY: pub,
+        VAPID_PRIVATE_KEY_FILE: badFile,
+        VAPID_SUBJECT: "mailto:ops@rouvix.example.com",
+      }),
+    ).rejects.toThrow("does not hold a 43-character");
     const all = await parsed({
       VAPID_PUBLIC_KEY: pub,
-      VAPID_PRIVATE_KEY: priv,
+      VAPID_PRIVATE_KEY_FILE: keyFile,
       VAPID_SUBJECT: "mailto:ops@rouvix.example.com",
     });
     expect(all.env.VAPID_SUBJECT).toBe("mailto:ops@rouvix.example.com");
+    expect(all.env.VAPID_KEY_ID).toHaveLength(16);
+    expect(none.env.VAPID_KEY_ID).toBeNull();
+    expect(JSON.stringify(all.env)).not.toContain("B".repeat(43));
   });
 });

@@ -31,6 +31,9 @@ export interface PushSender {
   // False when no adapter is wired (no VAPID keys, or none for production):
   // `subscribePush` is then refused, `notifications.errors.push-unavailable`.
   readonly available: boolean;
+  // The id of the VAPID key pair the adapter signs with (src/config/vapid.ts),
+  // stored on each subscription; null when no key is configured.
+  readonly keyId: string | null;
   // Resolves once the push service accepted the push; rejects on any other
   // failure (the caller logs it, one subscription never stops the others).
   send(target: PushTarget, payload: PushPayload): Promise<PushOutcome>;

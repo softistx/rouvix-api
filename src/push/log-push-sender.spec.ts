@@ -10,8 +10,9 @@ const target = {
 describe("logPushSender", () => {
   test("prints the host and the payload, never the endpoint's path or the keys", async () => {
     const lines: string[] = [];
-    const sender = logPushSender((line) => lines.push(line));
+    const sender = logPushSender("key-1", (line) => lines.push(line));
     expect(sender.available).toBe(true);
+    expect(sender.keyId).toBe("key-1");
     expect(await sender.send(target, { title: "Rouvix" })).toBe("sent");
     expect(lines).toEqual(['[push] to push.example.com: {"title":"Rouvix"}']);
     expect(lines.join()).not.toContain("secret-device-id");

@@ -52,7 +52,7 @@ const REJECT_MUTATION = graphql(`
 `);
 
 const NOTICES_QUERY = graphql(`
-  query ClaimNotices { notifications { edges { node { kind listingId } } } }
+  query ClaimNotices { notices { edges { node { kind listingId } } } }
 `);
 
 let kit: AuthApp;
@@ -130,12 +130,10 @@ describe("a claim on a plain item", () => {
     ]);
     await kit.auth.background.settled();
     const notices = await kit.client(finder.token).query(NOTICES_QUERY);
-    expect(notices.data?.notifications.edges.map((e) => e.node)).toContainEqual(
-      {
-        kind: "CLAIM",
-        listingId,
-      },
-    );
+    expect(notices.data?.notices.edges.map((e) => e.node)).toContainEqual({
+      kind: "CLAIM",
+      listingId,
+    });
   });
 
   test("the finder, a stranger and a visitor", async () => {
@@ -187,12 +185,10 @@ describe("a claim on a plain item", () => {
     expect((await finder.listings.find(listingId))?.status).toBe("CLAIMED");
     await kit.auth.background.settled();
     const notices = await kit.client(claimant.token).query(NOTICES_QUERY);
-    expect(notices.data?.notifications.edges.map((e) => e.node)).toContainEqual(
-      {
-        kind: "CLAIM",
-        listingId,
-      },
-    );
+    expect(notices.data?.notices.edges.map((e) => e.node)).toContainEqual({
+      kind: "CLAIM",
+      listingId,
+    });
     const again = await kit
       .client(finder.token)
       .query(REJECT_MUTATION, { variables: { id } });

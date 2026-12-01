@@ -87,6 +87,9 @@ export class ReviewsService {
   // one review per side and handover bounds the set by the handovers.
   private async refreshBadge(finderId: string) {
     try {
+      // `handovers` and `reviews` are both this module's collections (the
+      // handovers module owns the two models), so reading the handovers here
+      // is no cross-module read: it is not another module's collection.
       const done = await this.mongo.db.handovers.raw
         .find({ finderId, status: "CONFIRMED" }, { projection: { _id: 1 } })
         .toArray();

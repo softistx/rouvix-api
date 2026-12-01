@@ -8,6 +8,7 @@ generated
 
 # The deploy stack's secrets (see deploy/.env.example)
 deploy/.env
+deploy/secrets/
 deploy/*.env
 !deploy/.env.example
 .demo-secrets.json

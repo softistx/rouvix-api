@@ -1,6 +1,7 @@
 import type { Mailer } from "@softistx/mail";
 import { ObjectId } from "mongodb";
 import type { Auth } from "@/auth/auth";
+import { identityOf } from "@/auth/identity";
 import type { PushSender } from "@/push";
 import type { Background } from "@/shared/background";
 import type { NotificationKind } from "../models";
@@ -120,7 +121,7 @@ export class NotifyService {
     if (!push.available) return;
     const gone: string[] = [];
     const failures: unknown[] = [];
-    for (const target of await subscriptions.of(accountId)) {
+    for (const target of await subscriptions.of(identityOf(accountId))) {
       try {
         if ((await push.send(target, payload)) === "gone") {
           gone.push(target.endpoint);

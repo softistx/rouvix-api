@@ -1,0 +1,19 @@
+# Added by deploy.ts when deploy/secrets/vapid_key exists. Not usable yet: production has
+# no Web Push adapter (@softistx/push is not published), and the API refuses to start with
+# VAPID keys set, so deploy.ts stops before `up` while the file is present. Kept ready.
+# The key is a file, never a variable or a line of this file: the host file is
+# `chown 10001` and `chmod 600` (plain compose bind-mounts it with the host's owner and
+# mode; the image runs as uid 10001), mounted read-only at /run/secrets/vapid_key.
+# VAPID_PUBLIC_KEY and VAPID_SUBJECT come from deploy/.env.
+services:
+  api:
+    environment:
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:?}
+      VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_key
+    secrets:
+      - vapid_key
+
+secrets:
+  vapid_key:
+    file: ./secrets/vapid_key

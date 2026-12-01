@@ -1259,7 +1259,7 @@ type Mutation {
   `extensions.fields`. A notice already read keeps its date. Needs a signed-in,
   unsuspended account.
   """
-  markRead(ids: [ID!]! @constraint(minItems: 1, maxItems: 100)): [Notification!]! @listSize(assumedSize: 100)
+  markNoticesRead(ids: [ID!]! @constraint(minItems: 1, maxItems: 100)): [Notice!]! @listSize(assumedSize: 100)
   """
   The finder proposes a place (one of `suggestSafePlaces`) and a time within
   14 days; a proposal still waiting is replaced. `handovers.errors.not-finder`
@@ -1429,6 +1429,8 @@ type Mutation {
   `validation.errors.invalid-input` (`input.threshold`, `input.weights`).
   """
   updateMatchingSettings(input: UpdateMatchingSettingsInput!): MatchingSettings!
+  """Saves the preferences given (and the language) and returns them all."""
+  updateNotificationPreferences(input: UpdateNotificationPreferencesInput!): NotificationPreferences!
   """
   Changes the public profile under `version` (`organisations.errors.stale-version`
   409 when someone wrote first). Needs an administrator (the refusals of
@@ -1454,8 +1456,6 @@ type Mutation {
   with `version`, `config.errors.stale-version` (409) when someone wrote first.
   """
   updateSafePlace(id: ID!, input: SafePlaceInput!, version: Int): SafePlace!
-  """Saves the settings given (and the language) and returns them all."""
-  updateSettings(input: UpdateSettingsInput!): Settings!
   """
   Takes the viewer's waiting claim back; another account's or an unknown id is `claims.errors.claim-not-found` (404), a decided one `claims.errors.not-pending` (409).
   """
@@ -1491,7 +1491,7 @@ An in-app notice, the account's own. It names the event and the listing it is
 about and nothing more: the client words it from its kind and reads the listing
 through its own guards. No phone number, no ID data, no title.
 """
-type Notification {
+type Notice {
   createdAt: DateTime!
   id: ID!
   kind: NotificationKind!
@@ -1501,16 +1501,16 @@ type Notification {
   readAt: DateTime
 }
 
-type NotificationConnection {
-  edges: [NotificationEdge!]! @listSize(assumedSize: 100)
+type NoticeConnection {
+  edges: [NoticeEdge!]! @listSize(assumedSize: 100)
   pageInfo: PageInfo!
   totalCount: Int!
   """How many notices of the account are unread."""
   unreadCount: Int!
 }
 
-type NotificationEdge {
-  node: Notification!
+type NoticeEdge {
+  node: Notice!
 }
 
 """
@@ -1537,6 +1537,31 @@ enum NotificationKind {
   A moderator's decision about the account or one of its listings: always on.
   """
   MODERATION
+}
+
+"""
+The account's notification settings (spec §5.6). An account that never saved
+holds the defaults: every event on, no e-mail copies, no previews.
+"""
+type NotificationPreferences {
+  """
+  A copy of each notice that is on, by e-mail, once the address is verified.
+  """
+  emailCopies: Boolean!
+  """The account's language, which also words its pushes and e-mails."""
+  locale: Language!
+  """... for a saved alert that a listing satisfies."""
+  notifyAlert: Boolean!
+  """... for a claim."""
+  notifyClaim: Boolean!
+  """A push and an e-mail copy for a possible match."""
+  notifyMatch: Boolean!
+  """... for a new message."""
+  notifyMessage: Boolean!
+  """
+  Item detail (an object's title) in a push or a mail; off, they name the kind of event only.
+  """
+  pushPreviews: Boolean!
 }
 
 """A MongoDB ObjectId: 24 hexadecimal digits."""
@@ -1944,7 +1969,12 @@ type Query {
   The signed-in account's notices, newest first. Needs a signed-in,
   unsuspended account.
   """
-  notifications(after: String, first: Int = 20 @constraint(min: 1, max: 100)): NotificationConnection!
+  notices(after: String, first: Int = 20 @constraint(min: 1, max: 100)): NoticeConnection!
+  """
+  The signed-in account's notification preferences (the defaults until it
+  saves). Needs a signed-in, unsuspended account.
+  """
+  notificationPreferences: NotificationPreferences!
   """
   An organisation the viewer works in. Needs an agent or an administrator of it:
   401 without a viewer, 403 `accounts.errors.suspended`, and 404
@@ -2326,31 +2356,6 @@ type SavedAlert {
 """A Semantic Versioning 2.0.0 version, such as 1.0.0-rc.1."""
 scalar SemVer @specifiedBy(url: "https://semver.org/spec/v2.0.0.html")
 
-"""
-The account's notification settings (spec §5.6). An account that never saved
-holds the defaults: every event on, no e-mail copies, no previews.
-"""
-type Settings {
-  """
-  A copy of each notice that is on, by e-mail, once the address is verified.
-  """
-  emailCopies: Boolean!
-  """The account's language, which also words its pushes and e-mails."""
-  locale: Language!
-  """... for a saved alert that a listing satisfies."""
-  notifyAlert: Boolean!
-  """... for a claim."""
-  notifyClaim: Boolean!
-  """A push and an e-mail copy for a possible match."""
-  notifyMatch: Boolean!
-  """... for a new message."""
-  notifyMessage: Boolean!
-  """
-  Item detail (an object's title) in a push or a mail; off, they name the kind of event only.
-  """
-  pushPreviews: Boolean!
-}
-
 """How a sign-in code reaches its holder (spec §5.1)."""
 enum SignInChannel {
   """
@@ -2472,6 +2477,17 @@ input UpdateMatchingSettingsInput {
   threshold: Float! @constraint(min: 0.01, max: 1)
 }
 
+"""The fields given are saved, the others stay."""
+input UpdateNotificationPreferencesInput {
+  emailCopies: Boolean
+  locale: Language
+  notifyAlert: Boolean
+  notifyClaim: Boolean
+  notifyMatch: Boolean
+  notifyMessage: Boolean
+  pushPreviews: Boolean
+}
+
 """
 What an administrator states of the public profile; a field given is the new value, null clears it.
 """
@@ -2491,17 +2507,6 @@ input UpdateProfileInput {
   """Not blank, 60 characters at most."""
   displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S")
   locale: Language
-}
-
-"""The fields given are saved, the others stay."""
-input UpdateSettingsInput {
-  emailCopies: Boolean
-  locale: Language
-  notifyAlert: Boolean
-  notifyClaim: Boolean
-  notifyMatch: Boolean
-  notifyMessage: Boolean
-  pushPreviews: Boolean
 }
 
 """A UTC offset from -12:00 to +14:00, such as +05:30."""
@@ -2549,8 +2554,6 @@ type Viewer {
   roles: [PlatformRole!]! @listSize(assumedSize: 3)
   """When the request's session ends, after any renewal."""
   sessionExpiresAt: DateTime
-  """The account's notification settings."""
-  settings: Settings!
 }
 
 """No value: always null."""

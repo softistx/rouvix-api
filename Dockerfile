@@ -24,11 +24,13 @@ WORKDIR /app
 # The bundle holds the server; the scripts (db:sync, db:migrate, admin:create)
 # and the SDL the server reads at startup run from the sources, with the
 # runtime dependencies, so ship both.
-COPY --from=build --chown=bun:bun /app/dist ./dist
-COPY --from=build --chown=bun:bun /app/package.json /app/bun.lock /app/bunfig.toml /app/tsconfig.json ./
-COPY --from=build --chown=bun:bun /app/src ./src
-COPY --from=prod --chown=bun:bun /app/node_modules ./node_modules
-USER bun
+COPY --from=build --chown=10001:10001 /app/dist ./dist
+COPY --from=build --chown=10001:10001 /app/package.json /app/bun.lock /app/bunfig.toml /app/tsconfig.json ./
+COPY --from=build --chown=10001:10001 /app/src ./src
+COPY --from=prod --chown=10001:10001 /app/node_modules ./node_modules
+# The house uid for secrets mounted into a container (VAPID key file, mode 0600).
+RUN groupadd --gid 10001 rouvix && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin rouvix
+USER 10001:10001
 EXPOSE 3000
 # Bash only (no Bun process per check): one HTTP/1.0 request on /ready, every 30 s.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --start-interval=3s --retries=3 \

@@ -21,7 +21,7 @@ An in-app notice, the account's own. It names the event and the listing it is
 about and nothing more: the client words it from its kind and reads the listing
 through its own guards. No phone number, no ID data, no title.
 """
-type Notification {
+type Notice {
   id: ID!
   kind: NotificationKind!
   "The listing the notice is about, when it is about one."
@@ -31,23 +31,23 @@ type Notification {
   createdAt: DateTime!
 }
 
-type NotificationConnection {
-  edges: [NotificationEdge!]! @listSize(assumedSize: 100)
+type NoticeConnection {
+  edges: [NoticeEdge!]! @listSize(assumedSize: 100)
   pageInfo: PageInfo!
   totalCount: Int!
   "How many notices of the account are unread."
   unreadCount: Int!
 }
 
-type NotificationEdge {
-  node: Notification!
+type NoticeEdge {
+  node: Notice!
 }
 
 """
 The account's notification settings (spec §5.6). An account that never saved
 holds the defaults: every event on, no e-mail copies, no previews.
 """
-type Settings {
+type NotificationPreferences {
   "The account's language, which also words its pushes and e-mails."
   locale: Language!
   "A push and an e-mail copy for a possible match."
@@ -65,7 +65,7 @@ type Settings {
 }
 
 "The fields given are saved, the others stay."
-input UpdateSettingsInput {
+input UpdateNotificationPreferencesInput {
   locale: Language
   notifyMatch: Boolean
   notifyMessage: Boolean
@@ -90,20 +90,20 @@ input PushSubscriptionInput {
     @constraint(minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$")
 }
 
-extend type Viewer {
-  "The account's notification settings."
-  settings: Settings!
-}
-
 extend type Query {
   """
   The signed-in account's notices, newest first. Needs a signed-in,
   unsuspended account.
   """
-  notifications(
+  notices(
     first: Int = 20 @constraint(min: 1, max: 100)
     after: String
-  ): NotificationConnection!
+  ): NoticeConnection!
+  """
+  The signed-in account's notification preferences (the defaults until it
+  saves). Needs a signed-in, unsuspended account.
+  """
+  notificationPreferences: NotificationPreferences!
 }
 
 extend type Mutation {
@@ -114,11 +114,13 @@ extend type Mutation {
   `extensions.fields`. A notice already read keeps its date. Needs a signed-in,
   unsuspended account.
   """
-  markRead(
+  markNoticesRead(
     ids: [ID!]! @constraint(minItems: 1, maxItems: 100)
-  ): [Notification!]! @listSize(assumedSize: 100)
-  "Saves the settings given (and the language) and returns them all."
-  updateSettings(input: UpdateSettingsInput!): Settings!
+  ): [Notice!]! @listSize(assumedSize: 100)
+  "Saves the preferences given (and the language) and returns them all."
+  updateNotificationPreferences(
+    input: UpdateNotificationPreferencesInput!
+  ): NotificationPreferences!
   """
   Subscribes the browser to Web Push; an endpoint belongs to one account (the
   last to subscribe), and ten browsers at most are kept per account. 503

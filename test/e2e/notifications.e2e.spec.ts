@@ -7,29 +7,29 @@ import { graphql } from "~/generated/graphql";
 import { listingsAs } from "~/listings";
 import { fakeSubscription } from "~/push";
 
-const SETTINGS_QUERY = graphql(`
-  query SettingsQuery {
+const PREFERENCES_QUERY = graphql(`
+  query PreferencesQuery {
     viewer {
       account {
         email
         emailVerified
       }
-      settings {
-        locale
-        notifyMatch
-        notifyMessage
-        notifyClaim
-        notifyAlert
-        emailCopies
-        pushPreviews
-      }
+    }
+    notificationPreferences {
+      locale
+      notifyMatch
+      notifyMessage
+      notifyClaim
+      notifyAlert
+      emailCopies
+      pushPreviews
     }
   }
 `);
 
-const UPDATE_SETTINGS_MUTATION = graphql(`
-  mutation UpdateSettingsMutation($input: UpdateSettingsInput!) {
-    updateSettings(input: $input) {
+const UPDATE_PREFERENCES_MUTATION = graphql(`
+  mutation UpdatePreferencesMutation($input: UpdateNotificationPreferencesInput!) {
+    updateNotificationPreferences(input: $input) {
       locale
       notifyMatch
       emailCopies
@@ -38,9 +38,9 @@ const UPDATE_SETTINGS_MUTATION = graphql(`
   }
 `);
 
-const NOTIFICATIONS_QUERY = graphql(`
-  query NotificationsQuery($first: Int, $after: String) {
-    notifications(first: $first, after: $after) {
+const NOTICES_QUERY = graphql(`
+  query NoticesQuery($first: Int, $after: String) {
+    notices(first: $first, after: $after) {
       totalCount
       unreadCount
       pageInfo {
@@ -59,9 +59,9 @@ const NOTIFICATIONS_QUERY = graphql(`
   }
 `);
 
-const MARK_READ_MUTATION = graphql(`
-  mutation MarkReadMutation($ids: [ID!]!) {
-    markRead(ids: $ids) {
+const MARK_NOTICES_READ_MUTATION = graphql(`
+  mutation MarkNoticesReadMutation($ids: [ID!]!) {
+    markNoticesRead(ids: $ids) {
       id
       readAt
     }
@@ -90,19 +90,19 @@ beforeEach(async () => {
 describe("guards", () => {
   test("every operation needs a signed-in account", async () => {
     const anonymous = kit.client();
-    expect(codeOf(await anonymous.query(NOTIFICATIONS_QUERY))).toBe(
+    expect(codeOf(await anonymous.query(NOTICES_QUERY))).toBe(
       "auth.errors.unauthenticated",
     );
     expect(
       codeOf(
-        await anonymous.query(MARK_READ_MUTATION, {
+        await anonymous.query(MARK_NOTICES_READ_MUTATION, {
           variables: { ids: ["x"] },
         }),
       ),
     ).toBe("auth.errors.unauthenticated");
     expect(
       codeOf(
-        await anonymous.query(UPDATE_SETTINGS_MUTATION, {
+        await anonymous.query(UPDATE_PREFERENCES_MUTATION, {
           variables: {
             input: { notifyMatch: false },
           },
@@ -133,12 +133,12 @@ describe("guards", () => {
       suspendedAt: new Date(kit.clock.now()).toISOString(),
     });
     const client = kit.client(token);
-    expect(codeOf(await client.query(NOTIFICATIONS_QUERY))).toBe(
+    expect(codeOf(await client.query(NOTICES_QUERY))).toBe(
       "accounts.errors.suspended",
     );
     expect(
       codeOf(
-        await client.query(UPDATE_SETTINGS_MUTATION, {
+        await client.query(UPDATE_PREFERENCES_MUTATION, {
           variables: {
             input: { notifyMatch: false },
           },
@@ -148,30 +148,30 @@ describe("guards", () => {
   });
 });
 
-describe("settings", () => {
+describe("notification preferences", () => {
   test("the defaults, then the fields saved, and the address verification state", async () => {
     const { account, token } = await signedIn(kit);
     const client = kit.client(token);
-    const first = await client.query(SETTINGS_QUERY);
+    const first = await client.query(PREFERENCES_QUERY);
     expect(first.errors).toBeUndefined();
     expect(first.data?.viewer).toEqual({
       account: { email: null, emailVerified: false },
-      settings: {
-        locale: "FR",
-        notifyMatch: true,
-        notifyMessage: true,
-        notifyClaim: true,
-        notifyAlert: true,
-        emailCopies: false,
-        pushPreviews: false,
-      },
     });
-    const saved = await client.query(UPDATE_SETTINGS_MUTATION, {
+    expect(first.data?.notificationPreferences).toEqual({
+      locale: "FR",
+      notifyMatch: true,
+      notifyMessage: true,
+      notifyClaim: true,
+      notifyAlert: true,
+      emailCopies: false,
+      pushPreviews: false,
+    });
+    const saved = await client.query(UPDATE_PREFERENCES_MUTATION, {
       variables: {
         input: { notifyMatch: false, pushPreviews: true, locale: "EN" },
       },
     });
-    expect(saved.data?.updateSettings).toEqual({
+    expect(saved.data?.updateNotificationPreferences).toEqual({
       locale: "EN",
       notifyMatch: false,
       emailCopies: false,
@@ -181,8 +181,8 @@ describe("settings", () => {
       email: "person@example.test",
       emailVerifiedAt: new Date(kit.clock.now()).toISOString(),
     });
-    const again = await client.query(SETTINGS_QUERY);
-    expect(again.data?.viewer?.settings).toMatchObject({
+    const again = await client.query(PREFERENCES_QUERY);
+    expect(again.data?.notificationPreferences).toMatchObject({
       locale: "EN",
       notifyMatch: false,
       pushPreviews: true,
@@ -194,7 +194,7 @@ describe("settings", () => {
   });
 });
 
-describe("notifications and markRead", () => {
+describe("notices and markNoticesRead", () => {
   test("lists the account's own notices and marks them read, all or none", async () => {
     const me = await listingsAs(kit, 1);
     const other = await listingsAs(kit, 2);
@@ -208,47 +208,45 @@ describe("notifications and markRead", () => {
       kind: "MESSAGE",
     });
     const client = kit.client(me.token);
-    const list = await client.query(NOTIFICATIONS_QUERY, {
+    const list = await client.query(NOTICES_QUERY, {
       variables: { first: 10 },
     });
-    expect(list.data?.notifications).toMatchObject({
+    expect(list.data?.notices).toMatchObject({
       totalCount: 2,
       unreadCount: 2,
     });
     expect(
-      list.data?.notifications.edges.map((edge) => edge.node.kind).sort(),
+      list.data?.notices.edges.map((edge) => edge.node.kind).sort(),
     ).toEqual(["CLAIM", "MATCH"]);
 
-    const refused = await client.query(MARK_READ_MUTATION, {
+    const refused = await client.query(MARK_NOTICES_READ_MUTATION, {
       variables: {
         ids: [a?._id.toHexString() ?? "", theirs?._id.toHexString() ?? ""],
       },
     });
     expect(codeOf(refused)).toBe("notifications.errors.notification-not-found");
-    expect(
-      (await client.query(NOTIFICATIONS_QUERY)).data?.notifications.unreadCount,
-    ).toBe(2);
+    expect((await client.query(NOTICES_QUERY)).data?.notices.unreadCount).toBe(
+      2,
+    );
 
-    const done = await client.query(MARK_READ_MUTATION, {
+    const done = await client.query(MARK_NOTICES_READ_MUTATION, {
       variables: {
         ids: [a?._id.toHexString() ?? "", b?._id.toHexString() ?? ""],
       },
     });
-    expect(done.data?.markRead.every((notice) => notice.readAt !== null)).toBe(
-      true,
-    );
     expect(
-      (await client.query(NOTIFICATIONS_QUERY)).data?.notifications.unreadCount,
-    ).toBe(0);
-    const stillUnread = await kit
-      .client(other.token)
-      .query(NOTIFICATIONS_QUERY);
-    expect(stillUnread.data?.notifications.unreadCount).toBe(1);
+      done.data?.markNoticesRead.every((notice) => notice.readAt !== null),
+    ).toBe(true);
+    expect((await client.query(NOTICES_QUERY)).data?.notices.unreadCount).toBe(
+      0,
+    );
+    const stillUnread = await kit.client(other.token).query(NOTICES_QUERY);
+    expect(stillUnread.data?.notices.unreadCount).toBe(1);
   });
 
-  test("markRead takes a hundred ids at most", async () => {
+  test("markNoticesRead takes a hundred ids at most", async () => {
     const { token } = await signedIn(kit, { phone: fakeE164(3) });
-    const result = await kit.client(token).query(MARK_READ_MUTATION, {
+    const result = await kit.client(token).query(MARK_NOTICES_READ_MUTATION, {
       variables: {
         ids: Array.from({ length: 101 }, () => "0123456789abcdef01234567"),
       },

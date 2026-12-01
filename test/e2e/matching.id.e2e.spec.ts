@@ -28,7 +28,7 @@ const MATCHES_QUERY = graphql(`
 
 const NOTICES_QUERY = graphql(`
   query DocumentNotices {
-    notifications { edges { node { id kind listingId readAt createdAt } } }
+    notices { edges { node { id kind listingId readAt createdAt } } }
   }
 `);
 
@@ -98,7 +98,7 @@ describe("a lost and a found ID document", () => {
       },
     });
     const notices = (await kit.client(finder.token).query(NOTICES_QUERY)).data
-      ?.notifications.edges;
+      ?.notices.edges;
     expect(notices?.map((e) => e.node.listingId)).toEqual([foundId]);
   });
 
