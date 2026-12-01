@@ -175,3 +175,35 @@ describe("races and failures", () => {
     expect(heldKeys(key).length).toBeGreaterThan(0);
   });
 });
+
+describe("orphan selfies", () => {
+  test("live claims and failing deletes beyond a page do not hide a later orphan", async () => {
+    const finder = await listingsAs(kit, 1);
+    const claimant = await listingsAs(kit, 2);
+    const { claim } = await pendingClaim(finder, claimant);
+    const keys = [
+      await selfieOf(kit, claimant),
+      await selfieOf(kit, claimant),
+      await selfieOf(kit, claimant),
+    ].sort();
+    const [live, stuck, orphan] = keys as [string, string, string];
+    await mongo.db.claims.updateMany({ _id: claim._id }, { selfieKey: live });
+    kit.clock.advance(2 * 24 * 60 * 60 * 1000);
+    const dropped: string[] = [];
+    const sweep = new ClaimsRetention(mongo, {
+      listings: finder.services.listings,
+      claims: {
+        settle: async () => {},
+        dropSelfie: async (key: string) => {
+          if (key === stuck) return false;
+          dropped.push(key);
+          return true;
+        },
+      },
+      now: () => new Date(kit.clock.now()),
+      page: 1,
+    });
+    expect(await sweep.sweepSelfies()).toBe(1);
+    expect(dropped).toEqual([orphan]);
+  });
+});

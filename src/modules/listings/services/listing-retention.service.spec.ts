@@ -174,6 +174,47 @@ describe("expire, write first", () => {
     expect(kit.storage.objects.size).toBe(objects);
   });
 
+  test("a photo added after the read is discarded and dropped with the others", async () => {
+    const me = await listingsAs(kit);
+    const id = await foundCni(kit, me);
+    afterDays(kit, 91);
+    const late = "00000000-0000-4000-8000-0000000000aa";
+    const system = mongo.as(SYSTEM_ACTOR);
+    const original = system.db.listings.findMany.bind(system.db.listings);
+    let added = false;
+    system.db.listings.findMany = (async (
+      ...args: Parameters<typeof original>
+    ) => {
+      const rows = await original(...args);
+      if (!added) {
+        added = true;
+        await mongo.db.listings.raw.updateOne({ expiresAt: { $ne: null } }, {
+          $push: {
+            photos: { key: late, status: "READY", blurredKey: null },
+          },
+        } as never);
+      }
+      return rows;
+    }) as never;
+    const seen: string[] = [];
+    const sweep = new ListingRetention(system, {
+      photos: {
+        discard: async (photos) => {
+          seen.push(...photos.map((photo) => photo.key));
+          return 0;
+        },
+      },
+      claims: me.services.claims,
+      safePlaces: me.services.safePlaces,
+      notifier: me.services.notifier,
+      now: () => new Date(kit.clock.now()),
+    });
+    expect(await sweep.expire()).toBe(1);
+    expect(seen).toContain(late);
+    const after = await me.listings.find(id);
+    expect(after?.photos).toEqual([]);
+  });
+
   test("a failing delete leaves the listing expired with its keys, and id-data finishes it", async () => {
     const me = await listingsAs(kit);
     const id = await foundCni(kit, me);

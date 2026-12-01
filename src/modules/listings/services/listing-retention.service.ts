@@ -106,7 +106,10 @@ export class ListingRetention {
     listing: ListingDocument,
     status: ListingDocument["status"],
   ) {
-    const { kept, gone } = closingPhotos(listing);
+    // Read again after the state write: a photo added meanwhile is counted.
+    const fresh = await this.mongo.db.listings.findById(listing._id);
+    if (fresh === undefined || fresh === null) return true;
+    const { kept, gone } = closingPhotos(fresh);
     if ((await this.deps.photos.discard(gone)) > 0) return false;
     await this.mongo.db.listings.updateMany(
       { _id: listing._id, status },

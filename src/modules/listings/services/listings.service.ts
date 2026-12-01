@@ -89,9 +89,19 @@ export class ListingsService {
   }
 
   // The uploads of a kind older than `before` (an orphan sweep reads them).
-  orphanUploads(kind: string, before: Date, limit: number) {
+  // Paged by key after `after`, so a sweep walks them all.
+  orphanUploads(
+    kind: string,
+    before: Date,
+    after: string | null,
+    limit: number,
+  ) {
     return this.mongo.db.listingUploads.findMany({
-      filter: { kind, createdAt: { $lte: before } },
+      filter: {
+        kind,
+        createdAt: { $lte: before },
+        ...(after !== null && { _id: { $gt: after } }),
+      },
       limit,
       sort: { _id: 1 },
     });

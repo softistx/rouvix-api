@@ -13,6 +13,8 @@ import type { ClaimsService } from "./claims.service";
 
 export interface ClaimsRetentionDeps {
   listings: Pick<ListingsService, "find" | "orphanUploads">;
+  // Page size of the orphan sweep (tests shrink it).
+  page?: number;
   claims: Pick<ClaimsService, "settle" | "dropSelfie">;
   now: Now;
 }
@@ -112,17 +114,23 @@ export class ClaimsRetention {
 
   private async dropOrphans() {
     const before = new Date(this.deps.now().getTime() - ORPHAN_SELFIE_MS);
-    const uploads = await this.deps.listings.orphanUploads(
-      SELFIE_KIND,
-      before,
-      SWEEP_BATCH,
-    );
+    const page = this.deps.page ?? SWEEP_BATCH;
+    let after: string | null = null;
     let dropped = 0;
-    for (const upload of uploads) {
-      const key = upload._id;
-      if (await this.mongo.db.claims.count({ selfieKey: key })) continue;
-      if (await this.deps.claims.dropSelfie(key)) dropped += 1;
+    for (;;) {
+      const uploads = await this.deps.listings.orphanUploads(
+        SELFIE_KIND,
+        before,
+        after,
+        page,
+      );
+      for (const upload of uploads) {
+        const key = upload._id;
+        if (await this.mongo.db.claims.count({ selfieKey: key })) continue;
+        if (await this.deps.claims.dropSelfie(key)) dropped += 1;
+      }
+      if (uploads.length < page) return dropped;
+      after = uploads[uploads.length - 1]?._id ?? null;
     }
-    return dropped;
   }
 }
