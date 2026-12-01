@@ -203,6 +203,17 @@ export class RegisterService {
     });
   }
 
+  // Until the badge is granted, the register keeps a few items open at once.
+  private async overCap(organisation: OrganisationDocument, op: ">" | ">=") {
+    if (organisation.verifiedAt !== null) return false;
+    const open = await this.deps.listings.countOpenOfOrganisation(
+      organisation._id,
+    );
+    return op === ">="
+      ? open >= MAX_OPEN_UNVERIFIED
+      : open > MAX_OPEN_UNVERIFIED;
+  }
+
   // Publishes the entry as a FOUND listing the organisation is the finder of,
   // kept at its address (it needs a map point). The listing is declared first;
   // the entry follows in one conditional write, and a loser of a race closes
@@ -222,12 +233,7 @@ export class RegisterService {
       input.photoKeys ?? entry.photoKeys,
     );
     if (content === null) throw noLocation();
-    // Until the badge is granted, the register keeps a few items open at once.
-    if (
-      organisation.verifiedAt === null &&
-      (await this.deps.listings.countOpenOfOrganisation(organisation._id)) >=
-        MAX_OPEN_UNVERIFIED
-    ) {
+    if (await this.overCap(organisation, ">=")) {
       throw publishLimit(MAX_OPEN_UNVERIFIED);
     }
     const listing = await this.deps.listings.declare(
@@ -237,11 +243,7 @@ export class RegisterService {
     );
     // The check above is soft under a race: recount once declared, and the
     // listing that tips the organisation over the cap is closed again.
-    if (
-      organisation.verifiedAt === null &&
-      (await this.deps.listings.countOpenOfOrganisation(organisation._id)) >
-        MAX_OPEN_UNVERIFIED
-    ) {
+    if (await this.overCap(organisation, ">")) {
       await this.deps.listings.close(
         viewer,
         listing._id.toHexString(),
