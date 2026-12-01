@@ -26,6 +26,7 @@ let handover: {
 let confirmed: string[];
 let open: { status: string; claimantId: string } | undefined;
 let openCount: number;
+let openCounts: number[];
 let clock: Date;
 
 beforeEach(async () => {
@@ -37,6 +38,7 @@ beforeEach(async () => {
   confirmed = [];
   open = undefined;
   openCount = 0;
+  openCounts = [];
   clock = new Date("2026-12-01T12:00:00Z");
   const relations = new OrganisationRelations(kit.auth);
   organisations = new OrganisationsService(mongo, kit.auth, relations, {
@@ -57,7 +59,7 @@ beforeEach(async () => {
         closed.push(id);
       },
       upload: async (key: string) => uploads[key],
-      countOpenOfOrganisation: async () => openCount,
+      countOpenOfOrganisation: async () => openCounts.shift() ?? openCount,
     },
     handovers: {
       openOfListing: async () => open,
@@ -477,6 +479,37 @@ describe("publish limit", () => {
       extra,
     );
     expect(lifted.status).toBe("PUBLISHED");
+  });
+
+  test("a publish that tips the organisation over the cap closes its listing", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const entry = await register.intake(viewer, org._id, intake());
+    openCounts = [9, 11];
+    const error = await refusal(
+      register.publish(viewer, org, entry._id.toHexString(), extra),
+    );
+    expect(error.extensions["code"]).toBe("register.errors.publish-limit");
+    expect(declared).toHaveLength(1);
+    expect(closed).toHaveLength(1);
+    const kept = await register.get(org._id, entry._id.toHexString());
+    expect(kept.status).toBe("STORED");
+  });
+
+  test("a verified organisation is not recounted", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const entry = await register.intake(viewer, org._id, intake());
+    openCounts = [99, 99];
+    const verified = { ...org, verifiedAt: new Date() };
+    const done = await register.publish(
+      viewer,
+      verified,
+      entry._id.toHexString(),
+      extra,
+    );
+    expect(done.status).toBe("PUBLISHED");
+    expect(closed).toHaveLength(0);
   });
 });
 

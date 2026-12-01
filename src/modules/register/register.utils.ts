@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { fromGeoJson } from "@/modules/config";
 import type { ListingContent } from "@/modules/listings";
-import { dateString } from "@/modules/listings";
+import { dateString, dayOfString } from "@/modules/listings";
 import type { OrganisationDocument } from "@/modules/organisations";
 import type { RegisterEvent, RegisterEventType } from "./models";
 
@@ -48,5 +48,36 @@ export function listingContentOf(
     },
     date: dateString(entry.foundAt),
     questions: extra.questions,
+  };
+}
+
+// What an edit changes: a field given is the new value, a missing one is left
+// alone (`null` clears only the optional ones).
+export function patchOf(input: {
+  receivedFrom?: string | null | undefined;
+  foundAt?: string | null | undefined;
+  categoryKey?: string | null | undefined;
+  title?: string | null | undefined;
+  description?: string | null | undefined;
+  photoKeys?: string[] | null | undefined;
+  storage?:
+    | { shelf?: string | null | undefined; box?: string | null | undefined }
+    | null
+    | undefined;
+}) {
+  const foundAt = input.foundAt ? dayOfString(input.foundAt) : undefined;
+  const storage = input.storage
+    ? { shelf: input.storage.shelf ?? null, box: input.storage.box ?? null }
+    : undefined;
+  return {
+    ...(input.receivedFrom !== undefined && {
+      receivedFrom: input.receivedFrom,
+    }),
+    ...(input.description !== undefined && { description: input.description }),
+    ...(input.categoryKey && { categoryKey: input.categoryKey }),
+    ...(input.title && { title: input.title }),
+    ...(input.photoKeys && { photoKeys: input.photoKeys }),
+    ...(foundAt && { foundAt }),
+    ...(storage && { storage }),
   };
 }

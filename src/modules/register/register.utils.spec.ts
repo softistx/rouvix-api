@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ObjectId } from "mongodb";
-import { eventOf, listingContentOf } from "./register.utils";
+import { eventOf, listingContentOf, patchOf } from "./register.utils";
 
 const entry = {
   categoryKey: "BAG",
@@ -54,5 +54,30 @@ describe("listingContentOf", () => {
     expect(
       listingContentOf(entry, { ...organisation, location: null }, extra),
     ).toBeNull();
+  });
+});
+
+describe("patchOf", () => {
+  test("keeps only the fields given and clears the optional ones with null", () => {
+    expect(patchOf({})).toEqual({});
+    expect(
+      patchOf({ title: "", categoryKey: null, description: null }),
+    ).toEqual({
+      description: null,
+    });
+    const patch = patchOf({
+      title: "Sac",
+      foundAt: "2026-11-30",
+      storage: { shelf: "A" },
+      photoKeys: ["k"],
+      receivedFrom: null,
+    });
+    expect(patch).toMatchObject({
+      title: "Sac",
+      receivedFrom: null,
+      photoKeys: ["k"],
+      storage: { shelf: "A", box: null },
+    });
+    expect(patch.foundAt).toBeInstanceOf(Date);
   });
 });

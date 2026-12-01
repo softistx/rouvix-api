@@ -33,7 +33,7 @@ import {
   MAX_OPEN_UNVERIFIED,
   photoIssues,
 } from "../register.rules";
-import { eventOf, listingContentOf } from "../register.utils";
+import { eventOf, listingContentOf, patchOf } from "../register.utils";
 
 export type RegisterEntryDocument = ReadDocumentOf<typeof registerEntries>;
 
@@ -175,33 +175,19 @@ export class RegisterService {
     return lockedOn(async () => {
       const entry = await this.get(organisationId, id);
       this.assertFrom(entry, "edit");
-      const foundAt = input.foundAt ? dayOfString(input.foundAt) : undefined;
-      const storage = input.storage
-        ? {
-            shelf: input.storage.shelf ?? null,
-            box: input.storage.box ?? null,
-          }
-        : undefined;
-      const patch = {
-        ...(input.receivedFrom !== undefined && {
-          receivedFrom: input.receivedFrom,
-        }),
-        ...(input.description !== undefined && {
-          description: input.description,
-        }),
-        ...(input.categoryKey && { categoryKey: input.categoryKey }),
-        ...(input.title && { title: input.title }),
-        ...(input.photoKeys && { photoKeys: input.photoKeys }),
-        ...(foundAt && { foundAt }),
-        ...(storage && { storage }),
-      };
+      const patch = patchOf(input);
       if (
         entry.status === "PUBLISHED" &&
         !isPublishedEdit(Object.keys(patch))
       ) {
         throw invalidStatus(entry.status);
       }
-      await this.check(viewer, input.photoKeys ?? [], { foundAt }, entry);
+      await this.check(
+        viewer,
+        input.photoKeys ?? [],
+        { foundAt: patch.foundAt },
+        entry,
+      );
       const written = await this.writer(viewer, organisationId).update(
         entry._id,
         {
@@ -249,6 +235,20 @@ export class RegisterService {
       { ...content, kind: "FOUND", publish: true },
       organisation._id,
     );
+    // The check above is soft under a race: recount once declared, and the
+    // listing that tips the organisation over the cap is closed again.
+    if (
+      organisation.verifiedAt === null &&
+      (await this.deps.listings.countOpenOfOrganisation(organisation._id)) >
+        MAX_OPEN_UNVERIFIED
+    ) {
+      await this.deps.listings.close(
+        viewer,
+        listing._id.toHexString(),
+        "OTHER",
+      );
+      throw publishLimit(MAX_OPEN_UNVERIFIED);
+    }
     const changed = await this.move(viewer, entry, "publish", "PUBLISHED", {
       listingId: listing._id,
       ...(input.photoKeys && { photoKeys: input.photoKeys }),
