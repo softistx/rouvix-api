@@ -16,6 +16,7 @@ const viewer = (id: string, suspendedAt: Date | null = null) =>
 const uploader = viewer(crypto.randomUUID());
 const own = new ObjectId();
 const other = new ObjectId();
+const MOD = crypto.randomUUID();
 
 // Admins of `own` only; `mod` is the moderator.
 const access = {
@@ -23,7 +24,7 @@ const access = {
     v.id === "own-admin"
       ? id.equals(own)
       : v.id === "other-admin" && id.equals(other),
-  isModerator: async (v: Viewer) => v.id === "mod",
+  isModerator: async (v: Viewer) => v.id === MOD,
 };
 const media = (v: Viewer | null) =>
   new OrganisationMedia({
@@ -77,17 +78,17 @@ describe("mayRead", () => {
     await attach();
     expect(await media(uploader).mayRead(KEY)).toBe(false);
     expect(await media(viewer("own-admin")).mayRead(KEY)).toBe(true);
-    expect(await media(viewer("mod")).mayRead(KEY)).toBe(true);
+    expect(await media(viewer(MOD)).mayRead(KEY)).toBe(true);
   });
 
   test("an allowed read of an attached document is audited, a refusal is not", async () => {
     await attach();
     await media(viewer("other-admin")).mayRead(KEY);
     expect(await mongo.db.auditLog.count({})).toBe(0);
-    await media(viewer("mod")).mayRead(KEY);
+    await media(viewer(MOD)).mayRead(KEY);
     const [entry] = await mongo.db.auditLog.find({}).toArray();
     expect(entry).toMatchObject({
-      actorId: "mod",
+      actorId: MOD,
       action: "document.read",
       targetType: "organisation",
       targetId: own.toHexString(),

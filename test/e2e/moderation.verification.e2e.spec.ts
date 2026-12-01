@@ -93,7 +93,7 @@ describe("the verification queue", () => {
       queue.data?.verificationRequests.edges.map((e) => e.node),
     ).toMatchObject([
       {
-        organisationId: id,
+        id,
         slug: "poste-douala",
         documentKeys: [expect.any(String)],
       },

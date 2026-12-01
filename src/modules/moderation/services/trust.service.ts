@@ -68,9 +68,20 @@ export class TrustService implements TrustEvents, TrustScores {
         },
         { upsert: true, returnDocument: "after" },
       );
-      const score = await this.recompute(accountId, counters ?? {});
+      if (counters === null) return;
+      const score = await this.recompute(accountId, counters);
+      // Written only while the counters are the ones the score came from: an
+      // event that landed meanwhile writes the score of its own, later, view.
       await this.mongo.db.trustScores.raw.updateOne(
-        { accountId },
+        {
+          accountId,
+          handovers: counters.handovers,
+          failedProofs: counters.failedProofs,
+          upheldReports: counters.upheldReports,
+          suspensions: counters.suspensions,
+          reviewCount: counters.reviewCount,
+          reviewStars: counters.reviewStars,
+        },
         { $set: { score, updatedAt: now } },
       );
     });
