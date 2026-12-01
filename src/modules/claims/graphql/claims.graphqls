@@ -1,0 +1,104 @@
+enum ClaimStatus {
+  "Waiting for the finder."
+  PENDING
+  "The ending of an ID number did not match: counts toward the lock on that listing."
+  PROOF_FAILED
+  "The finder accepted: the listing is `CLAIMED`."
+  ACCEPTED
+  REJECTED
+  "The claimant took it back."
+  WITHDRAWN
+  "The listing closed while it waited."
+  EXPIRED
+}
+
+"One answer of a claim, with the finder's question it answers."
+type ClaimAnswer {
+  prompt: String!
+  answer: String!
+}
+
+"""
+What a claim on a found listing asks of its claimant: one answer to each
+prompt and, for an ID document whose number's ending can be checked, that
+ending and a selfie. Never the finder's expected answers.
+"""
+type ClaimRequirements {
+  prompts: [String!]! @listSize(assumedSize: 3)
+  needsLast4: Boolean!
+  needsSelfie: Boolean!
+}
+
+"""
+A claim as its claimant reads it: its own answers and where it stands. No
+selfie key, no digits, nothing of the listing's private data.
+"""
+type Claim {
+  id: ID!
+  listingId: ID!
+  status: ClaimStatus!
+  answers: [ClaimAnswer!]! @listSize(assumedSize: 3)
+  decidedAt: DateTime
+  createdAt: DateTime!
+}
+
+"""
+A claim as the listing's finder (or an agent of its organisation) reads it:
+the claimant's answers, whether the ending matched, and the key of the selfie
+once it did (read through `/media/claim-selfies/<key>`, which notes each read).
+Nothing says who the claimant is.
+"""
+type ClaimReview {
+  id: ID!
+  status: ClaimStatus!
+  answers: [ClaimAnswer!]! @listSize(assumedSize: 3)
+  "ID documents: whether the number's ending matched; null when it was not checked."
+  digitsMatched: Boolean
+  "The selfie's media key, set only once the digits matched."
+  selfieKey: String
+  decidedAt: DateTime
+  createdAt: DateTime!
+}
+
+input CreateClaimInput {
+  listingId: ID!
+  "One answer per prompt, in the prompts' order."
+  answers: [String!]! @constraint(maxItems: 3)
+  "ID documents: the last four characters of the number. Compared as a hash, never kept."
+  idNumberLast4: String @constraint(minLength: 1, maxLength: 12)
+  "ID documents: the key of a selfie uploaded to `/media/claim-selfies`."
+  selfieKey: String @constraint(minLength: 36, maxLength: 36)
+}
+
+extend type Query {
+  "What a claim on this listing asks. Needs a signed-in account; `claims.errors.own-listing`, `claims.errors.not-open`."
+  claimRequirements(listingId: ID!): ClaimRequirements!
+  "The viewer's own claims, newest first, fifty at most."
+  myClaims: [Claim!]! @listSize(assumedSize: 50)
+  "The claims on a listing the viewer may edit (its author, or an agent of its organisation); any other listing is `listings.errors.listing-not-found`."
+  listingClaims(listingId: ID!): [ClaimReview!]! @listSize(assumedSize: 100)
+}
+
+extend type Mutation {
+  """
+  Claims a found item. Needs a signed-in, unsuspended account. Refusals, in
+  order: `claims.errors.own-listing` (403), `claims.errors.not-open` (409),
+  `claims.errors.locked` (403, three failed proofs on this listing),
+  `claims.errors.already-claimed` (409), `claims.errors.limit` (409, three open
+  claims), `claims.errors.daily-limit` (429, five a day), one
+  `validation.errors.invalid-input`, `claims.errors.proof-failed` (403, the
+  ending did not match, `remaining` param).
+  """
+  createClaim(input: CreateClaimInput!): Claim!
+  "Takes the viewer's waiting claim back; another account's or an unknown id is `claims.errors.claim-not-found` (404), a decided one `claims.errors.not-pending` (409)."
+  withdrawClaim(id: ID!): Claim!
+  """
+  Accepts a waiting claim on a listing the viewer may edit: the listing becomes
+  `CLAIMED` and the claimant is told. `claims.errors.claim-not-found` for any
+  other claim, `claims.errors.not-pending`, `listings.errors.invalid-status`
+  when the listing is no longer open.
+  """
+  acceptClaim(id: ID!): ClaimReview!
+  "Rejects a waiting claim on a listing the viewer may edit, and tells the claimant."
+  rejectClaim(id: ID!): ClaimReview!
+}

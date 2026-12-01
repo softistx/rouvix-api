@@ -1,6 +1,7 @@
 import { accounts } from "./accounts";
 import { ai } from "./ai";
 import { alerts } from "./alerts";
+import { claims } from "./claims";
 import { config } from "./config";
 import { listings } from "./listings";
 import { matching } from "./matching";
@@ -14,6 +15,7 @@ export const resolvers = [
   accounts,
   ai,
   alerts,
+  claims,
   config,
   listings,
   matching,

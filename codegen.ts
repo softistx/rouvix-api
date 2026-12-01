@@ -45,6 +45,8 @@ const config: CodegenConfig = {
           // A match as one of its sides reads it, and a saved alert.
           Match: "@/modules/matching#MatchView",
           MatchingSettings: "@/modules/matching#MatchTuning",
+          Claim: "@/modules/claims#ClaimDocument",
+          ClaimReview: "@/modules/claims#ClaimDocument",
           SavedAlert: "@/modules/alerts#AlertDocument",
           // A notice from its document; the settings as the service views them.
           Notification: "@/modules/notifications#NotificationDocument",

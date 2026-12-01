@@ -21,7 +21,10 @@ describe("idVault", () => {
   test("an altered text or another key does not open", () => {
     const sealed = idVault(key).seal({ number: "1" });
     const [v, iv, body = ""] = sealed.split(".");
-    const flipped = `${v}.${iv}.${body.slice(0, -2)}${body.endsWith("A") ? "B" : "A"}${body.slice(-1)}`;
+    // The character that is replaced is the one tested (the last one is a
+    // padding-free tail whose low bits may not change the bytes).
+    const changed = body.at(-2) === "A" ? "B" : "A";
+    const flipped = `${v}.${iv}.${body.slice(0, -2)}${changed}${body.slice(-1)}`;
     expect(() => idVault(key).open(flipped)).toThrow();
     expect(() => ephemeralIdVault().open(sealed)).toThrow();
     expect(() => idVault(key).open("plain")).toThrow(TypeError);

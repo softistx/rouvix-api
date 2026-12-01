@@ -10,7 +10,8 @@
 // module's `matches` and `matchingSettings` and the alerts' `savedAlerts` and
 // `alertHits` are platform data too: a match is the pair of two listings (read
 // through the listing's side), the settings one document, an alert its
-// account's own (`ownerId`). The listings' `listings` and `listingUploads`
+// account's own (`ownerId`). The claims' `claims` are a claimant's own
+// (`claimantId`), read for a listing by its editors. The listings' `listings` and `listingUploads`
 // are platform data too: an account's own, owned by its author (`authorId`), with
 // an optional `orgId` for an organisation's register (not a tenant field). The notifications' `notifications`,
 // `accountSettings` and `pushSubscriptions` are an account's own (`accountId`). `organisations` is the tenant itself; every
@@ -19,6 +20,7 @@
 
 export { aiUsage } from "./ai/models";
 export { alertHits, savedAlerts } from "./alerts/models";
+export { claimAttempts, claims } from "./claims/models";
 export { categories, countries, safePlaces } from "./config/models";
 export { listings, listingUploads } from "./listings/models";
 export { matches, matchingSettings } from "./matching/models";

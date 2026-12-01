@@ -5,14 +5,10 @@ import type { AppMongo } from "@/config/db";
 import { toGeoJson } from "@/modules/config";
 import { holderKeyOf } from "@/modules/listings";
 import { invalidInput } from "@/shared/errors";
+import { last4Key } from "@/shared/last4";
 import type { IdVault } from "@/vault";
 import { alertLimit, alertNotFound } from "../alerts.errors";
-import {
-  type AlertInput,
-  alertIssues,
-  last4Key,
-  MAX_ALERTS,
-} from "../alerts.rules";
+import { type AlertInput, alertIssues, MAX_ALERTS } from "../alerts.rules";
 import { filterOf } from "../alerts.utils";
 import type { savedAlerts } from "../models";
 

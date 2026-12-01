@@ -16,6 +16,7 @@ import {
   listingNotFound,
   locked,
 } from "../listings.errors";
+import { PHOTO_KIND } from "../listings.media";
 import {
   addDays,
   CLOSABLE_STATUSES,
@@ -54,6 +55,9 @@ export interface ListingDeps {
   // The embedding job (src/modules/ai), run after the photo job: it never
   // throws, a listing it could not embed is searched by its words.
   indexing: { index(listingId: string): Promise<void> };
+  // The claims of a listing that closes or is taken down are settled: their
+  // selfies go and the claims still waiting expire (src/modules/claims).
+  claims: { settle(listingId: string): Promise<void> };
 }
 
 // The listings: the declaration of a lost or a found item (spec §5.3). Writes
@@ -210,6 +214,18 @@ export class ListingsService {
     });
   }
 
+  // An open listing whose claim the finder accepted becomes `CLAIMED`.
+  markClaimed(viewer: Viewer, id: string) {
+    return locked(false, async () => {
+      const listing = await this.reread(id);
+      this.assertStatus(listing, ["OPEN"]);
+      return this.mongo.as(viewer.id).db.listings.update(id, {
+        status: "CLAIMED",
+        version: listing.version,
+      });
+    });
+  }
+
   // Closes the listing for a reason. An ID document's photos go with it, and
   // its fields (spec §4.2, §7): the ID image does not outlive the listing. An
   // object's photos stay, but those the OCR found ID-like.
@@ -227,6 +243,7 @@ export class ListingsService {
         version: listing.version,
       });
       await this.deps.photos.discard(gone);
+      await this.deps.claims.settle(id);
       return closed;
     });
   }
@@ -245,6 +262,7 @@ export class ListingsService {
         version: listing.version,
       });
       await this.deps.photos.discard(listing.photos);
+      await this.deps.claims.settle(id);
       return id;
     });
   }
@@ -347,7 +365,11 @@ export class ListingsService {
     const own = new Set(current?.photos.map((photo) => photo.key));
     const [uploads, attached] = await Promise.all([
       this.mongo.db.listingUploads.findMany({
-        filter: { _id: { $in: [...keys] }, accountId: viewer.id },
+        filter: {
+          _id: { $in: [...keys] },
+          accountId: viewer.id,
+          kind: PHOTO_KIND,
+        },
       }),
       this.mongo.db.listings.findMany({
         filter: {

@@ -1,6 +1,7 @@
 import { codes as accounts } from "@/modules/accounts/accounts.errors";
 import { codes as ai } from "@/modules/ai/ai.errors";
 import { codes as alerts } from "@/modules/alerts/alerts.errors";
+import { codes as claims } from "@/modules/claims/claims.errors";
 import { codes as config } from "@/modules/config/config.errors";
 import { codes as listings } from "@/modules/listings/listings.errors";
 import { codes as matching } from "@/modules/matching/matching.errors";
@@ -39,6 +40,7 @@ export const errorCodes = [
   ...accounts,
   ...ai,
   ...alerts,
+  ...claims,
   ...config,
   ...listings,
   ...matching,

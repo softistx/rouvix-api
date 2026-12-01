@@ -1,6 +1,7 @@
 import type { AppMongo } from "@/config/db";
 import { RemotePhotoGuard, SuggestionsService, UsageService } from "./ai";
 import { AlertChecksService, AlertsService } from "./alerts";
+import { ClaimsService } from "./claims";
 import type { CategoriesService, CountriesService } from "./config";
 import {
   IdDocumentsService,
@@ -81,6 +82,24 @@ export function matchingServices(
     matchingSettings,
     alerts: new AlertsService(mongo, deps.vault),
   };
+}
+
+// The claims' service: it settles a listing's claims when the listing closes,
+// and moves the listing to `CLAIMED` when a claim is accepted.
+export function claimsServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  listings: ListingsService,
+  notifier: ReturnType<typeof notificationsServices>["notifier"],
+) {
+  return new ClaimsService(mongo, {
+    listings,
+    notifier,
+    vault: deps.vault,
+    bucket: deps.media,
+    background: deps.background,
+    now: deps.now,
+  });
 }
 
 // The gate of every call that would send a photo off the VPS (an ID

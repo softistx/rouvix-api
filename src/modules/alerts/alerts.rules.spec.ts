@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { alertIssues, documentAlertFits, last4Key } from "./alerts.rules";
+import { alertIssues, documentAlertFits } from "./alerts.rules";
 
 const near = { point: { latitude: 4.05, longitude: 9.7 }, radiusM: 1000 };
 
@@ -68,12 +68,6 @@ describe("a document alert", () => {
     ).toEqual([
       { path: "input.idNumberLast4", code: "validation.errors.invalid" },
     ]);
-  });
-
-  test("the ending is compared folded, separators dropped", () => {
-    expect(last4Key("58-46")).toBe("5846");
-    expect(last4Key("ab12")).toBe("AB12");
-    expect(last4Key("12345")).toBeNull();
   });
 });
 

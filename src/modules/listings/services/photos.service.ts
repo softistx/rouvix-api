@@ -40,7 +40,11 @@ export class PhotosService {
     // A media key is a UUID: anything else names no upload.
     if (!z.uuid().safeParse(key).success) return undefined;
     const upload = await this.mongo.db.listingUploads.findById(key);
-    if (upload === undefined || upload.accountId !== accountId) {
+    if (
+      upload === undefined ||
+      upload.accountId !== accountId ||
+      upload.kind !== PHOTO_KIND
+    ) {
       return undefined;
     }
     const opened = await this.bucket.open(
