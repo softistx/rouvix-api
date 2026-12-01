@@ -1,5 +1,6 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
+import { throttleClaimWrite } from "../claims.guards";
 import { claimantOf, deciderOf, reviewerOf } from "./support";
 
 // Every operation calls its guard first: the claimant's own (`requireUser`,
@@ -21,6 +22,7 @@ export const claimResolvers: Resolvers = {
   },
   Mutation: {
     createClaim: async (_, { input }, ctx) => {
+      await throttleClaimWrite(ctx, requireUser(ctx).id);
       const { viewer, listing } = await claimantOf(ctx, input.listingId);
       return ctx.services.claims.create(viewer, listing, input);
     },

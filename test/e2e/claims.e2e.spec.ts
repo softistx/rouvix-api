@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
+import { foundCni as cniOf, selfieOf as selfieKey } from "~/claims";
 import { clearDatabase, resetConfig } from "~/db";
 import { graphql } from "~/generated/graphql";
-import { jpegOf } from "~/images";
-import { documentContent, listingsAs, photoOf } from "~/listings";
-import { FAKE_CNI, fakeCniLines } from "~/ocr";
+import { listingsAs } from "~/listings";
+import { FAKE_CNI } from "~/ocr";
 import { publishFound } from "~/search";
 
 // Claims (spec §5.9): answers to the finder's questions and, on an ID
@@ -76,39 +76,8 @@ const paramsOf = (result: { errors?: readonly unknown[] }) =>
   (result.errors?.[0] as { extensions?: { params?: unknown } } | undefined)
     ?.extensions?.params;
 
-async function foundCni(finder: Me) {
-  kit.ocr.answer(fakeCniLines(FAKE_CNI.number));
-  const key = await photoOf(kit, finder.token);
-  const listing = await finder.listings.declare(
-    finder.viewer,
-    {
-      ...documentContent({ photoKeys: [key] }),
-      kind: "FOUND",
-      publish: true,
-    },
-    null,
-  );
-  await kit.auth.background.settled();
-  return listing._id.toHexString();
-}
-
-async function selfieOf(me: Me) {
-  const bytes = await jpegOf(900, 900);
-  const response = await kit.app.fetch(
-    new Request("http://localhost/media/claim-selfies", {
-      method: "PUT",
-      headers: {
-        "content-type": "image/jpeg",
-        "content-length": String(bytes.length),
-        authorization: `Bearer ${me.token}`,
-        "x-rouvix-client": "spec",
-      },
-      body: bytes as BodyInit,
-    }),
-  );
-  expect(response.status).toBe(200);
-  return ((await response.json()) as { key: string }).key;
-}
+const foundCni = (finder: Me) => cniOf(kit, finder);
+const selfieOf = (me: Me) => selfieKey(kit, me);
 
 const readSelfie = async (key: string, token?: string) =>
   (

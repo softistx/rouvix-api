@@ -35,9 +35,15 @@ export class ClaimMedia {
     ) {
       return false;
     }
-    const views = [...claim.selfieViews, { accountId: viewer.id, at: now() }];
+    // One atomic push, the list cut to its last fifty: parallel reads each
+    // leave their note.
     await mongo.as(viewer.id).db.claims.update(claim._id.toHexString(), {
-      selfieViews: views.slice(-MAX_SELFIE_VIEWS),
+      $push: {
+        selfieViews: {
+          $each: [{ accountId: viewer.id, at: now() }],
+          $slice: -MAX_SELFIE_VIEWS,
+        },
+      },
     });
     return true;
   }

@@ -7,13 +7,16 @@
 // code that opens a session: they fail CLOSED, a counter that cannot answer
 // refuses the call. `alert-write` counts the alerts an account saves (per
 // account, a day) and fails closed too: a document alert is a guess at a
-// found document, and the guesses must stay slow.
+// found document, and the guesses must stay slow. `claim-write` counts the
+// claims an account makes (per account, a day) and fails closed: a claim
+// tests an ID document's ending, and parallel tries must stay few.
 export type ThrottleScope =
   | "visitor-read"
   | "sign-in-phone"
   | "sign-in-client"
   | "sign-in-confirm"
-  | "alert-write";
+  | "alert-write"
+  | "claim-write";
 
 export interface ThrottleVerdict {
   allowed: boolean;

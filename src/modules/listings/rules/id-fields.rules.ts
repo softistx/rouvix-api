@@ -1,4 +1,5 @@
 import { findMrz, folded, numberTokens, type OcrResult } from "@/ocr";
+import { LAST4_LENGTH } from "@/shared/last4";
 
 // What the local OCR read of an ID document (spec §4.2), kept sealed in
 // `idFields`: the number in its normalised form, the names as printed, the
@@ -135,7 +136,7 @@ export const holderKey = (
     : holderKeyOf(`${fields.surname} ${fields.givenNames}`);
 
 // How many of a number's last characters a claim and a saved alert give.
-export const LAST_CHARACTERS = 4;
+export const LAST_CHARACTERS = LAST4_LENGTH;
 
 // The last four characters of a normalised number; null for a shorter one.
 export const last4Of = (number: string | null): string | null =>

@@ -84,6 +84,7 @@ export class ListingMedia {
     await mongo.as(viewer.id).db.listingUploads.create({
       _id: uploaded.key,
       accountId: viewer.id,
+      kind: uploaded.kind,
       contentType: uploaded.contentType,
       size: uploaded.size,
     });

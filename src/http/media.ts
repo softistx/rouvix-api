@@ -2,8 +2,11 @@ import { definePlugin } from "@softistx/alxia";
 import { type MediaBucket, mediaRoutes } from "@softistx/alxia-media";
 import type { Access, Viewer } from "../auth/access";
 import type { AppMongo } from "../config/db";
-import { ClaimMedia, claimKinds } from "../modules/claims";
-import type { SelfieRequirements } from "../modules/claims/claims.media";
+import {
+  ClaimMedia,
+  claimKinds,
+  type SelfieRequirements,
+} from "../modules/claims";
 import { ListingMedia, listingKinds } from "../modules/listings";
 import type { Now } from "../shared/dates";
 import { requireClientMiddleware } from "./csrf";

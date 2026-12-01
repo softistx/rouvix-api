@@ -16,6 +16,7 @@ import {
   listingNotFound,
   locked,
 } from "../listings.errors";
+import { PHOTO_KIND } from "../listings.media";
 import {
   addDays,
   CLOSABLE_STATUSES,
@@ -364,7 +365,11 @@ export class ListingsService {
     const own = new Set(current?.photos.map((photo) => photo.key));
     const [uploads, attached] = await Promise.all([
       this.mongo.db.listingUploads.findMany({
-        filter: { _id: { $in: [...keys] }, accountId: viewer.id },
+        filter: {
+          _id: { $in: [...keys] },
+          accountId: viewer.id,
+          kind: PHOTO_KIND,
+        },
       }),
       this.mongo.db.listings.findMany({
         filter: {

@@ -50,5 +50,13 @@ export const claims = defineCollection({
     { key: { claimantId: 1, createdAt: -1 }, name: "claims_claimant_day" },
     { key: { listingId: 1, createdAt: -1 }, name: "claims_listing" },
     { key: { selfieKey: 1 }, name: "claims_selfie" },
+    // Unique: an account has one claim waiting or accepted per listing,
+    // whatever the races.
+    {
+      key: { claimantId: 1, listingId: 1 },
+      name: "claims_live_pair",
+      unique: true,
+      partialFilterExpression: { status: { $in: ["PENDING", "ACCEPTED"] } },
+    },
   ],
 });

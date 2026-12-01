@@ -20,7 +20,7 @@
 
 export { aiUsage } from "./ai/models";
 export { alertHits, savedAlerts } from "./alerts/models";
-export { claims } from "./claims/models";
+export { claimAttempts, claims } from "./claims/models";
 export { categories, countries, safePlaces } from "./config/models";
 export { listings, listingUploads } from "./listings/models";
 export { matches, matchingSettings } from "./matching/models";

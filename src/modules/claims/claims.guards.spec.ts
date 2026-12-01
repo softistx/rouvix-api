@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { ListingDocument } from "@/modules/listings";
-import { rejectOwnListing } from "./claims.guards";
+import type { Throttle } from "@/throttle";
+import { rejectOwnListing, throttleClaimWrite } from "./claims.guards";
 
 const viewer = { id: "acc-1" } as Viewer;
 const listing = (over: object) =>
@@ -31,5 +32,36 @@ describe("rejectOwnListing", () => {
 
   test("lets any other account through", async () => {
     await rejectOwnListing(access(false), viewer, listing({}));
+  });
+});
+
+const verdict = (allowed: boolean): Throttle => ({
+  take: async () => ({ allowed, retryAfter: 90 }),
+});
+
+describe("throttleClaimWrite", () => {
+  test("counts the account in the claim-write scope", async () => {
+    const taken: [string, string][] = [];
+    await throttleClaimWrite(
+      {
+        throttle: {
+          take: async (scope, key) => {
+            taken.push([scope, key]);
+            return { allowed: true, retryAfter: 0 };
+          },
+        },
+      },
+      "acc-1",
+    );
+    expect(taken).toEqual([["claim-write", "acc-1"]]);
+  });
+
+  test("a spent budget is throttle.errors.too-many with the wait", async () => {
+    const error = await throttleClaimWrite(
+      { throttle: verdict(false) },
+      "acc-1",
+    ).catch((caught) => caught);
+    expect(error.extensions.code).toBe("throttle.errors.too-many");
+    expect(error.extensions.params).toEqual({ retryAfter: 90, minutes: 2 });
   });
 });

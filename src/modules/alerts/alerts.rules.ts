@@ -1,11 +1,8 @@
 import { distanceM, fromGeoJson, type GeoPoint } from "@/modules/config";
-import {
-  holderKeyOf,
-  LAST_CHARACTERS,
-  normaliseNumber,
-} from "@/modules/listings";
+import { holderKeyOf } from "@/modules/listings";
 import { filterIssues, type SearchFilter } from "@/modules/search";
 import type { FieldIssue } from "@/shared/errors";
+import { last4Key } from "@/shared/last4";
 
 // How many saved alerts an account holds (spec §5.8).
 export const MAX_ALERTS = 10;
@@ -16,13 +13,6 @@ export interface AlertInput {
   documentType?: string | null | undefined;
   holderName?: string | null | undefined;
   idNumberLast4?: string | null | undefined;
-}
-
-// The characters of a number's end as they are compared: letters and digits,
-// upper case; null unless there are exactly four.
-export function last4Key(raw: string): string | null {
-  const key = normaliseNumber(raw);
-  return key.length === LAST_CHARACTERS ? key : null;
 }
 
 const narrows = (filter: SearchFilter) =>

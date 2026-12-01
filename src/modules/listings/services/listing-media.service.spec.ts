@@ -54,6 +54,7 @@ describe("mayWrite", () => {
       await mongo.db.listingUploads.create({
         _id: crypto.randomUUID(),
         accountId: me.account.id,
+        kind: "listing-photos",
         contentType: "image/jpeg",
         size: 1,
       });

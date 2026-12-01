@@ -84,6 +84,7 @@ describe("the collections", () => {
       "aiUsage",
       "alertHits",
       "categories",
+      "claimAttempts",
       "claims",
       "countries",
       "listingUploads",
@@ -111,6 +112,7 @@ describe("the collections", () => {
       collections.accountSettings,
       collections.pushSubscriptions,
       collections.claims,
+      collections.claimAttempts,
     ]) {
       expect(isTenantOwned(own, "organisationId")).toBe(false);
     }

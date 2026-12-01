@@ -1,5 +1,5 @@
-import { last4Key } from "@/modules/alerts";
 import type { FieldIssue } from "@/shared/errors";
+import { last4Key } from "@/shared/last4";
 
 // The limits of spec §5.9.
 export const MAX_OPEN_CLAIMS = 3;

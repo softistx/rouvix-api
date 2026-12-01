@@ -93,6 +93,7 @@ describe("the upload budget", () => {
       await mongo.db.listingUploads.create({
         _id: crypto.randomUUID(),
         accountId: account.id,
+        kind: "listing-photos",
         contentType: "image/jpeg",
         size: 1,
       });

@@ -2,33 +2,31 @@ import { type MediaBucket, mediaObjectKey } from "@softistx/alxia-media";
 import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
-import { last4Key } from "@/modules/alerts";
 import type { ListingDocument, ListingsService } from "@/modules/listings";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
+import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
+import { last4Key } from "@/shared/last4";
 import type { IdVault } from "@/vault";
 import {
   alreadyClaimed,
-  claimLimit,
   claimLocked,
   claimNotFound,
   claimNotOpen,
   claimNotPending,
-  dailyLimit,
   proofFailed,
 } from "../claims.errors";
 import { SELFIE_FULL, SELFIE_KIND } from "../claims.media";
 import {
   type ClaimInput,
   claimIssues,
-  MAX_CLAIMS_PER_DAY,
   MAX_FAILED_PROOFS,
-  MAX_OPEN_CLAIMS,
   requirementsOf,
 } from "../claims.rules";
-import { answersOf, dayWindowStart, secondsUntilFree } from "../claims.utils";
+import { answersOf } from "../claims.utils";
 import type { claims } from "../models";
+import { ClaimLimits } from "./claims.limits";
 
 export type ClaimDocument = ReadDocumentOf<typeof claims>;
 
@@ -49,10 +47,14 @@ export interface ClaimsDeps {
 // accepted claim moves the listing to `CLAIMED`. Who may decide is the guard's,
 // asked before any call here that decides.
 export class ClaimsService {
+  private readonly limits: ClaimLimits;
+
   constructor(
     private readonly mongo: AppMongo,
     private readonly deps: ClaimsDeps,
-  ) {}
+  ) {
+    this.limits = new ClaimLimits(mongo, deps.now);
+  }
 
   find(id: string) {
     return isObjectIdString(id) ? this.mongo.db.claims.findById(id) : undefined;
@@ -82,12 +84,15 @@ export class ClaimsService {
     return requirementsOf(listing);
   }
 
-  // Makes a claim. The limits come first, then the input, then the proof: a
-  // wrong ending is stored as `PROOF_FAILED` (it counts toward the lock) and
-  // refused. `listing` is public and not the viewer's (the guard's checks).
+  // Makes a claim. The cheap refusals come first, then the input, then the
+  // proof: the attempt is reserved by an atomic increment before the digits
+  // are compared, a wrong ending is stored as `PROOF_FAILED` (it counts toward
+  // the lock) and refused. The limits are checked again after the insert, the
+  // claim past them taken back. `listing` is public and not the viewer's (the
+  // guard's checks).
   async create(viewer: Viewer, listing: ListingDocument, input: ClaimInput) {
     this.assertClaimable(listing);
-    const failed = await this.checkLimits(viewer, listing);
+    await this.limits.precheck(viewer, listing);
     const required = requirementsOf(listing);
     const issues = claimIssues(input, required);
     if (issues.length === 0 && required.needsSelfie) {
@@ -99,23 +104,25 @@ export class ClaimsService {
       }
     }
     if (issues.length > 0) throw invalidInput(issues);
+    const tried = required.needsLast4
+      ? await this.limits.reserveProof(viewer, listing)
+      : 0;
+    if (tried > MAX_FAILED_PROOFS) throw claimLocked();
     const matched = required.needsLast4
       ? this.digitsMatch(listing, input.idNumberLast4 as string)
       : null;
-    const created = await this.mongo.as(viewer.id).db.claims.create({
-      listingId: listing._id,
-      claimantId: viewer.id,
-      status: matched === false ? "PROOF_FAILED" : "PENDING",
-      answers: answersOf(required.prompts, input.answers),
-      digitsMatched: matched,
-      selfieKey: matched === false ? null : (input.selfieKey ?? null),
-    });
+    if (matched === true) await this.limits.giveBackProof(viewer, listing);
+    const created = await this.insert(viewer, listing, input, matched);
     if (matched === false) {
       await this.dropSelfie(input.selfieKey);
-      const left = MAX_FAILED_PROOFS - failed - 1;
+      const left = MAX_FAILED_PROOFS - tried;
       throw left > 0 ? proofFailed(left) : claimLocked();
     }
-    await this.settleRace(viewer, created);
+    const refusal = await this.limits.afterInsert(viewer, created);
+    if (refusal !== undefined) {
+      await this.dropSelfie(created.selfieKey);
+      throw refusal;
+    }
     this.tell(listing.authorId, listing._id.toHexString());
     return created;
   }
@@ -129,118 +136,117 @@ export class ClaimsService {
     return this.conclude(viewer, claim, "WITHDRAWN");
   }
 
-  // The finder accepts or rejects a waiting claim. Accepting moves the
-  // listing to `CLAIMED` (refused when it is not open) and tells the claimant.
+  // The finder accepts or rejects a waiting claim. The claim moves first, in
+  // one conditional write on its waiting status (the one of two callers racing
+  // that wins is the decision, the other is refused); accepting then moves the
+  // listing to `CLAIMED` (refused when it is not open, the claim put back to
+  // waiting) and tells the claimant.
   async decide(
     viewer: Viewer,
-    given: ClaimDocument,
+    claim: ClaimDocument,
     decision: "ACCEPTED" | "REJECTED",
   ) {
-    let claim = given;
-    claim = await this.pending(claim);
     const listingId = claim.listingId.toHexString();
-    if (decision === "ACCEPTED") {
-      await this.deps.listings.markClaimed(viewer, listingId);
-    }
     const decided = await this.conclude(viewer, claim, decision);
+    if (decision === "ACCEPTED") {
+      try {
+        await this.deps.listings.markClaimed(viewer, listingId);
+      } catch (error) {
+        await this.reopen(claim);
+        throw error;
+      }
+    }
     this.tell(claim.claimantId, listingId);
     return decided;
   }
 
   // A listing that closes or is taken down: every selfie goes, and the claims
-  // still waiting expire.
+  // still waiting expire. It never fails the call that closed the listing: a
+  // claim that cannot be settled is logged.
   async settle(listingId: string) {
-    const all = await this.ofListing(listingId);
+    const { claims } = this.mongo.db;
+    const all = await this.ofListing(listingId).catch((error: unknown) => {
+      console.error(`rouvix-api: claims of ${listingId} not settled:`, error);
+      return [];
+    });
     for (const claim of all) {
-      await this.dropSelfie(claim.selfieKey);
-      await this.mongo.db.claims.update(claim._id.toHexString(), {
-        selfieKey: null,
-        ...(claim.status === "PENDING" && { status: "EXPIRED" as const }),
-      });
+      try {
+        const id = claim._id;
+        await this.dropSelfie(claim.selfieKey);
+        await claims.updateMany({ _id: id }, { selfieKey: null });
+        await claims.updateMany(
+          { _id: id, status: "PENDING" },
+          { status: "EXPIRED" },
+        );
+      } catch (error) {
+        console.error(`rouvix-api: claim ${claim._id} not settled:`, error);
+      }
     }
   }
 
+  // The one conditional write of a decision: the claim must still be waiting
+  // when it is written, whatever was read before. Its selfie goes unless the
+  // claim is accepted (the finder reads it meanwhile).
   private async conclude(
     viewer: Viewer,
     claim: ClaimDocument,
     status: "WITHDRAWN" | "REJECTED" | "ACCEPTED",
   ) {
-    await this.pending(claim);
-    // A selfie is kept for the finder while the claim may still be accepted.
+    const id = claim._id.toHexString();
+    const changed = await this.mongo.as(viewer.id).db.claims.updateMany(
+      { _id: claim._id, status: "PENDING" },
+      {
+        status,
+        decidedAt: this.deps.now(),
+        ...(status !== "ACCEPTED" && { selfieKey: null }),
+      },
+    );
+    if (changed === 0) {
+      const fresh = await this.find(id);
+      throw fresh === undefined
+        ? claimNotFound()
+        : claimNotPending(fresh.status);
+    }
     if (status !== "ACCEPTED") await this.dropSelfie(claim.selfieKey);
-    return this.mongo.as(viewer.id).db.claims.update(claim._id.toHexString(), {
-      status,
-      decidedAt: this.deps.now(),
-      ...(status !== "ACCEPTED" && { selfieKey: null }),
-    });
+    const decided = await this.find(id);
+    if (decided === undefined) throw claimNotFound();
+    return decided;
   }
 
-  // The claim as stored now, which must still be waiting: a decision made
-  // since the caller read it is not decided again.
-  private async pending(claim: ClaimDocument) {
-    const fresh = await this.find(claim._id.toHexString());
-    if (fresh === undefined) throw claimNotFound();
-    if (fresh.status !== "PENDING") throw claimNotPending(fresh.status);
-    return fresh;
+  // An accepted claim whose listing could not be claimed waits again.
+  private async reopen(claim: ClaimDocument) {
+    await this.mongo.db.claims.updateMany(
+      { _id: claim._id, status: "ACCEPTED" },
+      { status: "PENDING", decidedAt: null },
+    );
+  }
+
+  // The claim written, a second live claim of the account on the listing (the
+  // unique index) refused as already claimed.
+  private async insert(
+    viewer: Viewer,
+    listing: ListingDocument,
+    input: ClaimInput,
+    matched: boolean | null,
+  ) {
+    try {
+      return await this.mongo.as(viewer.id).db.claims.create({
+        listingId: listing._id,
+        claimantId: viewer.id,
+        status: matched === false ? "PROOF_FAILED" : "PENDING",
+        answers: answersOf(requirementsOf(listing).prompts, input.answers),
+        digitsMatched: matched,
+        selfieKey: matched === false ? null : (input.selfieKey ?? null),
+      });
+    } catch (error) {
+      throw isDuplicate(error) ? alreadyClaimed() : error;
+    }
   }
 
   private assertClaimable(listing: ListingDocument) {
     if (listing.status !== "OPEN" || listing.kind !== "FOUND") {
       throw claimNotOpen();
     }
-  }
-
-  // The lock, the claims already waiting or accepted, the open and daily
-  // limits; answers the failed proofs the account has on this listing.
-  private async checkLimits(viewer: Viewer, listing: ListingDocument) {
-    const { claims } = this.mongo.db;
-    const now = this.deps.now();
-    const failed = await claims.count({
-      claimantId: viewer.id,
-      listingId: listing._id,
-      status: "PROOF_FAILED",
-    });
-    if (failed >= MAX_FAILED_PROOFS) throw claimLocked();
-    const same = await claims.count({
-      claimantId: viewer.id,
-      listingId: listing._id,
-      status: { $in: ["PENDING", "ACCEPTED"] },
-    });
-    if (same > 0) throw alreadyClaimed();
-    const open = await claims.count({
-      claimantId: viewer.id,
-      status: "PENDING",
-    });
-    if (open >= MAX_OPEN_CLAIMS) throw claimLimit(MAX_OPEN_CLAIMS);
-    const recent = await claims.findMany({
-      filter: {
-        claimantId: viewer.id,
-        createdAt: { $gte: dayWindowStart(now) },
-      },
-      limit: MAX_CLAIMS_PER_DAY,
-      sort: { createdAt: 1 },
-    });
-    const oldest = recent[0];
-    if (recent.length >= MAX_CLAIMS_PER_DAY && oldest !== undefined) {
-      throw dailyLimit(
-        MAX_CLAIMS_PER_DAY,
-        secondsUntilFree(oldest.createdAt, now),
-      );
-    }
-    return failed;
-  }
-
-  // Counted after the write: two claims racing past the checks leave one too
-  // many, and the later one is taken back.
-  private async settleRace(viewer: Viewer, created: ClaimDocument) {
-    const open = await this.mongo.db.claims.count({
-      claimantId: viewer.id,
-      status: "PENDING",
-    });
-    if (open <= MAX_OPEN_CLAIMS) return;
-    await this.mongo.db.claims.delete(created._id.toHexString());
-    await this.dropSelfie(created.selfieKey);
-    throw claimLimit(MAX_OPEN_CLAIMS);
   }
 
   // Whether the digits are the document's: the keyed hash of the ending is the
@@ -255,21 +261,32 @@ export class ClaimsService {
     );
   }
 
-  // A selfie key is the claimant's own upload, not on another claim.
+  // A selfie key is the claimant's own selfie upload (not a listing photo's
+  // key, not one whose claim was refused: its row goes with it), not on
+  // another claim.
   private async selfieIsFree(viewer: Viewer, key: string) {
     const upload = await this.mongo.db.listingUploads.findById(key);
-    if (upload === undefined || upload.accountId !== viewer.id) return false;
+    if (
+      upload === undefined ||
+      upload.accountId !== viewer.id ||
+      upload.kind !== SELFIE_KIND
+    ) {
+      return false;
+    }
     return (
       (await this.mongo.db.claims.findFirst({ selfieKey: key })) === undefined
     );
   }
 
+  // A selfie goes: its object and its upload row, so the key cannot be used
+  // again. Never throws: what failed is logged.
   private async dropSelfie(key: string | null | undefined) {
     if (!key) return;
     try {
       await this.deps.bucket.delete({
         key: mediaObjectKey(SELFIE_KIND, key, SELFIE_FULL),
       });
+      await this.mongo.db.listingUploads.deleteMany({ _id: key });
     } catch (error) {
       console.error(`rouvix-api: selfie ${key} not removed:`, error);
     }
