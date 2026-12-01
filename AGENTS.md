@@ -50,6 +50,9 @@ for several, with `<name>.errors.ts` (+ spec), `.rules.ts`, `.utils.ts`, `.janus
 under 250 lines (a domain service may pass it, then each method stays under 50) and a
 function under 80; in a spec, each `test(...)` callback does. No helper function at the top
 of a service, a resolver or a data-loader: it goes to the module's `utils`, `rules` or `errors`.
+A service that grows past 250 lines becomes a facade plus action services, one per group of
+actions (`register.service.ts` delegates to `register-entries`, `-moves`, `-publishing` and
+`-closing`): the facade keeps the public API and the callers, specs and resolvers do not change.
 
 ## Auth, roles and tenancy
 
@@ -211,7 +214,7 @@ session: accounts, sessions, the phone sign-in and the `Access` relations.
   (the error codes keep their `notifications.errors.*` names).
 - A push subscription is keyed by `(iss, sub)` (`src/auth/identity.ts`: today `janus:rouvix` and the janus
   account id; Clavix will supply the pair) and stores the id of the VAPID key it was made with. The
-  private key is a mounted file (`VAPID_PRIVATE_KEY_FILE`, uid 10001, mode 0600), never a variable.
+  private key is a mounted file (`VAPID_PRIVATE_KEY_FILE`, the image runs as uid 10001, the host file is `chown 10001` and mode 0600; the process refuses a file readable by group or other), never a variable.
 - The later slices tell an account something through `ctx.services.notifier.notify(accountId,
   { kind: MATCH | MESSAGE | CLAIM, listingId? })`, and nothing else: the words, the preview and the path
   are made inside. The notice is always recorded; the push and the e-mail copy go only when that event is

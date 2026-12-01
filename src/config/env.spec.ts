@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 // src/config/env.ts is checked once, at import: each case re-imports it under
@@ -161,6 +162,8 @@ describe("env", () => {
     await Bun.write(keyFile, `${"B".repeat(43)}\n`);
     const badFile = `${tmpdir()}/rouvix-vapid-bad-${Math.random()}`;
     await Bun.write(badFile, "too-short");
+    await chmod(keyFile, 0o600);
+    await chmod(badFile, 0o600);
     await expect(
       parsed({
         VAPID_PUBLIC_KEY: pub,

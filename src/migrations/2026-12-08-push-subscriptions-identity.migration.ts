@@ -7,8 +7,11 @@ export const id = "2026-12-08-push-subscriptions-identity";
 // account id. Every row made before it gets `iss` = the janus issuer constant
 // and `sub` = its `accountId`, and `keyId: null` (no key id existed then). The
 // data only grows: `accountId` stays on the row, unread, and a second run
-// changes nothing (only rows with no `iss` are touched). `down` takes the three
-// new fields away from the rows this migration filled, nothing else.
+// changes nothing (only rows with no `iss` are touched). `down` reverses it
+// for every janus row: `accountId` takes `sub` back (the current owner), the three
+// new fields go.
+// (`push_account`, the index the model dropped, is not created here: an index cannot be
+// built inside the migration's transaction, and the previous release's db:sync declares it.)
 //
 // The issuer is written as a literal, not imported: a migration imports nothing
 // from `src/` and its value never changes (src/auth/identity.ts `JANUS_ISSUER`).
@@ -34,13 +37,12 @@ export const pushSubscriptionsIdentity = defineMigration({
   },
   async down({ db, session }) {
     const ctx = { db, session, migration: id };
-    await db.collection("pushSubscriptions").updateMany(
-      {
-        iss: JANUS_ISSUER,
-        accountId: { $exists: true },
-        $expr: { $eq: ["$sub", "$accountId"] },
-      },
-      { $unset: { iss: "", sub: "", keyId: "" } },
+    const rows = db.collection("pushSubscriptions");
+    // `sub` is the owner now (a browser that moved to another account keeps
+    // its first `accountId`, a row made after `up` has none): put it back.
+    await rows.updateMany(
+      { iss: JANUS_ISSUER },
+      [{ $set: { accountId: "$sub" } }, { $unset: ["iss", "sub", "keyId"] }],
       inSession(ctx),
     );
   },

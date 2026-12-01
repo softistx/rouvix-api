@@ -41,7 +41,7 @@ could not check is treated as an ID's (shown blurred).
 
 Web Push (spec §5.6) has no production adapter yet: no in-house package signs and encrypts a push.
 The private key is a file (`VAPID_PRIVATE_KEY_FILE`, mounted at `/run/secrets/vapid_key` by
-`deploy/docker-compose.push.yaml`, which `deploy.ts` adds only when `deploy/secrets/vapid_key` exists:
+`deploy/docker-compose.push.yaml`; `deploy.ts` stops while `deploy/secrets/vapid_key` exists, since there is no adapter yet:
 the host file `chown 10001`, `chmod 600`); each subscription stores the key id derived from the public key. Leave
 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY_FILE` and `VAPID_SUBJECT` unset in production until the adapter ships: set (all three
 or none), the process refuses to start, and unset, `subscribePush` answers `push-unavailable` while

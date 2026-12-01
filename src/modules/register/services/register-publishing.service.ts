@@ -11,7 +11,11 @@ import {
 } from "../register.errors";
 import { MAX_OPEN_UNVERIFIED } from "../register.rules";
 import { listingContentOf } from "../register.utils";
-import type { PublishInput, RegisterDeps } from "./register.types";
+import type {
+  PublishInput,
+  RegisterDeps,
+  RegisterEntryDocument,
+} from "./register.types";
 import type { RegisterEntries } from "./register-entries.service";
 import type { RegisterMoves } from "./register-moves.service";
 
@@ -63,14 +67,23 @@ export class RegisterPublishing {
       { ...content, kind: "FOUND", publish: true },
       organisation._id,
     );
-    // The check above is soft under a race: recount once declared, and the
-    // listing that tips the organisation over the cap is closed again.
+    await this.moveOrCompensate(viewer, organisation, entry, listing, input);
+    return this.entries.get(organisation._id, id);
+  }
+
+  // The check before declaring is soft under a race: recount once declared, and
+  // the listing that tips the organisation over the cap is closed again. The
+  // entry then moves in one conditional write; a loser of a race closes its listing.
+  private async moveOrCompensate(
+    viewer: Viewer,
+    organisation: OrganisationDocument,
+    entry: RegisterEntryDocument,
+    listing: { _id: ObjectId },
+    input: PublishInput,
+  ) {
+    const listingId = listing._id.toHexString();
     if (await this.overCap(organisation, ">")) {
-      await this.deps.listings.close(
-        viewer,
-        listing._id.toHexString(),
-        "OTHER",
-      );
+      await this.deps.listings.close(viewer, listingId, "OTHER");
       throw publishLimit(MAX_OPEN_UNVERIFIED);
     }
     const changed = await this.moves.move(
@@ -83,17 +96,12 @@ export class RegisterPublishing {
         ...(input.photoKeys && { photoKeys: input.photoKeys }),
       },
     );
-    if (!changed) {
-      await this.deps.listings.close(
-        viewer,
-        listing._id.toHexString(),
-        "OTHER",
-      );
-      throw invalidStatus(
-        (await this.entries.get(organisation._id, id)).status,
-      );
-    }
-    return this.entries.get(organisation._id, id);
+    if (changed) return;
+    await this.deps.listings.close(viewer, listingId, "OTHER");
+    throw invalidStatus(
+      (await this.entries.get(organisation._id, entry._id.toHexString()))
+        .status,
+    );
   }
 
   // Records the handover of a published item: the finder side confirms the

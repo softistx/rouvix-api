@@ -9,6 +9,7 @@ import {
 
 const list = [pushSubscriptionsIdentity];
 const ME = "01933333-3333-7333-8333-333333333331";
+const OTHER = "01933333-3333-7333-8333-333333333332";
 let db: Db;
 
 beforeEach(async () => {
@@ -42,12 +43,35 @@ describe(id, () => {
     });
   });
 
-  test("down takes the new fields off the rows it filled", async () => {
+  test("down hands every janus row back to its current owner", async () => {
     await migrate(db, list);
+    await db.collection<RawDoc>("pushSubscriptions").insertMany([
+      // a browser that moved to another account: stale accountId, sub is the owner
+      {
+        accountId: ME,
+        iss: "janus:rouvix",
+        sub: OTHER,
+        keyId: "k1",
+        endpoint: "https://push.example.com/moved",
+      },
+      // a row made after `up`: no accountId at all
+      {
+        iss: "janus:rouvix",
+        sub: OTHER,
+        keyId: "k1",
+        endpoint: "https://push.example.com/new",
+      },
+    ] as never);
     await rollback(db, list);
     const old = await row("https://push.example.com/a");
     expect(old).not.toHaveProperty("iss");
     expect(old).toMatchObject({ accountId: ME });
+    for (const endpoint of ["moved", "new"]) {
+      const back = await row(`https://push.example.com/${endpoint}`);
+      expect(back).toMatchObject({ accountId: OTHER });
+      expect(back).not.toHaveProperty("sub");
+      expect(back).not.toHaveProperty("keyId");
+    }
     expect(await row("https://push.example.com/b")).toMatchObject({
       sub: "already",
     });

@@ -22,11 +22,6 @@ export const pushSubscriptions = defineCollection({
   timestamps: true,
   indexes: [
     { key: { endpoint: 1 }, name: "push_endpoint", unique: true },
-    {
-      key: { iss: 1, sub: 1, endpoint: 1 },
-      name: "push_identity_endpoint",
-      unique: true,
-    },
     { key: { iss: 1, sub: 1, createdAt: -1 }, name: "push_identity" },
   ],
 });
