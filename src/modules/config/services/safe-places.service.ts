@@ -173,6 +173,11 @@ export class SafePlacesService {
   // none): the place is derived from the organisation, so it is removed, not
   // archived, and the flag can come back.
   async dropPartner(orgId: ObjectId) {
+    // Not through `scoped()`: `safePlaces` is global platform data with no
+    // tenant field. `orgId` only links a partner place to its organisation (it
+    // is not a tenant field), and the drop is the platform's own derivation of
+    // the verified badge (moderation's grant, reject and revoke), never an
+    // organisation reading or writing its own rows.
     await this.mongo.db.safePlaces.raw.deleteMany({ orgId });
   }
 

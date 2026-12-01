@@ -1,5 +1,6 @@
+import type { Identity } from "@/auth/identity";
 import type { AppMongo } from "@/config/db";
-import type { PushTarget } from "@/push";
+import type { PushSender, PushTarget } from "@/push";
 import type { Now } from "@/shared/dates";
 import { invalidInput } from "@/shared/errors";
 import { pushUnavailable } from "../notifications.errors";
@@ -10,15 +11,15 @@ import { isPushEndpoint, MAX_PUSH_SUBSCRIPTIONS } from "../notifications.rules";
 export class PushSubscriptions {
   constructor(
     private readonly mongo: AppMongo,
-    private readonly available: boolean,
+    private readonly push: Pick<PushSender, "available" | "keyId">,
     private readonly now: Now,
   ) {}
 
-  // Saves a browser's subscription for `accountId`. An endpoint belongs to one
-  // account: a browser handed to another account moves to it. The oldest
-  // beyond ten are dropped.
-  async subscribe(accountId: string, target: PushTarget) {
-    if (!this.available) throw pushUnavailable();
+  // Saves a browser's subscription for `owner` (its OpenID pair), with the id
+  // of the VAPID key it subscribed under. An endpoint belongs to one identity:
+  // a browser handed to another moves to it. The oldest beyond ten are dropped.
+  async subscribe(owner: Identity, target: PushTarget) {
+    if (!this.push.available) throw pushUnavailable();
     if (!isPushEndpoint(target.endpoint)) {
       throw invalidInput([
         { path: "endpoint", code: "validation.errors.invalid-format" },
@@ -29,7 +30,9 @@ export class PushSubscriptions {
       { endpoint: target.endpoint },
       {
         $set: {
-          accountId,
+          iss: owner.iss,
+          sub: owner.sub,
+          keyId: this.push.keyId,
           p256dh: target.p256dh,
           auth: target.auth,
           updatedAt: now,
@@ -39,7 +42,7 @@ export class PushSubscriptions {
       { upsert: true },
     );
     const stale = await this.mongo.db.pushSubscriptions.raw
-      .find({ accountId }, { projection: { _id: 1 } })
+      .find({ iss: owner.iss, sub: owner.sub }, { projection: { _id: 1 } })
       .sort({ createdAt: -1 })
       .skip(MAX_PUSH_SUBSCRIPTIONS)
       .toArray();
@@ -51,18 +54,19 @@ export class PushSubscriptions {
     return true;
   }
 
-  // Forgets the account's subscription for `endpoint`: true when there was one.
-  async unsubscribe(accountId: string, endpoint: string) {
+  // Forgets the identity's subscription for `endpoint`: true when there was one.
+  async unsubscribe(owner: Identity, endpoint: string) {
     const removed = await this.mongo.db.pushSubscriptions.raw.deleteOne({
-      accountId,
+      iss: owner.iss,
+      sub: owner.sub,
       endpoint,
     });
     return removed.deletedCount > 0;
   }
 
-  async of(accountId: string): Promise<PushTarget[]> {
+  async of(owner: Identity): Promise<PushTarget[]> {
     const rows = await this.mongo.db.pushSubscriptions.raw
-      .find({ accountId })
+      .find({ iss: owner.iss, sub: owner.sub })
       .toArray();
     return rows.map(({ endpoint, p256dh, auth }) => ({
       endpoint,

@@ -26,6 +26,10 @@ tracking issue lists the v1 slices.
 
 ## Next
 
+- **House stack**: the pulsarix feedback widget (#37), bumail mail through its Mail API, the
+  `@softistx/notify` and push adapter for production Web Push, and Clavix as the identity provider
+  (#44), after its pilot in another app.
+
 - SMS and WhatsApp alerts.
 - A sweep that embeds the listings published while the embedder was down, and a
   per-account limit on photo suggestions.

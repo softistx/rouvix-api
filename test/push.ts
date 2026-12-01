@@ -8,7 +8,9 @@ export interface SentPush {
 // A PushSender for specs: it keeps what it was asked to send and never reaches
 // a push service. `answer` sets what the next sends answer (`gone` for an
 // endpoint the service forgot), `failFor` makes one endpoint throw.
-export function fakePush(options: { available?: boolean } = {}) {
+export function fakePush(
+  options: { available?: boolean; keyId?: string | null } = {},
+) {
   const sent: SentPush[] = [];
   const gone = new Set<string>();
   const failing = new Set<string>();
@@ -18,6 +20,7 @@ export function fakePush(options: { available?: boolean } = {}) {
     failing: Set<string>;
   } = {
     available: options.available ?? true,
+    keyId: options.keyId === undefined ? "test-key" : options.keyId,
     sent,
     gone,
     failing,

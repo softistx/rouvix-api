@@ -1,38 +1,41 @@
-import { requireUser, requireViewer } from "@/auth/guards";
+import { requireUser } from "@/auth/guards";
+import { identityOf } from "@/auth/identity";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 
 // Every operation is the signed-in account's own and calls `requireUser` first:
 // nothing here reads another account's notice, setting or subscription.
 export const notificationResolvers: Resolvers = {
   Query: {
-    notifications: (_, { first, after }, ctx) =>
+    notices: (_, { first, after }, ctx) =>
       ctx.services.notices.list(requireUser(ctx).id, { first, after }),
-  },
-  Viewer: {
-    settings: (viewer, _, ctx) => {
-      requireViewer(ctx);
-      return ctx.services.settings.viewOf(viewer);
-    },
+    notificationPreferences: (_, __, ctx) =>
+      ctx.services.settings.viewOf(requireUser(ctx)),
   },
   Mutation: {
-    markRead: (_, { ids }, ctx) =>
+    markNoticesRead: (_, { ids }, ctx) =>
       ctx.services.notices.markRead(requireUser(ctx).id, ids),
-    updateSettings: (_, { input }, ctx) =>
+    updateNotificationPreferences: (_, { input }, ctx) =>
       ctx.services.settings.update(requireUser(ctx), {
         ...input,
         locale:
           input.locale === "EN" ? "en" : input.locale === "FR" ? "fr" : null,
       }),
     subscribePush: (_, { input }, ctx) =>
-      ctx.services.subscriptions.subscribe(requireUser(ctx).id, input),
+      ctx.services.subscriptions.subscribe(
+        identityOf(requireUser(ctx).id),
+        input,
+      ),
     unsubscribePush: (_, { endpoint }, ctx) =>
-      ctx.services.subscriptions.unsubscribe(requireUser(ctx).id, endpoint),
+      ctx.services.subscriptions.unsubscribe(
+        identityOf(requireUser(ctx).id),
+        endpoint,
+      ),
   },
-  Notification: {
+  Notice: {
     id: (notice) => notice._id.toHexString(),
     listingId: (notice) => notice.listingId?.toHexString() ?? null,
   },
-  Settings: {
+  NotificationPreferences: {
     locale: (settings) => (settings.locale === "en" ? "EN" : "FR"),
   },
 };

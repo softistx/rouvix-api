@@ -54,7 +54,7 @@ const UPDATE_SETTINGS_MUTATION = graphql(`
 
 const NOTICES_QUERY = graphql(`
   query MatchNotices {
-    notifications { totalCount edges { node { kind listingId } } }
+    notices { totalCount edges { node { kind listingId } } }
   }
 `);
 
@@ -113,8 +113,7 @@ const matchesOf = async (me: Me, listingId: string) => {
 
 const noticesOf = async (me: Me) =>
   (
-    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notifications
-      .edges ?? []
+    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notices.edges ?? []
   ).map((edge) => edge.node);
 
 describe("a lost and a found listing that fit", () => {

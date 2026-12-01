@@ -21,6 +21,12 @@ bun deploy/deploy.ts                       # build, migrate, up, prune the old i
 nothing and recreates no container. The `api` refuses to start on a pending migration, so a
 deployment is not zero-downtime.
 
+## Mail
+
+The API mails through bumail's SMTP submission (the house provider): `MAIL_URL` is
+`smtps://user:password@<bumail host>:465` (or 587 with AUTH) over `@softistx/mail-smtp`. Its Mail API
+(`@softistx/mail-bumail`) is not published yet; the move is a change of the mailer only.
+
 ## ID documents
 
 An ID document's photo never leaves the VPS (spec §4.2): the API reads it with the `ocr` sidecar
@@ -34,7 +40,10 @@ document's photo is still blurred and its listing opens with no number; an objec
 could not check is treated as an ID's (shown blurred).
 
 Web Push (spec §5.6) has no production adapter yet: no in-house package signs and encrypts a push.
-Leave `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` unset in production: set (all three
+The private key is a file (`VAPID_PRIVATE_KEY_FILE`, mounted at `/run/secrets/vapid_key` by
+`deploy/docker-compose.push.yaml`, which `deploy.ts` adds only when `deploy/secrets/vapid_key` exists:
+the host file `chown 10001`, `chmod 600`); each subscription stores the key id derived from the public key. Leave
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY_FILE` and `VAPID_SUBJECT` unset in production until the adapter ships: set (all three
 or none), the process refuses to start, and unset, `subscribePush` answers `push-unavailable` while
 the in-app notices and the e-mail copies go on.
 

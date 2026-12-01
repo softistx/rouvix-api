@@ -1,23 +1,26 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { identityOf } from "@/auth/identity";
 import { mongo } from "@/config/db";
 import { clearDatabase } from "~/db";
 import { fakeSubscription } from "~/push";
 import { issuesOf, refusal } from "~/refusals";
 import { PushSubscriptions } from "./push-subscriptions.service";
 
-const ME = "01933333-3333-7333-8333-333333333331";
-const OTHER = "01933333-3333-7333-8333-333333333332";
-const subscriptions = new PushSubscriptions(mongo, true, () => new Date());
+const ME = identityOf("01933333-3333-7333-8333-333333333331");
+const OTHER = identityOf("01933333-3333-7333-8333-333333333332");
+const available = { available: true, keyId: "key-1" };
+const subscriptions = new PushSubscriptions(mongo, available, () => new Date());
 
 beforeEach(clearDatabase);
 
 describe("subscribe", () => {
   test("is refused without a push adapter", async () => {
     const error = await refusal(
-      new PushSubscriptions(mongo, false, () => new Date()).subscribe(
-        ME,
-        fakeSubscription(1),
-      ),
+      new PushSubscriptions(
+        mongo,
+        { available: false, keyId: null },
+        () => new Date(),
+      ).subscribe(ME, fakeSubscription(1)),
     );
     expect(error.extensions["code"]).toBe(
       "notifications.errors.push-unavailable",
@@ -43,6 +46,13 @@ describe("subscribe", () => {
     await subscriptions.subscribe(OTHER, fakeSubscription(1));
     expect(await subscriptions.of(ME)).toEqual([]);
     expect(await subscriptions.of(OTHER)).toHaveLength(1);
+  });
+
+  test("stores the owner's (iss, sub) and the id of the key it subscribed under", async () => {
+    await subscriptions.subscribe(ME, fakeSubscription(1));
+    const row = await mongo.db.pushSubscriptions.raw.findOne({});
+    expect(row).toMatchObject({ iss: ME.iss, sub: ME.sub, keyId: "key-1" });
+    expect(row).not.toHaveProperty("accountId");
   });
 
   test("keeps ten browsers, the oldest going first", async () => {

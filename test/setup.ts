@@ -20,7 +20,7 @@ delete Bun.env["ANTHROPIC_API_KEY"];
 delete Bun.env["OLLAMA_URL"];
 // Nor Web Push keys: the push specs inject `fakePush`.
 delete Bun.env["VAPID_PUBLIC_KEY"];
-delete Bun.env["VAPID_PRIVATE_KEY"];
+delete Bun.env["VAPID_PRIVATE_KEY_FILE"];
 delete Bun.env["VAPID_SUBJECT"];
 Bun.env["SMS_PROVIDER"] = "log";
 

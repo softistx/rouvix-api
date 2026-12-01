@@ -44,7 +44,7 @@ const SUBSCRIBE_PUSH_MUTATION = graphql(`
 
 const NOTICES_QUERY = graphql(`
   query AlertNotices {
-    notifications { edges { node { kind listingId } } }
+    notices { edges { node { kind listingId } } }
   }
 `);
 
@@ -64,8 +64,7 @@ const create = (me: Me, input: object) =>
 
 const noticesOf = async (me: Me) =>
   (
-    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notifications
-      .edges ?? []
+    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notices.edges ?? []
   ).map((edge) => edge.node);
 
 const foundCni = async (finder: Me, number = FAKE_CNI.number) => {

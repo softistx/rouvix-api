@@ -101,7 +101,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 
 ## Ports
 
-`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer`, `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
+`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (`@softistx/mail-smtp` pointed at bumail's SMTP submission, 465/587 with AUTH, through `MAIL_URL`), `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
 and never defaulted but by `createApp`, from the environment (`SMS_PROVIDER`; the log adapter is
 refused in production). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and `fakePush`.
 
@@ -192,12 +192,26 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   `place.point`. `search.schema.spec.ts` and `search.leak.e2e.spec.ts` guard this.
 - `search.ranking.ts` holds the `ListingRanker` port (the ranking role).
 
+## House stack
+
+Every house app adopts the same services: the pulsarix widget for feedback (tracked by #37), bumail for
+mail (SMTP submission today, the Mail API once `@softistx/mail-bumail` is published), `@softistx/notify`
+and `@softistx/push` for notifications (the production adapter waits on them), and Clavix for identity,
+after the publix pilot. Janus stays until then, and afterwards only where the app keeps it for its own
+session: accounts, sessions, the phone sign-in and the `Access` relations.
+
 ## Notifications and settings
 
 - `notifications` (`src/modules/notifications`) holds an account's own `notifications` (a notice: its
   kind and the listing it is about, never a title, a number or ID data), `accountSettings` (defaults
-  until the first `updateSettings`; the language is janus's) and `pushSubscriptions` (endpoint and keys,
-  secrets of the device: never returned). Every operation is the signed-in account's own.
+  until the first `updateNotificationPreferences`; the language is janus's) and `pushSubscriptions`
+  (endpoint and keys, secrets of the device: never returned). Every operation is the signed-in
+  account's own. The GraphQL names are the house notify ones: `notices`, `markNoticesRead`,
+  `notificationPreferences`, `updateNotificationPreferences`, `subscribePush`, `unsubscribePush`
+  (the error codes keep their `notifications.errors.*` names).
+- A push subscription is keyed by `(iss, sub)` (`src/auth/identity.ts`: today `janus:rouvix` and the janus
+  account id; Clavix will supply the pair) and stores the id of the VAPID key it was made with. The
+  private key is a mounted file (`VAPID_PRIVATE_KEY_FILE`, uid 10001, mode 0600), never a variable.
 - The later slices tell an account something through `ctx.services.notifier.notify(accountId,
   { kind: MATCH | MESSAGE | CLAIM, listingId? })`, and nothing else: the words, the preview and the path
   are made inside. The notice is always recorded; the push and the e-mail copy go only when that event is
@@ -207,7 +221,7 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   rule and goes to a verified address only (`Account.email` and `emailVerifiedAt`, set by the sign-in).
   `notifications.schema.spec.ts` and `notify.service.spec.ts` hold it.
 - Web Push has no production adapter: no in-house package signs and encrypts a push, and the API writes no
-  cryptography. `VAPID_*` set in production stops the process; unset, `subscribePush` answers
+  cryptography. `VAPID_*` set in production stops the process (the private key is a file, `VAPID_PRIVATE_KEY_FILE`); unset, `subscribePush` answers
   `notifications.errors.push-unavailable`. A push endpoint must be an https URL of a named host
   (`isPushEndpoint`), ten browsers per account at most.
 

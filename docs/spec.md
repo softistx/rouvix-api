@@ -72,7 +72,7 @@ with a fake in specs.
 | `ObjectDescriber` | Claude through `@softistx/ai-anthropic` (`generateObject`)                                            | photos of objects only (§4.3)                                                        |
 | `Embedder`        | Ollama `nomic-embed-text` on the VPS through `@softistx/ai-ollama` (embeddings port, softistx/ai#205) | 768 dimensions                                                                       |
 | `Geocoder`        | Nominatim (OpenStreetMap), cached in Redis                                                            | place search and reverse geocoding; usage policy respected (1 req/s, own User-Agent) |
-| `PushSender`      | Web Push (VAPID keys from the environment)                                                            |                                                                                      |
+| `PushSender`      | Web Push (VAPID public key in the environment, private key from a mounted file)                       |                                                                                      |
 | `Throttle`        | `@softistx/redis`                                                                                     | fail closed for sign-in codes, open elsewhere                                        |
 | `Clock`           | system clock                                                                                          | passed to every job and rule                                                         |
 
@@ -203,10 +203,10 @@ embedding job. Usage of Claude counted per day; a daily cap from settings.
 
 ### 5.6 `notifications` and settings
 
-- In-app notices (`notifications` connection, `markRead`), Web Push
+- In-app notices (`notices` connection, `markNoticesRead`), Web Push
   (`subscribePush`, `unsubscribePush`), e-mail when verified. SMS carries the sign-in
   code only in v1 (SMS and WhatsApp alerts come later).
-- `Settings { locale, notifyMatch, notifyMessage, notifyClaim, notifyAlert, emailCopies, pushPreviews }`.
+- `NotificationPreferences { locale, notifyMatch, notifyMessage, notifyClaim, notifyAlert, emailCopies, pushPreviews }`.
   Push payloads carry no item detail unless previews are on.
 
 ### 5.7 `matching`
@@ -342,7 +342,7 @@ Daily jobs (worker, `Clock` passed in, idempotent, logged):
 - Phone OTP (fail closed throttles per phone, address and country), claim limits
   (§5.9), the report button on every listing, message and account, money-request
   detection and link blocking (§5.10), the trust score (§5.13), scam warnings.
-- Secrets (`idFields` key, VAPID, SMS and Claude keys) from the environment, never
+- Secrets (`idFields` key, VAPID private key file, SMS and Claude keys) from the environment, never
   returned. Selfies and ID originals live in a separate private bucket prefix, read only
   through an audited route.
 - ID photos never reach a remote service (§4); a spec fails if `ObjectDescriber` is

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { identityOf } from "@/auth/identity";
 import { mongo } from "@/config/db";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
@@ -23,7 +24,10 @@ async function recipient() {
   const settings = (input: Parameters<typeof me.services.settings.update>[1]) =>
     me.services.settings.update(me.viewer, input);
   const subscribe = (n: number) =>
-    me.services.subscriptions.subscribe(me.viewer.id, fakeSubscription(n));
+    me.services.subscriptions.subscribe(
+      identityOf(me.viewer.id),
+      fakeSubscription(n),
+    );
   const notify = async (
     event: Parameters<typeof me.services.notifier.notify>[1],
   ) => {

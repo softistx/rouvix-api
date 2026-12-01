@@ -2,6 +2,7 @@ import { trustProxy } from "@softistx/alxia";
 import { defineEnv } from "@softistx/alxia-env";
 import { z } from "zod";
 import { isPrivateServiceUrl } from "@/ocr/private-url";
+import { vapidKeyIdOf } from "./vapid";
 
 // A range or an address trustProxy accepts: it throws on any other.
 const isRange = (range: string) => {
@@ -198,9 +199,13 @@ const parsed = defineEnv({
         "not 32 bytes in base64",
       ),
   ),
-  // Web Push's VAPID keys (RFC 8292), all or none; none: push is off.
+  // Web Push's VAPID keys (RFC 8292), all or none; none: push is off and
+  // `subscribePush` answers `push-unavailable`. The private key is never a
+  // variable: `VAPID_PRIVATE_KEY_FILE` is the path of a mounted secret file
+  // (uid 10001, mode 0600) holding its base64url text (43 characters); the file
+  // is read once, here, and its key id is derived from the public key.
   VAPID_PUBLIC_KEY: optional(z.string().regex(/^[A-Za-z0-9_-]{87}$/)),
-  VAPID_PRIVATE_KEY: optional(z.string().regex(/^[A-Za-z0-9_-]{43}$/)),
+  VAPID_PRIVATE_KEY_FILE: optional(z.string().min(1)),
   VAPID_SUBJECT: optional(
     z.string().regex(/^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s/]+.*)$/),
   ),
@@ -221,7 +226,7 @@ if (s3Missing.length > 0 && s3Missing.length < s3Required.length) {
 
 const vapid = [
   "VAPID_PUBLIC_KEY",
-  "VAPID_PRIVATE_KEY",
+  "VAPID_PRIVATE_KEY_FILE",
   "VAPID_SUBJECT",
 ] as const;
 const vapidMissing = vapid.filter((name) => parsed[name] === undefined);
@@ -246,4 +251,13 @@ if (parsed.PROXY_SECRET !== undefined && parsed.TRUSTED_PROXIES !== undefined) {
   );
 }
 
-export const env = parsed;
+// The VAPID key pair's id and the proof its private key file reads: the file
+// must hold 43 base64url characters, or the process stops before it listens.
+// The key itself stays in its file; only its id (the first 16 characters of
+// the public key's sha256, base64url) reaches the rest of the app.
+const vapidKeyId =
+  parsed.VAPID_PUBLIC_KEY === undefined
+    ? null
+    : vapidKeyIdOf(parsed.VAPID_PUBLIC_KEY, parsed.VAPID_PRIVATE_KEY_FILE);
+
+export const env = { ...parsed, VAPID_KEY_ID: vapidKeyId };

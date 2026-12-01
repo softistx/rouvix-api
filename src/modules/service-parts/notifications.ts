@@ -18,11 +18,7 @@ export function notificationsServices(
 ) {
   const notices = new NoticesService(mongo, deps.now);
   const settings = new SettingsService(mongo, deps.auth, deps.now);
-  const subscriptions = new PushSubscriptions(
-    mongo,
-    deps.push.available,
-    deps.now,
-  );
+  const subscriptions = new PushSubscriptions(mongo, deps.push, deps.now);
   return {
     notices,
     settings,

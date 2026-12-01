@@ -4,10 +4,12 @@ import type { PushPayload, PushSender, PushTarget } from "./push";
 // leaves the process, so it is refused in production (src/config/push.ts). Only
 // the push service's host is printed, never the endpoint's path or the keys.
 export function logPushSender(
+  keyId: string | null,
   log: (line: string) => void = console.log,
 ): PushSender {
   return {
     available: true,
+    keyId,
     async send({ endpoint }: PushTarget, payload: PushPayload) {
       log(`[push] to ${new URL(endpoint).host}: ${JSON.stringify(payload)}`);
       return "sent";
@@ -19,6 +21,7 @@ export function logPushSender(
 export function disabledPushSender(): PushSender {
   return {
     available: false,
+    keyId: null,
     async send() {
       throw new Error("web push is not available");
     },
