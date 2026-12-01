@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { mongo } from "@/config/db";
 import { clearDatabase, resetConfig } from "~/db";
@@ -190,5 +191,28 @@ describe("partner organisations", () => {
     await service.dropPartner(partner._id);
     await service.dropPartner(partner._id);
     expect(await mongo.db.safePlaces.count({ orgId: partner._id })).toBe(0);
+  });
+
+  test("the place of an organisation that is not verified is hidden, and shows once it is", async () => {
+    const created = await mongo.as(randomUUID()).db.organisations.create({
+      name: "Mairie Test",
+      slug: "mairie-test-hidden",
+      kind: "TOWN_HALL",
+      city: "Douala",
+      countryCode: "CM",
+      verificationStatus: "REJECTED",
+    });
+    await service.syncPartner({ ...org(), _id: created._id });
+    const place = await mongo.db.safePlaces.findFirst({ orgId: created._id });
+    const hidden = await service.near(douala, { radiusM: 1000, first: 5 });
+    expect(hidden.map((n) => n.place.kind)).not.toContain("PARTNER_ORG");
+    expect(await service.find(place?._id as ObjectId)).toBeUndefined();
+    await mongo.db.organisations.raw.updateOne(
+      { _id: created._id },
+      { $set: { verificationStatus: "VERIFIED" } },
+    );
+    const shown = await service.near(douala, { radiusM: 1000, first: 5 });
+    expect(shown.map((n) => n.place.kind)).toContain("PARTNER_ORG");
+    expect(await service.find(place?._id as ObjectId)).toBeDefined();
   });
 });

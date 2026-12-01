@@ -31,6 +31,9 @@ export const reports = defineCollection({
     reason: z.string().trim().min(1).max(500),
     reporterId: accountId.nullable().default(null),
     reportedId: accountId.nullable().default(null),
+    // The organisation the target belongs to (an organisation, an
+    // organisation's listing): its agents never decide the report.
+    orgId: id().nullable().default(null),
     auto: z.boolean().default(false),
     conversationId: id().nullable().default(null),
     status: reportStatus.default("OPEN"),

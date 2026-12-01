@@ -40,6 +40,7 @@ export const reportsFromMessageReports = defineMigration({
               reason: row.reason,
               reporterId: row.reporterId,
               reportedId: row.reportedId,
+              orgId: null,
               auto: row.source === "auto",
               conversationId: row.conversationId,
               status: "OPEN",

@@ -4,7 +4,11 @@ import type { ListingsService } from "@/modules/listings";
 import type { NotifyService } from "@/modules/notifications";
 import type { OrganisationVerification } from "@/modules/organisations";
 import { invalidInput } from "@/shared/errors";
-import { accountNotFound, ownTarget, staffAccount } from "../moderation.errors";
+import {
+  accountNotFound,
+  ownAccount,
+  staffAccount,
+} from "../moderation.errors";
 import { noteIssues, reasonIssues } from "../moderation.rules";
 import { quietly } from "../moderation.utils";
 import type { AuditWriter } from "./audit-log.service";
@@ -36,7 +40,7 @@ export class ModerationService {
   // The report is answered without an action.
   async dismiss(moderator: Viewer, reportId: string, note: string | null) {
     const { reports, audit } = this.deps;
-    const report = await reports.require(reportId);
+    const report = await reports.requireFor(reportId, moderator);
     await reports.decide(report, "DISMISSED", moderator.id, note);
     await audit.record({
       actorId: moderator.id,
@@ -57,7 +61,7 @@ export class ModerationService {
     note: string | null,
   ) {
     const { reports, listings } = this.deps;
-    const report = await reports.require(reportId);
+    const report = await reports.requireFor(reportId, moderator);
     if (report.target !== "LISTING") {
       throw invalidInput([
         { path: "reportId", code: "validation.errors.invalid" },
@@ -70,7 +74,9 @@ export class ModerationService {
       await reports.reopen(report, moderator.id);
       throw error;
     }
-    await reports.closeOthers(report, moderator.id, note);
+    await quietly("close the other reports", () =>
+      reports.closeOthers(report, moderator.id, note),
+    );
     await this.afterUpheld(moderator, report, "listing.remove");
     return reports.require(reportId);
   }
@@ -87,7 +93,7 @@ export class ModerationService {
     if (issues.length > 0) throw invalidInput(issues);
     await this.assertSuspendable(moderator, input.accountId);
     const report = input.reportId
-      ? await reports.require(input.reportId)
+      ? await reports.requireFor(input.reportId, moderator)
       : null;
     if (report && report.reportedId !== input.accountId) {
       throw invalidInput([
@@ -169,7 +175,7 @@ export class ModerationService {
 
   // A moderator is not suspended by a moderator, nor oneself.
   private async assertSuspendable(moderator: Viewer, accountId: string) {
-    if (accountId === moderator.id) throw ownTarget();
+    if (accountId === moderator.id) throw ownAccount();
     const account = await this.deps.accounts.find(accountId);
     if (account === null) throw accountNotFound();
     if (await this.deps.access.isStaff(account)) throw staffAccount();

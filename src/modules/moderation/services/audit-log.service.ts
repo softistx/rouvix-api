@@ -2,6 +2,7 @@ import type { ReadDocumentOf } from "@softistx/mongo";
 import { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
 import type { Now } from "@/shared/dates";
+import { unavailable } from "@/shared/errors";
 import { toConnection } from "@/shared/pagination";
 import type { auditLog } from "../models";
 import { type PageRequest, quietly } from "../moderation.utils";
@@ -20,12 +21,13 @@ export interface AuditEntry {
 
 // What the other modules are given to write the log with: a record that
 // never throws.
-export type AuditWriter = Pick<AuditLog, "record">;
+export type AuditWriter = Pick<AuditLog, "record" | "recordRead">;
 
 // The append-only audit log (spec §5.13). It has `append`, which adds one
 // entry, and the reads; no method updates or deletes an entry, and its spec
 // keeps the source so. `record` is `append` for the side effects that follow
-// a main write: a failure is logged, never thrown.
+// a main write: a failure is logged, never thrown. `recordRead` is the one
+// that fails closed.
 export class AuditLog {
   constructor(
     private readonly mongo: AppMongo,
@@ -48,6 +50,19 @@ export class AuditLog {
 
   record(entry: AuditEntry) {
     return quietly(`audit ${entry.action}`, () => this.append(entry));
+  }
+
+  // The entry of a read of a sensitive file (a selfie, an ID photo, an
+  // organisation document): it fails closed. When the line cannot be written
+  // the read is refused (503), since a read nobody can account for is worse
+  // than a read that waits.
+  async recordRead(entry: AuditEntry) {
+    try {
+      await this.append(entry);
+    } catch (error) {
+      console.error(`audit ${entry.action} failed`, error);
+      throw unavailable();
+    }
   }
 
   // The newest entries first, for the moderators.

@@ -35,7 +35,7 @@ export class OrganisationMedia {
       (await access.isOrgAdmin(viewer, carrier._id)) ||
       (await access.isModerator(viewer));
     if (allowed) {
-      await this.options.audit.record({
+      await this.options.audit.recordRead({
         actorId: viewer.id,
         action: "document.read",
         targetType: "organisation",

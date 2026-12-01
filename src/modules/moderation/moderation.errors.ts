@@ -15,6 +15,8 @@ export const codes = defineCodes("moderation", [
   "already-suspended",
   "not-suspended",
   "staff-account",
+  "own-report",
+  "own-account",
 ]);
 
 // What a report names does not exist, or is not public: one answer, so a
@@ -53,3 +55,12 @@ export const notSuspended = () =>
 // role first.
 export const staffAccount = () =>
   fail("moderation.errors.staff-account", { status: 403 });
+
+// A report about the moderator, or about what the moderator's organisation
+// owns, is decided by another moderator.
+export const ownReport = () =>
+  fail("moderation.errors.own-report", { status: 403 });
+
+// A moderator does not suspend their own account.
+export const ownAccount = () =>
+  fail("moderation.errors.own-account", { status: 403 });

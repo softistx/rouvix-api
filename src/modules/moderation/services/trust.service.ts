@@ -43,7 +43,18 @@ export class TrustService implements TrustEvents, TrustScores {
 
   async scoreOf(accountId: string) {
     const stored = await this.mongo.db.trustScores.findOne({ accountId });
-    return stored?.score ?? (await this.recompute(accountId, {}));
+    if (stored === null) return this.recompute(accountId, {});
+    // The score ages with the account (its days count): one older than a day
+    // is recomputed from its counters and written back, the guarded write.
+    const now = this.deps.now();
+    if (now.getTime() - stored.updatedAt.getTime() <= DAY_MS) {
+      return stored.score;
+    }
+    const score = await this.recompute(accountId, stored);
+    await quietly(`trust refresh of ${accountId}`, () =>
+      this.store(accountId, stored, score, now),
+    );
+    return score;
   }
 
   async isLow(accountId: string) {
@@ -70,21 +81,37 @@ export class TrustService implements TrustEvents, TrustScores {
       );
       if (counters === null) return;
       const score = await this.recompute(accountId, counters);
-      // Written only while the counters are the ones the score came from: an
-      // event that landed meanwhile writes the score of its own, later, view.
-      await this.mongo.db.trustScores.raw.updateOne(
-        {
-          accountId,
-          handovers: counters.handovers,
-          failedProofs: counters.failedProofs,
-          upheldReports: counters.upheldReports,
-          suspensions: counters.suspensions,
-          reviewCount: counters.reviewCount,
-          reviewStars: counters.reviewStars,
-        },
-        { $set: { score, updatedAt: now } },
-      );
+      await this.store(accountId, counters, score, now);
     });
+  }
+
+  // Written only while the counters are the ones the score came from: an
+  // event that landed meanwhile writes the score of its own, later, view.
+  private async store(
+    accountId: string,
+    counters: {
+      handovers: number;
+      failedProofs: number;
+      upheldReports: number;
+      suspensions: number;
+      reviewCount: number;
+      reviewStars: number;
+    },
+    score: number,
+    now: Date,
+  ) {
+    await this.mongo.db.trustScores.raw.updateOne(
+      {
+        accountId,
+        handovers: counters.handovers,
+        failedProofs: counters.failedProofs,
+        upheldReports: counters.upheldReports,
+        suspensions: counters.suspensions,
+        reviewCount: counters.reviewCount,
+        reviewStars: counters.reviewStars,
+      },
+      { $set: { score, updatedAt: now } },
+    );
   }
 
   // The score the facts give, with the account's age read from janus; an

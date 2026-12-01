@@ -1,6 +1,10 @@
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import { requireReporter } from "../moderation.guards";
-import { adminOnlyServices, fileReport, moderatorServices } from "./support";
+import {
+  adminOnlyServices,
+  fileReport,
+  moderatorServices,
+  reporterServices,
+} from "./support";
 
 // Every operation calls its guard first: the signed-in reporter (counted
 // against the daily budget), a moderator, or the platform admin. Nothing a
@@ -9,8 +13,8 @@ import { adminOnlyServices, fileReport, moderatorServices } from "./support";
 export const moderationResolvers: Resolvers = {
   Query: {
     reports: async (_, { status, first, after }, ctx) => {
-      const { reports } = await moderatorServices(ctx);
-      return reports.queue(status ?? "OPEN", { first, after });
+      const { viewer, reports } = await moderatorServices(ctx);
+      return reports.queue(status ?? "OPEN", { first, after }, viewer);
     },
     verificationRequests: async (_, { first, after }, ctx) => {
       const { verification } = await moderatorServices(ctx);
@@ -27,7 +31,7 @@ export const moderationResolvers: Resolvers = {
   },
   Mutation: {
     report: async (_, { target, targetId, reason }, ctx) => {
-      const viewer = await requireReporter(ctx);
+      const { viewer } = await reporterServices(ctx);
       await fileReport(ctx, viewer, { target, targetId, reason });
       return true;
     },

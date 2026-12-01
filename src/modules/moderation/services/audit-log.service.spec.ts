@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mongo } from "@/config/db";
 import { clearDatabase } from "~/db";
+import { refusal } from "~/refusals";
 import { AuditLog } from "./audit-log.service";
 
 let clock: Date;
@@ -63,6 +64,38 @@ describe("record", () => {
       await broken.record({ actorId: MOD, action: "x.y", targetType: "t" }),
     ).toBe(false);
     console.error = quiet;
+  });
+});
+
+describe("recordRead", () => {
+  test("writes the entry, and fails closed with a 503 when it cannot", async () => {
+    await audit.recordRead({
+      actorId: MOD,
+      action: "selfie.read",
+      targetType: "claim",
+    });
+    expect(await mongo.db.auditLog.count({ action: "selfie.read" })).toBe(1);
+    const broken = new AuditLog(
+      {
+        db: {
+          auditLog: {
+            raw: { insertOne: () => Promise.reject(new Error("down")) },
+          },
+        },
+      } as never,
+      () => clock,
+    );
+    const quiet = console.error;
+    console.error = () => undefined;
+    const error = await refusal(
+      broken.recordRead({
+        actorId: MOD,
+        action: "selfie.read",
+        targetType: "claim",
+      }),
+    );
+    console.error = quiet;
+    expect(error.extensions["code"]).toBe("auth.errors.unavailable");
   });
 });
 

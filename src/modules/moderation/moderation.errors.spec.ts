@@ -4,6 +4,8 @@ import {
   alreadySuspended,
   codes,
   notSuspended,
+  ownAccount,
+  ownReport,
   ownTarget,
   reportNotFound,
   reportNotOpen,
@@ -25,6 +27,8 @@ describe("codes", () => {
       "moderation.errors.already-suspended",
       "moderation.errors.not-suspended",
       "moderation.errors.staff-account",
+      "moderation.errors.own-report",
+      "moderation.errors.own-account",
     ]);
   });
 });
@@ -40,6 +44,8 @@ describe("refusals", () => {
       [alreadySuspended(), "already-suspended", 409],
       [notSuspended(), "not-suspended", 409],
       [staffAccount(), "staff-account", 403],
+      [ownReport(), "own-report", 403],
+      [ownAccount(), "own-account", 403],
     ] as const;
     for (const [error, slug, status] of refusals) {
       expect(error.extensions["code"]).toBe(`moderation.errors.${slug}`);

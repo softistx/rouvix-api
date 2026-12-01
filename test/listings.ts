@@ -9,6 +9,7 @@ import {
   type ListingContent,
   PhotosService,
 } from "@/modules/listings/services";
+import { AuditLog } from "@/modules/moderation";
 import { textRanker } from "@/modules/search";
 import type { ImageRedactor } from "@/redactor";
 import type { AuthApp } from "~/auth";
@@ -41,6 +42,7 @@ export async function listingsAs(
     describer: kit.claude.describer,
     embedder: options.embedder ?? kit.ollama.embedder,
     claudeDailyCap: options.claudeDailyCap ?? 50,
+    audit: new AuditLog(mongo, () => new Date(kit.clock.now())),
     background: kit.auth.background,
     viewer,
   });

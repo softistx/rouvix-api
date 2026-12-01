@@ -3,12 +3,19 @@ import { requireModerator, requirePlatformAdmin } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { notParticipant, sideOf } from "../../conversations";
 import type { ReportTarget } from "../models";
+import { requireReporter } from "../moderation.guards";
 
 // The guard-then-services call of the moderators' operations: the moderator
 // (a platform admin is one), and the services they use.
 export async function moderatorServices(ctx: Context) {
   const viewer = await requireModerator(ctx);
   return { viewer, ...ctx.services };
+}
+
+// The signed-in reporter, counted against the daily budget.
+export async function reporterServices(ctx: Context) {
+  const viewer = await requireReporter(ctx);
+  return { viewer };
 }
 
 // The same for the platform admin's: naming and removing moderators.

@@ -5,6 +5,7 @@ import { AuditLog } from "@/modules/moderation";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
 import { listingsAs } from "~/listings";
+import { refusal } from "~/refusals";
 import { publishFound } from "~/search";
 import { ClaimMedia, MAX_SELFIE_VIEWS } from "./claim-media.service";
 
@@ -15,15 +16,27 @@ beforeEach(async () => {
   kit = authApp();
 });
 
+const brokenAudit = () =>
+  new AuditLog(
+    {
+      db: {
+        auditLog: {
+          raw: { insertOne: () => Promise.reject(new Error("down")) },
+        },
+      },
+    } as never,
+    () => new Date(),
+  );
+
 const KEY = "11111111-1111-4111-8111-111111111111";
 
-const mediaOf = (viewer: Viewer | null) =>
+const mediaOf = (viewer: Viewer | null, audit?: AuditLog) =>
   new ClaimMedia({
     viewer,
     access: { isOrgAgent: async () => false } as never,
     mongo,
     now: () => new Date(kit.clock.now()),
-    audit: new AuditLog(mongo, () => new Date(kit.clock.now())),
+    audit: audit ?? new AuditLog(mongo, () => new Date(kit.clock.now())),
   });
 
 async function selfieClaim(matched: boolean | null) {
@@ -50,6 +63,20 @@ describe("mayRead", () => {
     expect(await mongo.db.auditLog.find({}).toArray()).toMatchObject([
       { actorId: finder.viewer.id, action: "selfie.read", targetType: "claim" },
     ]);
+  });
+
+  test("a selfie read fails closed when the audit line cannot be written", async () => {
+    const { finder } = await selfieClaim(true);
+    const quiet = console.error;
+    console.error = () => undefined;
+    const error = await refusal(
+      mediaOf(finder.viewer, brokenAudit()).mayRead(KEY),
+    );
+    console.error = quiet;
+    expect(error.extensions["code"]).toBe("auth.errors.unavailable");
+    expect(
+      (await mongo.db.claims.findFirst({ selfieKey: KEY }))?.selfieViews,
+    ).toEqual([]);
   });
 
   test("the claimant, a visitor and a stranger read nothing", async () => {

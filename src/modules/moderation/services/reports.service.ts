@@ -9,6 +9,7 @@ import { invalidInput } from "@/shared/errors";
 import { toConnection } from "@/shared/pagination";
 import type { ReportStatus, ReportTarget, reports } from "../models";
 import {
+  ownReport,
   ownTarget,
   reportNotFound,
   reportNotOpen,
@@ -26,6 +27,7 @@ export interface NewReport {
   reason: string;
   reporterId: string | null;
   reportedId: string | null;
+  orgId?: ObjectId | null;
   auto: boolean;
   conversationId?: ObjectId | null;
 }
@@ -81,6 +83,7 @@ export class ReportsService {
         reason: report.reason,
         reporterId: report.reporterId,
         reportedId: report.reportedId,
+        orgId: report.orgId ?? null,
         auto: report.auto,
         conversationId: report.conversationId ?? null,
         status: "OPEN",
@@ -109,21 +112,42 @@ export class ReportsService {
       issues.push({ path: "target", code: "validation.errors.invalid" });
     }
     if (issues.length > 0) throw invalidInput(issues);
-    const reportedId = await this.reportedOf(viewer, input);
+    const { reportedId, orgId } = await this.reportedOf(viewer, input);
     await this.record({
       target: input.target,
       targetId: input.targetId,
       reason: input.reason.trim(),
       reporterId: viewer.id,
       reportedId,
+      orgId,
       auto: false,
     });
   }
 
+  // The report `moderator` may decide: one that is about them, or about an
+  // organisation they are an agent of, is `own-report` (another moderator's).
+  async requireFor(id: string, moderator: Viewer) {
+    const report = await this.require(id);
+    if (report.reportedId === moderator.id) throw ownReport();
+    const { orgId } = report;
+    if (
+      orgId !== null &&
+      (await this.deps.access.isOrgAgent(moderator, orgId))
+    ) {
+      throw ownReport();
+    }
+    return report;
+  }
+
   // The open reports (or those in `status`), oldest first for a queue that is
-  // worked from the top, newest first once handled.
-  async queue(status: ReportStatus, page: PageRequest) {
-    const filter = { status };
+  // worked from the top, newest first once handled. The moderator's own
+  // reports (about them, or an organisation they work for) are not in it.
+  async queue(status: ReportStatus, page: PageRequest, moderator: Viewer) {
+    const filter = {
+      status,
+      reportedId: { $ne: moderator.id },
+      orgId: { $nin: await this.orgsOf(moderator) },
+    };
     const [items, total] = await Promise.all([
       this.mongo.db.reports.paginateByCursor({
         filter,
@@ -135,6 +159,18 @@ export class ReportsService {
       this.mongo.db.reports.count(filter),
     ]);
     return toConnection(page.after, items, total);
+  }
+
+  // The organisations behind reports that the moderator is an agent of.
+  private async orgsOf(moderator: Viewer) {
+    const ids = await this.mongo.db.reports.raw.distinct("orgId", {
+      orgId: { $ne: null },
+    });
+    const own: ObjectId[] = [];
+    for (const orgId of ids as ObjectId[]) {
+      if (await this.deps.access.isOrgAgent(moderator, orgId)) own.push(orgId);
+    }
+    return own;
   }
 
   // The one conditional write OPEN to `status`, by `moderator`; the report as
@@ -212,13 +248,13 @@ export class ReportsService {
   private async reportedOf(
     viewer: Viewer,
     input: { target: ReportTarget; targetId: string },
-  ) {
+  ): Promise<{ reportedId: string | null; orgId: ObjectId | null }> {
     const { targets } = this.deps;
     const { target, targetId } = input;
     if (target === "ACCOUNT") {
       if (!(await targets.account(targetId))) throw targetNotFound();
       if (targetId === viewer.id) throw ownTarget();
-      return targetId;
+      return { reportedId: targetId, orgId: null };
     }
     if (!isObjectIdText(targetId)) throw targetNotFound();
     if (target === "ORGANISATION") {
@@ -228,11 +264,11 @@ export class ReportsService {
         new ObjectId(targetId),
       );
       if (own) throw ownTarget();
-      return null;
+      return { reportedId: null, orgId: new ObjectId(targetId) };
     }
     const listing = await targets.listing(targetId);
     if (listing === undefined) throw targetNotFound();
     if (await editsOwned(this.deps, viewer, listing)) throw ownTarget();
-    return listing.authorId;
+    return { reportedId: listing.authorId, orgId: listing.orgId };
   }
 }

@@ -76,3 +76,28 @@ describe("record", () => {
     console.error = quiet;
   });
 });
+
+describe("self-heal", () => {
+  test("a score older than a day is recomputed from its counters", async () => {
+    await trust.record(accountId, { kind: "handover" });
+    const old = new Date(Date.now() - 2 * 86_400_000);
+    // A stale, wrong score: the counters say one handover.
+    await mongo.db.trustScores.raw.updateOne(
+      { accountId },
+      { $set: { score: 3, updatedAt: old } },
+    );
+    expect(await trust.scoreOf(accountId)).toBe(TRUST_START + 5);
+    const stored = await mongo.db.trustScores.findOne({ accountId });
+    expect(stored?.score).toBe(TRUST_START + 5);
+    expect(stored?.updatedAt.getTime()).toBeGreaterThan(old.getTime());
+  });
+
+  test("a fresh score is read as stored", async () => {
+    await trust.record(accountId, { kind: "handover" });
+    await mongo.db.trustScores.raw.updateOne(
+      { accountId },
+      { $set: { score: 3 } },
+    );
+    expect(await trust.scoreOf(accountId)).toBe(3);
+  });
+});

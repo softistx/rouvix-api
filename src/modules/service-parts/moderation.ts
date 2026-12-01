@@ -5,7 +5,6 @@ import type { AccountsService } from "../accounts";
 import type { SafePlacesService } from "../config";
 import type { ListingsService } from "../listings";
 import {
-  AuditLog,
   ModerationService,
   ReportsService,
   SuspensionsService,
@@ -33,7 +32,7 @@ export function moderationServices(
   },
 ) {
   const access = janusAccess(deps.auth);
-  const audit = new AuditLog(mongo, deps.now);
+  const { audit } = deps;
   const trust = new TrustService(mongo, { auth: deps.auth, now: deps.now });
   const reports = new ReportsService(mongo, {
     access,

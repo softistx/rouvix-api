@@ -129,6 +129,31 @@ describe("create", () => {
     expect(await mongo.db.claims.count({})).toBe(3);
   });
 
+  test("a claimant below the trust limit has one open claim", async () => {
+    const finder = await listingsAs(kit, 1);
+    const claimant = await listingsAs(kit, 2);
+    await claimant.services.trust.record(claimant.viewer.id, {
+      kind: "suspension",
+    });
+    await claimant.services.trust.record(claimant.viewer.id, {
+      kind: "upheld-report",
+    });
+    expect(await claimant.services.trust.isLow(claimant.viewer.id)).toBe(true);
+    await claimant.services.claims.create(
+      claimant.viewer,
+      await foundBy(finder),
+      { answers: ["Z"] },
+    );
+    const error = await refusal(
+      claimant.services.claims.create(claimant.viewer, await foundBy(finder), {
+        answers: ["Z"],
+      }),
+    );
+    expect(error.extensions["code"]).toBe("claims.errors.limit");
+    expect(error.extensions["params"]).toEqual({ limit: 1 });
+    expect(await mongo.db.claims.count({})).toBe(1);
+  });
+
   test("a sixth claim in a day is daily-limit with the wait", async () => {
     const finder = await listingsAs(kit, 1);
     const claimant = await listingsAs(kit, 2);
@@ -240,7 +265,7 @@ describe("withdraw, decide and settle", () => {
     await mongo.db.claims.updateMany({ _id: claim._id }, { selfieKey: key });
     const deleted: string[] = [];
     const service = new ClaimsService(mongo, {
-      trust: { record: async () => undefined },
+      trust: { record: async () => undefined, isLow: async () => false },
       conversations: {
         open: async () => undefined as never,
         openedClaims: async () => new Set<string>(),

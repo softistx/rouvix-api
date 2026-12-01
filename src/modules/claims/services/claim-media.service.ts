@@ -37,6 +37,14 @@ export class ClaimMedia {
     ) {
       return false;
     }
+    // The read is also in the moderators' audit log, and fails closed: when
+    // the line cannot be written the read is refused.
+    await this.options.audit.recordRead({
+      actorId: viewer.id,
+      action: "selfie.read",
+      targetType: "claim",
+      targetId: claim._id.toHexString(),
+    });
     // One atomic push, the list cut to its last fifty: parallel reads each
     // leave their note.
     await mongo.as(viewer.id).db.claims.update(claim._id.toHexString(), {
@@ -46,14 +54,6 @@ export class ClaimMedia {
           $slice: -MAX_SELFIE_VIEWS,
         },
       },
-    });
-    // The read is also in the moderators'"'"' audit log; a failure there is
-    // logged and never refuses the read.
-    await this.options.audit.record({
-      actorId: viewer.id,
-      action: "selfie.read",
-      targetType: "claim",
-      targetId: claim._id.toHexString(),
     });
     return true;
   }

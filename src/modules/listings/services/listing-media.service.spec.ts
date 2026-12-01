@@ -7,6 +7,7 @@ import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
 import { listingsAs, lostContent, photoOf } from "~/listings";
+import { refusal } from "~/refusals";
 import { ListingMedia, UPLOADS_PER_HOUR } from "./listing-media.service";
 
 let kit: AuthApp;
@@ -16,13 +17,28 @@ beforeEach(async () => {
   kit = authApp();
 });
 
-const rulesFor = (viewer: ReturnType<typeof viewerOf> | null) =>
+const brokenAudit = () =>
+  new AuditLog(
+    {
+      db: {
+        auditLog: {
+          raw: { insertOne: () => Promise.reject(new Error("down")) },
+        },
+      },
+    } as never,
+    () => new Date(),
+  );
+
+const rulesFor = (
+  viewer: ReturnType<typeof viewerOf> | null,
+  audit?: AuditLog,
+) =>
   new ListingMedia({
     viewer,
     access: janusAccess(kit.auth),
     mongo,
     now: () => new Date(kit.clock.now()),
-    audit: new AuditLog(mongo, () => new Date(kit.clock.now())),
+    audit: audit ?? new AuditLog(mongo, () => new Date(kit.clock.now())),
   });
 const as = async (n: number) => {
   const person = await signedIn(kit, { phone: fakeE164(n) });
@@ -136,5 +152,13 @@ describe("mayRead", () => {
     expect(await rulesFor(null).mayRead(scan)).toBe(false);
     expect(await rulesFor(stranger.viewer).mayRead(scan)).toBe(false);
     expect(await rulesFor(me.viewer).mayRead(scan)).toBe(true);
+    // The editor's read of an ID photo fails closed without its audit line.
+    const quiet = console.error;
+    console.error = () => undefined;
+    const error = await refusal(
+      rulesFor(me.viewer, brokenAudit()).mayRead(scan),
+    );
+    console.error = quiet;
+    expect(error.extensions["code"]).toBe("auth.errors.unavailable");
   });
 });

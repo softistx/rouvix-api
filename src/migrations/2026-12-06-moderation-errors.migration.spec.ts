@@ -14,6 +14,8 @@ const created = [
   "moderation.errors.already-suspended",
   "moderation.errors.not-suspended",
   "moderation.errors.staff-account",
+  "moderation.errors.own-report",
+  "moderation.errors.own-account",
   "organisations.errors.verification-not-requested",
   "organisations.errors.verification-not-verified",
 ];

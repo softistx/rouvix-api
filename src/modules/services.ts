@@ -18,6 +18,7 @@ import {
   CountriesService,
   SafePlacesService,
 } from "./config";
+import type { AuditLog } from "./moderation";
 import type { ListingRanker } from "./search";
 import {
   accountServices,
@@ -38,6 +39,8 @@ export interface ServiceDeps {
   mongo: AppMongo;
   auth: Pick<Auth, "accounts" | "permissions">;
   now: Now;
+  // The one audit log of the process (the media routes write it too).
+  audit: AuditLog;
   // The ports the sign-in sends its code through and the notifications' mail
   // goes by, passed explicitly and never defaulted: the SMS provider and the
   // mailer.

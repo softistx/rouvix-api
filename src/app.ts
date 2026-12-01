@@ -29,6 +29,7 @@ import { noStoreMiddleware } from "./http/no-store";
 import { serverMailer } from "./mail/mailer";
 import { embeddingRanker } from "./modules/ai";
 import { ListingEmbeddings } from "./modules/listings";
+import { AuditLog } from "./modules/moderation";
 import { type ListingRanker, textRanker } from "./modules/search";
 import { cataloguesLoaded } from "./modules/translations";
 import type { Ocr } from "./ocr";
@@ -85,6 +86,7 @@ export function createApp(options: AppOptions = {}) {
   const cataloguesReady = options.catalogues ?? cataloguesLoaded;
   const now = options.now ?? (() => new Date());
   const access = options.access ?? janusAccess(auth);
+  const audit = new AuditLog(mongo, now);
   const deps = {
     mongo,
     auth,
@@ -101,6 +103,7 @@ export function createApp(options: AppOptions = {}) {
     describer,
     embedder,
     claudeDailyCap: options.claudeDailyCap ?? env.CLAUDE_DAILY_CAP,
+    audit,
     now,
   };
   return createBase({
@@ -114,7 +117,7 @@ export function createApp(options: AppOptions = {}) {
     .plugin(probes(cataloguesReady))
     .use("/graphql", noStoreMiddleware)
     .plugin((app) => graphql(app, graphqlOptions(deps, options.onUnexpected)))
-    .plugin(mediaApp({ mongo, access, now }, media))
+    .plugin(mediaApp({ mongo, access, now, audit }, media))
     .onStop(async () => {
       await mongo.close();
       await redis?.close();

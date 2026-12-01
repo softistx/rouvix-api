@@ -4,6 +4,7 @@ import type { Viewer } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { AuditLog } from "@/modules/moderation";
 import { clearDatabase } from "~/db";
+import { refusal } from "~/refusals";
 import { DOCUMENT_KIND } from "../organisations.media";
 import { OrganisationMedia } from "./organisation-media.service";
 
@@ -17,21 +18,35 @@ const uploader = viewer(crypto.randomUUID());
 const own = new ObjectId();
 const other = new ObjectId();
 const MOD = crypto.randomUUID();
+const OWN_ADMIN = crypto.randomUUID();
+const OTHER_ADMIN = crypto.randomUUID();
 
 // Admins of `own` only; `mod` is the moderator.
 const access = {
   isOrgAdmin: async (v: Viewer, id: ObjectId) =>
-    v.id === "own-admin"
+    v.id === OWN_ADMIN
       ? id.equals(own)
-      : v.id === "other-admin" && id.equals(other),
+      : v.id === OTHER_ADMIN && id.equals(other),
   isModerator: async (v: Viewer) => v.id === MOD,
 };
-const media = (v: Viewer | null) =>
+const brokenAudit = () =>
+  new AuditLog(
+    {
+      db: {
+        auditLog: {
+          raw: { insertOne: () => Promise.reject(new Error("down")) },
+        },
+      },
+    } as never,
+    () => new Date(),
+  );
+
+const media = (v: Viewer | null, audit?: AuditLog) =>
   new OrganisationMedia({
     viewer: v,
     access,
     mongo,
-    audit: new AuditLog(mongo, () => new Date()),
+    audit: audit ?? new AuditLog(mongo, () => new Date()),
   });
 
 beforeEach(async () => {
@@ -77,13 +92,13 @@ describe("mayRead", () => {
   test("once attached, the uploader no longer reads it; the organisation's admin and a moderator do", async () => {
     await attach();
     expect(await media(uploader).mayRead(KEY)).toBe(false);
-    expect(await media(viewer("own-admin")).mayRead(KEY)).toBe(true);
+    expect(await media(viewer(OWN_ADMIN)).mayRead(KEY)).toBe(true);
     expect(await media(viewer(MOD)).mayRead(KEY)).toBe(true);
   });
 
   test("an allowed read of an attached document is audited, a refusal is not", async () => {
     await attach();
-    await media(viewer("other-admin")).mayRead(KEY);
+    await media(viewer(OTHER_ADMIN)).mayRead(KEY);
     expect(await mongo.db.auditLog.count({})).toBe(0);
     await media(viewer(MOD)).mayRead(KEY);
     const [entry] = await mongo.db.auditLog.find({}).toArray();
@@ -95,9 +110,18 @@ describe("mayRead", () => {
     });
   });
 
+  test("a document read fails closed when the audit line cannot be written", async () => {
+    await attach();
+    const quiet = console.error;
+    console.error = () => undefined;
+    const error = await refusal(media(viewer(MOD), brokenAudit()).mayRead(KEY));
+    console.error = quiet;
+    expect(error.extensions["code"]).toBe("auth.errors.unavailable");
+  });
+
   test("another organisation's admin reads nothing", async () => {
     await attach();
-    expect(await media(viewer("other-admin")).mayRead(KEY)).toBe(false);
+    expect(await media(viewer(OTHER_ADMIN)).mayRead(KEY)).toBe(false);
   });
 
   test("a document of another kind is not read as an upload", async () => {

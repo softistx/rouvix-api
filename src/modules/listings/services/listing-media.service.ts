@@ -51,7 +51,7 @@ export class ListingMedia {
     }
     if (viewer !== null && (await editsOwned(this.options, viewer, listing))) {
       if (listing.documentType !== null) {
-        await this.options.audit.record({
+        await this.options.audit.recordRead({
           actorId: viewer.id,
           action: "id-photo.read",
           targetType: "listing",

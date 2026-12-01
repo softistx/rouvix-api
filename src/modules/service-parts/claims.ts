@@ -1,6 +1,6 @@
 import type { AppMongo } from "@/config/db";
 import { ClaimsService } from "../claims";
-import type { ConversationsService } from "../conversations";
+import type { ConversationsService, TrustScores } from "../conversations";
 import type { ListingsService } from "../listings";
 import type { TrustEvents } from "../moderation";
 import type { ServiceDeps } from "../services";
@@ -14,7 +14,7 @@ export function claimsServices(
   listings: ListingsService,
   notifier: ReturnType<typeof notificationsServices>["notifier"],
   conversations: ConversationsService,
-  trust: TrustEvents,
+  trust: TrustEvents & TrustScores,
 ) {
   return new ClaimsService(mongo, {
     listings,

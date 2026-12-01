@@ -229,6 +229,8 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   `TrustEvents` port is passed to claims, handovers and reviews explicitly, never defaulted.
 - The audit log (`auditLog`) has `append` and reads only, no update or delete. It notes the
   moderation actions, the platform admin's config changes, the register changes, and each read of a
-  claim selfie, an ID photo or an organisation document (a failed write is logged and the read goes
-  ahead). Moderators and the platform admin read it; moderators are named through janus roles
+  claim selfie, an ID photo or an organisation document. The split: those three reads fail closed
+  (`AuditLog.recordRead`, the read is refused with 503 when the line cannot be written); the
+  moderation, config and register entries fail open (`record`, a failed write is logged and the
+  action goes ahead). Moderators and the platform admin read it; moderators are named through janus roles
   (`addModerator`, `removeModerator`, `Access.setModerator`).

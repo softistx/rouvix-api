@@ -3,7 +3,10 @@ import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
 import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
-import type { ConversationsService } from "@/modules/conversations";
+import type {
+  ConversationsService,
+  TrustScores,
+} from "@/modules/conversations";
 import type { ListingDocument, ListingsService } from "@/modules/listings";
 import type { TrustEvents } from "@/modules/moderation";
 import type { NotifyService } from "@/modules/notifications";
@@ -39,7 +42,7 @@ export interface ClaimsDeps {
   conversations: Pick<ConversationsService, "open" | "openedClaims">;
   notifier: Pick<NotifyService, "notify">;
   // A failed proof weighs on the claimant's trust score (moderation's).
-  trust: TrustEvents;
+  trust: TrustEvents & Pick<TrustScores, "isLow">;
   vault: IdVault;
   bucket: Pick<MediaBucket, "delete">;
   background: { run(name: string, task: () => Promise<unknown>): void };
@@ -60,7 +63,7 @@ export class ClaimsService {
     private readonly mongo: AppMongo,
     private readonly deps: ClaimsDeps,
   ) {
-    this.limits = new ClaimLimits(mongo, deps.now);
+    this.limits = new ClaimLimits(mongo, deps.now, deps.trust);
   }
 
   find(id: string) {

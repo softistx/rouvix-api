@@ -79,8 +79,10 @@ export class SafePlacesService {
       kind?: SafePlaceKind | undefined;
     },
   ) {
+    const hidden = await this.unverifiedPartners();
     const found = await this.mongo.db.safePlaces.findMany({
       filter: {
+        orgId: { $nin: hidden },
         ...(options.countryCode && { countryCode: options.countryCode }),
         ...(options.kind && { kind: options.kind }),
         location: {
@@ -98,9 +100,16 @@ export class SafePlacesService {
     }));
   }
 
-  // One place of the platform, or undefined (an archived place is out too).
-  find(id: ObjectId) {
-    return this.mongo.db.safePlaces.findById(id);
+  // One place of the platform, or undefined (an archived place is out too, and
+  // so is a partner place whose organisation is not verified).
+  async find(id: ObjectId) {
+    const place = await this.mongo.db.safePlaces.findById(id);
+    if (place === undefined) return undefined;
+    return (await this.unverifiedPartners()).some((orgId) =>
+      orgId.equals(place.orgId ?? undefined),
+    )
+      ? undefined
+      : place;
   }
 
   async create(input: SafePlaceInput) {
@@ -165,6 +174,20 @@ export class SafePlacesService {
   // archived, and the flag can come back.
   async dropPartner(orgId: ObjectId) {
     await this.mongo.db.safePlaces.raw.deleteMany({ orgId });
+  }
+
+  // The organisations that still have a partner place but are not verified (a
+  // rejection or a revocation whose drop failed): the place is derived from the
+  // verified badge, so it reads as absent until the drop catches up.
+  private async unverifiedPartners() {
+    const ids = (await this.mongo.db.safePlaces.raw.distinct("orgId", {
+      orgId: { $ne: null },
+    })) as ObjectId[];
+    if (ids.length === 0) return [];
+    return (await this.mongo.db.organisations.raw.distinct("_id", {
+      _id: { $in: ids },
+      verificationStatus: { $ne: "VERIFIED" },
+    })) as ObjectId[];
   }
 
   private async assertCountry(code: string) {
