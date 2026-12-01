@@ -1,0 +1,15 @@
+{
+  "conversations.errors.not-participant": "Cette conversation est introuvable.",
+  "conversations.errors.blocked-content": "Les liens et les numéros de téléphone ne sont pas acceptés dans cette conversation. Échangez ici, restez sur la plateforme.",
+  "conversations.errors.blocked": "Cette conversation est bloquée : plus aucun message ne peut être envoyé.",
+  "handovers.errors.code-invalid": "Ce code n'est pas le bon. {remaining, plural, one {# essai restant} other {# essais restants}} pour cette remise.",
+  "handovers.errors.code-attempts": "Trop d'essais : cette remise n'accepte plus de code.",
+  "handovers.errors.not-agreed": "La remise n'est pas convenue, ou elle est déjà confirmée.",
+  "handovers.errors.not-proposed": "Aucune proposition de remise n'attend votre réponse.",
+  "handovers.errors.already-agreed": "Le lieu et l'heure ne peuvent plus changer : la remise est convenue.",
+  "handovers.errors.not-finder": "Seule la personne qui a trouvé l'objet peut faire cette action.",
+  "handovers.errors.not-claimant": "Seule la personne qui réclame l'objet peut faire cette action.",
+  "handovers.errors.not-confirmed": "L'avis est possible une fois la remise confirmée.",
+  "handovers.errors.review-closed": "Le délai de 14 jours pour donner un avis est passé.",
+  "handovers.errors.already-reviewed": "Vous avez déjà donné votre avis sur cette remise."
+}

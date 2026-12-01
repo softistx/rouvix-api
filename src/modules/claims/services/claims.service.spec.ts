@@ -240,6 +240,10 @@ describe("withdraw, decide and settle", () => {
     await mongo.db.claims.updateMany({ _id: claim._id }, { selfieKey: key });
     const deleted: string[] = [];
     const service = new ClaimsService(mongo, {
+      conversations: {
+        open: async () => undefined as never,
+        openedClaims: async () => new Set<string>(),
+      },
       listings: {
         find: (id) => mongo.db.listings.findById(id),
         markClaimed: async (viewer, id) => {
@@ -262,5 +266,43 @@ describe("withdraw, decide and settle", () => {
     expect(after.selfieKey).toBeNull();
     expect(deleted.length).toBe(1);
     expect(await mongo.db.listingUploads.findById(key)).toBeUndefined();
+  });
+
+  test("a chat that failed to open after an accept is opened by the next healChats, from either side", async () => {
+    const { finder, claimant, claim } = await waiting();
+    const real = finder.services.claims["deps"];
+    let failing = true;
+    const flaky = new ClaimsService(mongo, {
+      ...real,
+      conversations: {
+        open: async (finderId, accepted) => {
+          if (failing) throw new Error("mongo down");
+          return real.conversations.open(finderId, accepted);
+        },
+        openedClaims: (ids) => real.conversations.openedClaims(ids),
+      },
+    });
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      await flaky.decide(finder.viewer, claim, "ACCEPTED");
+    } finally {
+      console.error = original;
+    }
+    expect(await mongo.db.conversations.count({})).toBe(0);
+    failing = false;
+    await flaky.healChats(claimant.viewer);
+    const chats = await mongo.db.conversations.findMany({
+      filter: {},
+      limit: 5,
+    });
+    expect(chats).toHaveLength(1);
+    expect(chats[0]).toMatchObject({
+      finderId: finder.viewer.id,
+      claimantId: claimant.viewer.id,
+    });
+    await flaky.healChats(finder.viewer);
+    await flaky.healChats(claimant.viewer);
+    expect(await mongo.db.conversations.count({})).toBe(1);
   });
 });

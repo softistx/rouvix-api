@@ -22,7 +22,7 @@ export interface IdVault {
   // (the holder's name, the number's last characters): matching and the saved
   // alerts compare these, never the text.
   fieldHash(
-    kind: "holder" | "last4",
+    kind: "holder" | "last4" | "handover",
     countryCode: string,
     normalised: string,
   ): string;

@@ -59,6 +59,18 @@ export class MatchesService {
     }
   }
 
+  // The found listing was handed over: its pairs are claimed, once each
+  // (`claimedAt` keeps the first instant). A write failure is thrown: the
+  // handover's settle step logs it and goes on, with no retry (the retention
+  // sweep of softistx/rouvix-api#14 is where a missed pair is caught).
+  async settleFound(foundId: ObjectId): Promise<void> {
+    const now = this.now();
+    await this.mongo.db.matches.raw.updateMany(
+      { foundId, claimedAt: null },
+      { $set: { claimedAt: now, updatedAt: now } },
+    );
+  }
+
   // The pairs of a listing whose authors were not told yet (a run that stopped
   // or a notice that failed between the insert and `markTold`).
   untold(listingId: ObjectId): Promise<MatchDocument[]> {

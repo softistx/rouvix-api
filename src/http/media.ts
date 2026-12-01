@@ -2,11 +2,12 @@ import { definePlugin } from "@softistx/alxia";
 import { type MediaBucket, mediaRoutes } from "@softistx/alxia-media";
 import type { Access, Viewer } from "../auth/access";
 import type { AppMongo } from "../config/db";
+import { ClaimMedia, claimKinds } from "../modules/claims";
 import {
-  ClaimMedia,
-  claimKinds,
-  type SelfieRequirements,
-} from "../modules/claims";
+  type ChatMediaRequirements,
+  ConversationMedia,
+  conversationKinds,
+} from "../modules/conversations";
 import { ListingMedia, listingKinds } from "../modules/listings";
 import type { Now } from "../shared/dates";
 import { requireClientMiddleware } from "./csrf";
@@ -35,16 +36,20 @@ export const mediaApp = (
         return {
           listingMedia: new ListingMedia(options),
           claimMedia: new ClaimMedia(options),
+          conversationMedia: new ConversationMedia(options),
         };
       })
       .plugin(
-        mediaRoutes<SelfieRequirements>([...listingKinds, ...claimKinds], {
-          bucket,
-          prefix: MEDIA_PREFIX,
-          uploaded: async (uploaded, { listingMedia }) => {
-            await listingMedia.recordUpload(uploaded);
-            return { key: uploaded.key };
+        mediaRoutes<ChatMediaRequirements>(
+          [...listingKinds, ...claimKinds, ...conversationKinds],
+          {
+            bucket,
+            prefix: MEDIA_PREFIX,
+            uploaded: async (uploaded, { listingMedia }) => {
+              await listingMedia.recordUpload(uploaded);
+              return { key: uploaded.key };
+            },
           },
-        }),
+        ),
       ),
   );

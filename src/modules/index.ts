@@ -3,6 +3,8 @@ import { ai } from "./ai";
 import { alerts } from "./alerts";
 import { claims } from "./claims";
 import { config } from "./config";
+import { conversations } from "./conversations";
+import { handovers } from "./handovers";
 import { listings } from "./listings";
 import { matching } from "./matching";
 import { notifications } from "./notifications";
@@ -17,6 +19,8 @@ export const resolvers = [
   alerts,
   claims,
   config,
+  conversations,
+  handovers,
   listings,
   matching,
   notifications,

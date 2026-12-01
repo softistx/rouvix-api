@@ -11,7 +11,11 @@
 // `alertHits` are platform data too: a match is the pair of two listings (read
 // through the listing's side), the settings one document, an alert its
 // account's own (`ownerId`). The claims' `claims` are a claimant's own
-// (`claimantId`), read for a listing by its editors. The listings' `listings` and `listingUploads`
+// (`claimantId`), read for a listing by its editors. The conversations'
+// `conversations`, `messages` and `messageReports` belong to the two sides of
+// a claim (`finderId`, `claimantId`; a report's `reporterId` and `reportedId`),
+// the handovers' `handovers`, `handoverAttempts` and `reviews` to the same two
+// accounts (the attempts are the code's lock, keyed by `handoverId`). The listings' `listings` and `listingUploads`
 // are platform data too: an account's own, owned by its author (`authorId`), with
 // an optional `orgId` for an organisation's register (not a tenant field). The notifications' `notifications`,
 // `accountSettings` and `pushSubscriptions` are an account's own (`accountId`). `organisations` is the tenant itself; every
@@ -22,6 +26,16 @@ export { aiUsage } from "./ai/models";
 export { alertHits, savedAlerts } from "./alerts/models";
 export { claimAttempts, claims } from "./claims/models";
 export { categories, countries, safePlaces } from "./config/models";
+export {
+  conversations,
+  messageReports,
+  messages,
+} from "./conversations/models";
+export {
+  handoverAttempts,
+  handovers,
+  reviews,
+} from "./handovers/models";
 export { listings, listingUploads } from "./listings/models";
 export { matches, matchingSettings } from "./matching/models";
 export {

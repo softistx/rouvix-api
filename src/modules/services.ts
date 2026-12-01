@@ -13,22 +13,17 @@ import type { Background } from "@/shared/background";
 import type { Now } from "@/shared/dates";
 import type { SmsSender } from "@/sms";
 import type { IdVault } from "@/vault";
-import { AccountsService, ProfileService, SignInService } from "./accounts";
 import { EmbeddingsService } from "./ai";
 import {
   CategoriesService,
   CountriesService,
   GeocodingService,
-  SafePlacesService,
 } from "./config";
 import { ListingEmbeddings, ListingsService } from "./listings";
-import {
-  MembersService,
-  OrganisationRelations,
-  OrganisationsService,
-} from "./organisations";
 import { type ListingRanker, MapService, SearchService } from "./search";
 import {
+  accountServices,
+  chatServices,
   claimsServices,
   matchingServices,
   notificationsServices,
@@ -75,7 +70,6 @@ export interface ServiceDeps {
 export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const { viewer, ...rest } = deps;
   const mongo = viewer ? rest.mongo.as(viewer.id) : rest.mongo;
-  const relations = new OrganisationRelations(rest.auth);
   const countries = new CountriesService(mongo);
   const categories = new CategoriesService(mongo);
   const pause = (ms: number) =>
@@ -88,7 +82,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const indexing = {
     index: async (id: string) => {
       await embeddings.index(id);
-      await matching.run(id);
+      await matching.matching.run(id);
     },
   };
   const listings = new ListingsService(mongo, {
@@ -109,14 +103,26 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const notifications = notificationsServices(mongo, rest, (id) =>
     listings.find(id.toHexString()),
   );
-  const claims = claimsServices(mongo, rest, listings, notifications.notifier);
-  const { matches, matching, matchingSettings, alerts } = matchingServices(
+  const chat = chatServices(mongo, rest, {
+    countries,
+    listings,
+    matches: () => matching.matches,
+    notifier: notifications.notifier,
+  });
+  const claims = claimsServices(
+    mongo,
+    rest,
+    listings,
+    notifications.notifier,
+    chat.conversations,
+  );
+  const matching = matchingServices(
     mongo,
     rest,
     listings,
     notifications.notifier,
   );
-  const { remotePhotos, suggestions } = suggestionServices(mongo, rest, {
+  const suggestions = suggestionServices(mongo, rest, {
     countries,
     categories,
     photos,
@@ -124,30 +130,18 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   });
   return {
     ...notifications,
-    matches,
-    matching,
-    matchingSettings,
-    alerts,
+    ...matching,
+    ...chat,
+    ...suggestions,
     claims,
     countries,
     categories,
     photos,
     listings,
-    remotePhotos,
-    suggestions,
     search: new SearchService(mongo, { now: rest.now, ranker: rest.ranker }),
     map: new MapService(mongo, { now: rest.now }),
-    safePlaces: new SafePlacesService(mongo, countries),
     geocoding: new GeocodingService(rest.geocoder),
-    accounts: new AccountsService(rest.auth),
-    signIn: new SignInService(rest.auth, {
-      sms: rest.sms,
-      background: rest.background,
-      now: rest.now,
-    }),
-    profile: new ProfileService(rest.auth),
-    organisations: new OrganisationsService(mongo, rest.auth, relations),
-    members: new MembersService(mongo, relations, rest.now),
+    ...accountServices(mongo, rest),
   };
 }
 

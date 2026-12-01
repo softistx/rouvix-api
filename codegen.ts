@@ -47,6 +47,11 @@ const config: CodegenConfig = {
           MatchingSettings: "@/modules/matching#MatchTuning",
           Claim: "@/modules/claims#ClaimDocument",
           ClaimReview: "@/modules/claims#ClaimDocument",
+          // The chat and the handover, from their documents.
+          Conversation: "@/modules/conversations#ConversationDocument",
+          Message: "@/modules/conversations#MessageDocument",
+          Handover: "@/modules/handovers#HandoverDocument",
+          Review: "@/modules/handovers#ReviewDocument",
           SavedAlert: "@/modules/alerts#AlertDocument",
           // A notice from its document; the settings as the service views them.
           Notification: "@/modules/notifications#NotificationDocument",

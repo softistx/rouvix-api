@@ -1,0 +1,62 @@
+import { describe, expect, test } from "bun:test";
+import {
+  type GraphQLNamedType,
+  type GraphQLObjectType,
+  getNamedType,
+  isObjectType,
+} from "graphql";
+import { schema } from "@/http/schema";
+
+// The leak spec of the handover (spec §5.11, §8): the code is shown once in
+// the acceptance, never on the handover, and nothing names the two accounts.
+const reachable = (root: string) => {
+  const seen = new Map<string, GraphQLObjectType>();
+  const walk = (type: GraphQLNamedType) => {
+    if (!isObjectType(type) || seen.has(type.name)) return;
+    seen.set(type.name, type);
+    for (const field of Object.values(type.getFields()))
+      walk(getNamedType(field.type));
+  };
+  walk(schema.getType(root) as GraphQLNamedType);
+  return seen;
+};
+
+const fieldsOf = (name: string) =>
+  Object.keys((schema.getType(name) as GraphQLObjectType).getFields()).sort();
+
+const leaks = (roots: string[], banned: RegExp) =>
+  roots.flatMap((root) =>
+    [...reachable(root).values()].flatMap((type) =>
+      Object.keys(type.getFields())
+        .filter((name) => banned.test(name))
+        .map((name) => `${type.name}.${name}`),
+    ),
+  );
+
+describe("what a handover returns", () => {
+  test("the handover shows a place, a time and its state", () => {
+    expect(fieldsOf("Handover")).toEqual([
+      "agreedAt",
+      "at",
+      "confirmedAt",
+      "id",
+      "placeCity",
+      "placeName",
+      "reviews",
+      "status",
+    ]);
+  });
+
+  test("only the acceptance carries the code, once", () => {
+    expect(fieldsOf("HandoverAcceptance")).toEqual(["code", "handover"]);
+    expect(leaks(["Handover", "Review"], /^(code|codeHash)$/)).toEqual([]);
+  });
+
+  test("nothing reachable names an account, a hash or a phone", () => {
+    const banned =
+      /^(finderId|claimantId|accountId|fromId|toId|authorId|codeHash|phone|phoneNumber|e164|safePlaceId|claimId)$/;
+    expect(leaks(["Handover", "HandoverAcceptance", "Review"], banned)).toEqual(
+      [],
+    );
+  });
+});

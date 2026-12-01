@@ -81,6 +81,12 @@ export class ListingsService {
     return listing?.status === "REMOVED" ? undefined : listing;
   }
 
+  // The upload row of a media key (who made it, of which kind), for the
+  // modules that attach an upload of their own kind to a record.
+  upload(key: string) {
+    return this.mongo.db.listingUploads.findById(key);
+  }
+
   // Whether a media key is the photo of an ID document, or one the OCR found
   // ID-like: what the remote photo guard refuses to send (src/modules/ai).
   async isIdPhoto(key: string): Promise<boolean> {

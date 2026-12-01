@@ -62,6 +62,34 @@ export const limits = {
     per: 86_400_000,
     burst: 6,
   }),
+  // The messages one account sends: 120 an hour, 15 at once. A scammer's
+  // first move is a flood of the same message to every finder, so the hour
+  // is the bound and the burst the guard against a script (spec §5.10).
+  "message-write": defineRateLimit({
+    name: "message-write",
+    key: (p: { key: string }) => p.key,
+    limit: 120,
+    per: 3_600_000,
+    burst: 15,
+  }),
+  // The message reports one account files: 30 a day, 10 at once. A report is
+  // cheap to file and can be aimed at one person, so the day is the bound.
+  "report-write": defineRateLimit({
+    name: "report-write",
+    key: (p: { key: string }) => p.key,
+    limit: 30,
+    per: 86_400_000,
+    burst: 10,
+  }),
+  // The handover codes one claimant reissues: 10 a day, 5 at once. A new code
+  // resets the five tries, so reissuing must stay rare.
+  "handover-write": defineRateLimit({
+    name: "handover-write",
+    key: (p: { key: string }) => p.key,
+    limit: 10,
+    per: 86_400_000,
+    burst: 5,
+  }),
 };
 
 // The scopes that refuse when the counter cannot answer.
@@ -71,6 +99,9 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "sign-in-confirm",
   "alert-write",
   "claim-write",
+  "message-write",
+  "report-write",
+  "handover-write",
 ]);
 // What a refused-for-an-outage call is told to wait, in seconds.
 const OUTAGE_WAIT = 30;
@@ -128,5 +159,8 @@ export function boundCounters(
     "sign-in-confirm": bindRateLimit(client, limits["sign-in-confirm"]),
     "alert-write": bindRateLimit(client, limits["alert-write"]),
     "claim-write": bindRateLimit(client, limits["claim-write"]),
+    "message-write": bindRateLimit(client, limits["message-write"]),
+    "report-write": bindRateLimit(client, limits["report-write"]),
+    "handover-write": bindRateLimit(client, limits["handover-write"]),
   };
 }

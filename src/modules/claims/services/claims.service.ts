@@ -2,6 +2,7 @@ import { type MediaBucket, mediaObjectKey } from "@softistx/alxia-media";
 import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
+import type { ConversationsService } from "@/modules/conversations";
 import type { ListingDocument, ListingsService } from "@/modules/listings";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
@@ -32,6 +33,8 @@ export type ClaimDocument = ReadDocumentOf<typeof claims>;
 
 export interface ClaimsDeps {
   listings: Pick<ListingsService, "markClaimed" | "find">;
+  // The chat opened for an accepted claim (spec §5.10).
+  conversations: Pick<ConversationsService, "open" | "openedClaims">;
   notifier: Pick<NotifyService, "notify">;
   vault: IdVault;
   bucket: Pick<MediaBucket, "delete">;
@@ -155,9 +158,59 @@ export class ClaimsService {
         await this.reopen(claim);
         throw error;
       }
+      await this.openChat(viewer, decided);
     }
     this.tell(claim.claimantId, listingId);
     return decided;
+  }
+
+  // The conversation of an accepted claim. A failure is logged: the claim is
+  // accepted, and `healChats` opens the chat at the next time either side
+  // lists its conversations or opens one.
+  private async openChat(viewer: Viewer, claim: ClaimDocument) {
+    try {
+      await this.deps.conversations.open(viewer.id, claim);
+    } catch (error) {
+      console.error(
+        `rouvix-api: chat of claim ${claim._id} not opened:`,
+        error,
+      );
+    }
+  }
+
+  // Opens the chat of every accepted claim of the viewer (as claimant, or as
+  // the account that accepted it) that has none: a failed opening after an
+  // accept heals here, and `open` is idempotent through its `claimId` index.
+  // A failure is logged, never thrown at the reader.
+  async healChats(viewer: Viewer) {
+    const accepted = await this.mongo.db.claims.findMany({
+      filter: {
+        $or: [
+          { claimantId: viewer.id, status: "ACCEPTED" },
+          { decidedBy: viewer.id, status: "ACCEPTED" },
+        ],
+      },
+      limit: 50,
+      sort: { createdAt: -1 },
+    });
+    if (accepted.length === 0) return;
+    const opened = await this.deps.conversations.openedClaims(
+      accepted.map((claim) => claim._id),
+    );
+    for (const claim of accepted) {
+      if (opened.has(claim._id.toHexString())) continue;
+      const finderId =
+        claim.claimantId === viewer.id ? claim.decidedBy : viewer.id;
+      if (finderId === null || finderId === claim.claimantId) continue;
+      try {
+        await this.deps.conversations.open(finderId, claim);
+      } catch (error) {
+        console.error(
+          `rouvix-api: chat of claim ${claim._id} not healed:`,
+          error,
+        );
+      }
+    }
   }
 
   // A listing that closes or is taken down: every selfie goes, and the claims
@@ -198,6 +251,7 @@ export class ClaimsService {
       {
         status,
         decidedAt: this.deps.now(),
+        decidedBy: viewer.id,
         ...(status !== "ACCEPTED" && { selfieKey: null }),
       },
     );
