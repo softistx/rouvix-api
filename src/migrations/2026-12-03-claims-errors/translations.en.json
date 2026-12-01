@@ -1,0 +1,11 @@
+{
+  "claims.errors.own-listing": "You cannot claim your own listing.",
+  "claims.errors.limit": "You can have {limit, plural, one {# claim} other {# claims}} waiting at most. Withdraw one to make another.",
+  "claims.errors.daily-limit": "Too many claims today: try again in {minutes, plural, one {# minute} other {# minutes}}.",
+  "claims.errors.locked": "Too many failed checks: you can no longer claim this item.",
+  "claims.errors.proof-failed": "The characters do not match. {remaining, plural, one {# try} other {# tries}} left on this item.",
+  "claims.errors.not-open": "This item can no longer be claimed.",
+  "claims.errors.already-claimed": "You already have a claim on this item.",
+  "claims.errors.claim-not-found": "This claim does not exist.",
+  "claims.errors.not-pending": "This claim has already been decided."
+}

@@ -84,6 +84,7 @@ describe("the collections", () => {
       "aiUsage",
       "alertHits",
       "categories",
+      "claims",
       "countries",
       "listingUploads",
       "listings",
@@ -103,12 +104,13 @@ describe("the collections", () => {
     expect(isTenantOwned(collections.listings, "organisationId")).toBe(false);
     expect(isTenantOwned(collections.safePlaces, "organisationId")).toBe(false);
     expect(isTenantOwned(collections.aiUsage, "organisationId")).toBe(false);
-    // An account's own notices, settings and push subscriptions are platform
+    // An account's own notices, settings, push subscriptions and claims are platform
     // data keyed by the account, never an organisation's.
     for (const own of [
       collections.notifications,
       collections.accountSettings,
       collections.pushSubscriptions,
+      collections.claims,
     ]) {
       expect(isTenantOwned(own, "organisationId")).toBe(false);
     }

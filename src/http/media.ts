@@ -2,6 +2,8 @@ import { definePlugin } from "@softistx/alxia";
 import { type MediaBucket, mediaRoutes } from "@softistx/alxia-media";
 import type { Access, Viewer } from "../auth/access";
 import type { AppMongo } from "../config/db";
+import { ClaimMedia, claimKinds } from "../modules/claims";
+import type { SelfieRequirements } from "../modules/claims/claims.media";
 import { ListingMedia, listingKinds } from "../modules/listings";
 import type { Now } from "../shared/dates";
 import { requireClientMiddleware } from "./csrf";
@@ -20,16 +22,20 @@ export const mediaApp = (
   definePlugin<{ viewer: Viewer | null }>()((app) =>
     app
       .use(MEDIA_PREFIX, requireClientMiddleware)
-      .derive(({ viewer }) => ({
-        listingMedia: new ListingMedia({
+      .derive(({ viewer }) => {
+        const options = {
           viewer,
           access: deps.access,
           mongo: deps.mongo,
           now: deps.now,
-        }),
-      }))
+        };
+        return {
+          listingMedia: new ListingMedia(options),
+          claimMedia: new ClaimMedia(options),
+        };
+      })
       .plugin(
-        mediaRoutes(listingKinds, {
+        mediaRoutes<SelfieRequirements>([...listingKinds, ...claimKinds], {
           bucket,
           prefix: MEDIA_PREFIX,
           uploaded: async (uploaded, { listingMedia }) => {

@@ -29,6 +29,7 @@ import {
 } from "./organisations";
 import { type ListingRanker, MapService, SearchService } from "./search";
 import {
+  claimsServices,
   matchingServices,
   notificationsServices,
   photoServices,
@@ -97,6 +98,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     now: rest.now,
     background: rest.background,
     indexing,
+    claims: { settle: (id) => claims.settle(id) },
   });
   const embeddings = new EmbeddingsService({
     embedder: rest.embedder,
@@ -107,6 +109,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const notifications = notificationsServices(mongo, rest, (id) =>
     listings.find(id.toHexString()),
   );
+  const claims = claimsServices(mongo, rest, listings, notifications.notifier);
   const { matches, matching, matchingSettings, alerts } = matchingServices(
     mongo,
     rest,
@@ -125,6 +128,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     matching,
     matchingSettings,
     alerts,
+    claims,
     countries,
     categories,
     photos,
