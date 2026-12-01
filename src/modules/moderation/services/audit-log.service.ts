@@ -50,7 +50,9 @@ export class AuditLog {
   }
 
   record(entry: AuditEntry) {
-    return quietly(`audit ${entry.action}`, () => this.append(entry));
+    return quietly(`moderation audit ${entry.action}`, () =>
+      this.append(entry),
+    );
   }
 
   // The entry of a read of a sensitive file (a selfie, an ID photo, an

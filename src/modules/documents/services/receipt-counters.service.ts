@@ -30,7 +30,8 @@ export class ReceiptCounters {
           },
           { upsert: true, returnDocument: "after" },
         );
-        return row?.last ?? 1;
+        if (!row) throw new Error("receipt counter upsert returned no row");
+        return row.last;
       } catch (error) {
         if (!isDuplicate(error) || attempt >= TRIES) throw error;
       }

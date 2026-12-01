@@ -88,7 +88,7 @@ export class OrganisationVerification {
   // logged, and the place reads as absent meanwhile (`SafePlacesService` hides
   // the place of an organisation that is not verified).
   private dropPartner(id: string) {
-    return quietly("drop the partner place", () =>
+    return quietly("moderation drop the partner place", () =>
       this.deps.safePlaces.dropPartner(new ObjectId(id)),
     );
   }

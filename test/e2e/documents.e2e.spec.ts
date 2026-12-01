@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mongo } from "@/config/db";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase, resetConfig } from "~/db";
 import { graphql } from "~/generated/graphql";
-import { listingsAs, lostContent } from "~/listings";
+import { listingsAs, lostContent, photoOf } from "~/listings";
+import { FAKE_CNI, fakeCniLines } from "~/ocr";
 import { memoryThrottle } from "~/throttle";
 
 // The loss receipt, its public check and the poster (spec §5.14, §8).
@@ -132,5 +134,48 @@ describe("posterData", () => {
     const text = JSON.stringify(poster);
     for (const secret of [me.viewer.id, "4.05123", "9.70456", "+237"])
       expect(text).not.toContain(secret);
+  });
+});
+
+describe("a lost ID document", () => {
+  test("neither the receipt nor the poster carries the full number or the holder", async () => {
+    kit.ocr.answer(fakeCniLines());
+    const me = await listingsAs(kit);
+    const key = await photoOf(kit, me.token);
+    const declared = await me.listings.declare(
+      me.viewer,
+      {
+        ...lostContent({
+          categoryKey: "DOCUMENT",
+          documentType: "CNI",
+          title: "CNI perdue",
+          photoKeys: [key],
+        }),
+        kind: "LOST",
+        publish: true,
+      },
+      null,
+    );
+    await kit.auth.background.settled();
+    const listingId = declared._id.toHexString();
+    const receipt = await kit
+      .client(me.token)
+      .query(RECEIPT, { variables: { listingId } });
+    expect(receipt.errors).toBeUndefined();
+    const poster = await kit
+      .client()
+      .query(POSTER, { variables: { listingId } });
+    expect(poster.errors).toBeUndefined();
+    const stored = await mongo.db.receipts.findFirst({
+      listingId: declared._id,
+    });
+    const everything = JSON.stringify([receipt, poster, stored?.facts]);
+    for (const secret of [
+      FAKE_CNI.number,
+      FAKE_CNI.surname,
+      FAKE_CNI.givenNames,
+      key,
+    ])
+      expect(everything).not.toContain(secret);
   });
 });
