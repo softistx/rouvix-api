@@ -2,7 +2,18 @@ import type { AppMongo } from "@/config/db";
 import { RemotePhotoGuard, SuggestionsService, UsageService } from "./ai";
 import { AlertChecksService, AlertsService } from "./alerts";
 import { ClaimsService } from "./claims";
-import type { CategoriesService, CountriesService } from "./config";
+import type {
+  CategoriesService,
+  CountriesService,
+  SafePlacesService,
+} from "./config";
+import {
+  ConversationsService,
+  janusDirectory,
+  janusTrustScores,
+  LOW_TRUST,
+} from "./conversations";
+import { HandoversService, ReviewsService } from "./handovers";
 import {
   IdDocumentsService,
   type ListingsService,
@@ -91,9 +102,11 @@ export function claimsServices(
   deps: ServiceDeps,
   listings: ListingsService,
   notifier: ReturnType<typeof notificationsServices>["notifier"],
+  conversations: ConversationsService,
 ) {
   return new ClaimsService(mongo, {
     listings,
+    conversations,
     notifier,
     vault: deps.vault,
     bucket: deps.media,
@@ -152,4 +165,45 @@ export function photoServices(
     pause,
   });
   return new PhotosService(mongo, deps.media, documents, pause);
+}
+
+// The chat of an accepted claim, masked: display names and trust come from
+// janus through ports.
+export function conversationsServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  notifier: ReturnType<typeof notificationsServices>["notifier"],
+) {
+  return new ConversationsService(mongo, {
+    directory: janusDirectory(deps.auth),
+    trust: janusTrustScores(deps.auth, LOW_TRUST),
+    notifier,
+    background: deps.background,
+    now: deps.now,
+  });
+}
+
+// The handover of a conversation's item and the reviews that follow it.
+export function handoversServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  parts: {
+    safePlaces: SafePlacesService;
+    listings: ListingsService;
+    matches: MatchesService;
+    notifier: ReturnType<typeof notificationsServices>["notifier"];
+  },
+) {
+  return {
+    handovers: new HandoversService(mongo, {
+      ...parts,
+      background: deps.background,
+      vault: deps.vault,
+      now: deps.now,
+    }),
+    reviews: new ReviewsService(mongo, {
+      directory: janusDirectory(deps.auth),
+      now: deps.now,
+    }),
+  };
 }

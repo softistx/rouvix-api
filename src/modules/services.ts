@@ -30,6 +30,8 @@ import {
 import { type ListingRanker, MapService, SearchService } from "./search";
 import {
   claimsServices,
+  conversationsServices,
+  handoversServices,
   matchingServices,
   notificationsServices,
   photoServices,
@@ -109,13 +111,31 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const notifications = notificationsServices(mongo, rest, (id) =>
     listings.find(id.toHexString()),
   );
-  const claims = claimsServices(mongo, rest, listings, notifications.notifier);
+  const conversations = conversationsServices(
+    mongo,
+    rest,
+    notifications.notifier,
+  );
+  const claims = claimsServices(
+    mongo,
+    rest,
+    listings,
+    notifications.notifier,
+    conversations,
+  );
   const { matches, matching, matchingSettings, alerts } = matchingServices(
     mongo,
     rest,
     listings,
     notifications.notifier,
   );
+  const safePlaces = new SafePlacesService(mongo, countries);
+  const { handovers, reviews } = handoversServices(mongo, rest, {
+    safePlaces,
+    listings,
+    matches,
+    notifier: notifications.notifier,
+  });
   const { remotePhotos, suggestions } = suggestionServices(mongo, rest, {
     countries,
     categories,
@@ -129,6 +149,9 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     matchingSettings,
     alerts,
     claims,
+    conversations,
+    handovers,
+    reviews,
     countries,
     categories,
     photos,
@@ -137,7 +160,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     suggestions,
     search: new SearchService(mongo, { now: rest.now, ranker: rest.ranker }),
     map: new MapService(mongo, { now: rest.now }),
-    safePlaces: new SafePlacesService(mongo, countries),
+    safePlaces,
     geocoding: new GeocodingService(rest.geocoder),
     accounts: new AccountsService(rest.auth),
     signIn: new SignInService(rest.auth, {

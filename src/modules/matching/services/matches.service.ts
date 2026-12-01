@@ -59,6 +59,16 @@ export class MatchesService {
     }
   }
 
+  // The found listing was handed over: its pairs are claimed, once each
+  // (`claimedAt` keeps the first instant). Never throws at the caller.
+  async settleFound(foundId: ObjectId): Promise<void> {
+    const now = this.now();
+    await this.mongo.db.matches.raw.updateMany(
+      { foundId, claimedAt: null },
+      { $set: { claimedAt: now, updatedAt: now } },
+    );
+  }
+
   // The pairs of a listing whose authors were not told yet (a run that stopped
   // or a notice that failed between the insert and `markTold`).
   untold(listingId: ObjectId): Promise<MatchDocument[]> {

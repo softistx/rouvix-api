@@ -65,11 +65,13 @@ export class SafePlacesService {
       radiusM: number;
       first: number;
       countryCode?: string | null | undefined;
+      kind?: SafePlaceKind | undefined;
     },
   ) {
     const found = await this.mongo.db.safePlaces.findMany({
       filter: {
         ...(options.countryCode && { countryCode: options.countryCode }),
+        ...(options.kind && { kind: options.kind }),
         location: {
           $nearSphere: {
             $geometry: toGeoJson(point),
@@ -83,6 +85,11 @@ export class SafePlacesService {
       place,
       distanceM: distanceM(point, fromGeoJson(place.location)),
     }));
+  }
+
+  // One place of the platform, or undefined (an archived place is out too).
+  find(id: ObjectId) {
+    return this.mongo.db.safePlaces.findById(id);
   }
 
   async create(input: SafePlaceInput) {

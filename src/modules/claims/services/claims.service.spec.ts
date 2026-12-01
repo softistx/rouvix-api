@@ -240,6 +240,7 @@ describe("withdraw, decide and settle", () => {
     await mongo.db.claims.updateMany({ _id: claim._id }, { selfieKey: key });
     const deleted: string[] = [];
     const service = new ClaimsService(mongo, {
+      conversations: { open: async () => undefined as never },
       listings: {
         find: (id) => mongo.db.listings.findById(id),
         markClaimed: async (viewer, id) => {

@@ -2,6 +2,7 @@ import { type MediaBucket, mediaObjectKey } from "@softistx/alxia-media";
 import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
+import type { ConversationsService } from "@/modules/conversations";
 import type { ListingDocument, ListingsService } from "@/modules/listings";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
@@ -32,6 +33,8 @@ export type ClaimDocument = ReadDocumentOf<typeof claims>;
 
 export interface ClaimsDeps {
   listings: Pick<ListingsService, "markClaimed" | "find">;
+  // The chat opened for an accepted claim (spec §5.10).
+  conversations: Pick<ConversationsService, "open">;
   notifier: Pick<NotifyService, "notify">;
   vault: IdVault;
   bucket: Pick<MediaBucket, "delete">;
@@ -155,9 +158,23 @@ export class ClaimsService {
         await this.reopen(claim);
         throw error;
       }
+      await this.openChat(viewer, decided);
     }
     this.tell(claim.claimantId, listingId);
     return decided;
+  }
+
+  // The conversation of an accepted claim. A failure is logged: the claim is
+  // accepted, and the chat opens at the next call that needs it.
+  private async openChat(viewer: Viewer, claim: ClaimDocument) {
+    try {
+      await this.deps.conversations.open(viewer.id, claim);
+    } catch (error) {
+      console.error(
+        `rouvix-api: chat of claim ${claim._id} not opened:`,
+        error,
+      );
+    }
   }
 
   // A listing that closes or is taken down: every selfie goes, and the claims
