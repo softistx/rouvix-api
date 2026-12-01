@@ -1,16 +1,6 @@
-import { requireOrgAgent } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import type { Context } from "@/http/context";
 import { dateString } from "@/modules/listings";
-
-// The guard-then-service call of every operation: an agent of the
-// organisation the slug names (404 for an unknown one and for one the viewer
-// is no member of alike), then the register. Every entry is read through the
-// organisation's scope, so another organisation's id is `entry-not-found`.
-async function agent(ctx: Context, slug: string) {
-  const { viewer, organisation } = await requireOrgAgent(ctx, slug);
-  return { viewer, organisation, register: ctx.services.register };
-}
+import { agent } from "./support";
 
 // The register is private: no operation here is public, and an event's `by` is
 // an account the organisation's own agents may see.

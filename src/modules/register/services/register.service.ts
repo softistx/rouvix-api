@@ -88,6 +88,12 @@ export class RegisterService {
     private readonly deps: RegisterDeps,
   ) {}
 
+  // The register as `viewer` writes it (stamps `createdBy`/`updatedBy`), still
+  // through the organisation's scope.
+  private writer(viewer: Viewer, organisationId: ObjectId) {
+    return scoped(this.mongo.as(viewer.id).db.registerEntries, organisationId);
+  }
+
   private of(organisationId: ObjectId) {
     return scoped(this.mongo.db.registerEntries, organisationId);
   }
@@ -129,8 +135,7 @@ export class RegisterService {
     for (let attempt = 1; ; attempt++) {
       const last = await entries.findFirst({}, { sort: { number: -1 } });
       try {
-        return await this.mongo.as(viewer.id).db.registerEntries.create({
-          organisationId,
+        return await this.writer(viewer, organisationId).create({
           number: (last?.number ?? 0) + 1,
           receivedAt: now,
           receivedFrom: input.receivedFrom ?? null,
@@ -192,16 +197,17 @@ export class RegisterService {
         throw invalidStatus(entry.status);
       }
       await this.check(viewer, input.photoKeys ?? [], { foundAt }, entry);
-      const written = await this.mongo
-        .as(viewer.id)
-        .db.registerEntries.update(entry._id, {
+      const written = await this.writer(viewer, organisationId).update(
+        entry._id,
+        {
           ...patch,
           events: [
             ...entry.events,
             eventOf(viewer.id, "EDITED", this.deps.now()),
           ],
           version,
-        });
+        },
+      );
       return written;
     });
   }
@@ -346,10 +352,7 @@ export class RegisterService {
     detail: string | null = null,
   ) {
     const type = status === "STORED" ? "RECEIVED" : status;
-    const changed = await scoped(
-      this.mongo.as(viewer.id).db.registerEntries,
-      entry.organisationId,
-    ).updateMany(
+    const changed = await this.writer(viewer, entry.organisationId).updateMany(
       {
         _id: entry._id,
         status: { $in: [...FROM[operation]] },
@@ -358,7 +361,7 @@ export class RegisterService {
       {
         $set: { status, ...fields },
         $push: { events: eventOf(viewer.id, type, this.deps.now(), detail) },
-      } as never,
+      },
     );
     return changed > 0;
   }
