@@ -4,7 +4,7 @@
 # stack's internal network alone: no egress, no published port, so an ID
 # document's photo cannot leave the machine through it. Bun is pinned with the
 # API's own (Dockerfile at the root). Build: `docker build -t rouvix-ocr docker/ocr`.
-FROM oven/bun:1.4.4-slim
+FROM oven/bun:1.4.5-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
   && rm -rf /var/lib/apt/lists/*
