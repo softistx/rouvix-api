@@ -77,7 +77,7 @@ services:
   # identities file gives the dev key rouvix-dev / rouvix-dev-secret. No bucket
   # CORS rule is needed: only the server reaches the bucket.
   s3:
-    image: chrislusf/seaweedfs:4.55
+    image: chrislusf/seaweedfs:4.56
     command:
       - server
       - -dir=/data
