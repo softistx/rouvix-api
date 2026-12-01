@@ -12,6 +12,7 @@ export const codes = defineCodes("register", [
   "stale-version",
   "too-early",
   "handover-not-found",
+  "publish-limit",
 ]);
 
 // An entry id of no entry of the organisation: another organisation's entry is
@@ -34,6 +35,10 @@ export const tooEarly = (days: number) =>
 // A handover that is none of the entry's listing, or none of the organisation's.
 export const handoverNotFound = () =>
   fail("register.errors.handover-not-found", { status: 404 });
+
+// An organisation without the badge that already keeps `max` items open.
+export const publishLimit = (max: number) =>
+  fail("register.errors.publish-limit", { status: 409, params: { max } });
 
 // A write that names the version it read: a lost version is the 409 at once.
 export const lockedOn = <T>(write: () => Promise<T>) =>

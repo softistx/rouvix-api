@@ -109,6 +109,15 @@ export class ListingsService {
     return listing;
   }
 
+  // How many found items an organisation holds open to the public.
+  countOpenOfOrganisation(orgId: ObjectId) {
+    return this.mongo.db.listings.count({
+      orgId,
+      kind: "FOUND",
+      status: "OPEN",
+    });
+  }
+
   // The found items an organisation's register holds open to the public, the
   // newest first: what its public page lists.
   async openOfOrganisation(

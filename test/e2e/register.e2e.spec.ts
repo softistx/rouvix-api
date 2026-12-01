@@ -85,7 +85,7 @@ const publishing = {
 };
 
 describe("register, verification request, public page", () => {
-  test("an agent registers and publishes; the page shows it; the admin asks for the badge", async () => {
+  test("an agent registers and publishes; the page shows it", async () => {
     const { admin, agent, slug, organisation } = await registerOf(
       kit,
       "mairie-douala",
@@ -143,8 +143,10 @@ describe("register, verification request, public page", () => {
     expect(page.data?.organisationBySlug.items.edges[0]?.node.title).toBe(
       "Portefeuille brun",
     );
+  });
 
-    // The administrator asks for the badge with a private document.
+  test("the administrator asks for the badge with a private document", async () => {
+    const { admin, agent, slug } = await registerOf(kit, "mairie-douala");
     const bytes = await jpegOf(1200, 900);
     const document = await uploadDocument(kit, admin.token, bytes);
     expect(document.status).toBe(200);

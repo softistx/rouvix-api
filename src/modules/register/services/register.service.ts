@@ -3,7 +3,7 @@ import { isObjectIdString } from "@softistx/mongo";
 import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
-import type { HandoversService } from "@/modules/handovers";
+import type { HandoverDocument, HandoversService } from "@/modules/handovers";
 import type { ListingContent, ListingsService } from "@/modules/listings";
 import { dayOfString, PHOTO_KIND } from "@/modules/listings";
 import { noLocation, type OrganisationDocument } from "@/modules/organisations";
@@ -22,6 +22,7 @@ import {
   handoverNotFound,
   invalidStatus,
   lockedOn,
+  publishLimit,
   tooEarly,
 } from "../register.errors";
 import {
@@ -29,6 +30,7 @@ import {
   destructionDue,
   FROM,
   isPublishedEdit,
+  MAX_OPEN_UNVERIFIED,
   photoIssues,
 } from "../register.rules";
 import { eventOf, listingContentOf } from "../register.utils";
@@ -36,8 +38,11 @@ import { eventOf, listingContentOf } from "../register.utils";
 export type RegisterEntryDocument = ReadDocumentOf<typeof registerEntries>;
 
 export interface RegisterDeps {
-  listings: Pick<ListingsService, "declare" | "close" | "upload">;
-  handovers: Pick<HandoversService, "find" | "confirm">;
+  listings: Pick<
+    ListingsService,
+    "declare" | "close" | "upload" | "countOpenOfOrganisation"
+  >;
+  handovers: Pick<HandoversService, "find" | "confirm" | "openOfListing">;
   now: Now;
 }
 
@@ -231,6 +236,14 @@ export class RegisterService {
       input.photoKeys ?? entry.photoKeys,
     );
     if (content === null) throw noLocation();
+    // Until the badge is granted, the register keeps a few items open at once.
+    if (
+      organisation.verifiedAt === null &&
+      (await this.deps.listings.countOpenOfOrganisation(organisation._id)) >=
+        MAX_OPEN_UNVERIFIED
+    ) {
+      throw publishLimit(MAX_OPEN_UNVERIFIED);
+    }
     const listing = await this.deps.listings.declare(
       viewer,
       { ...content, kind: "FOUND", publish: true },
@@ -275,13 +288,51 @@ export class RegisterService {
     ) {
       throw handoverNotFound();
     }
-    const confirmed = await this.deps.handovers.confirm(viewer, handover, code);
+    // Confirming settles the listing and tells the register (`handedOver`,
+    // through the handovers' port): a handover already confirmed, by the
+    // generic mutation or by an earlier try of this one, only finishes here.
+    const confirmed =
+      handover.status === "CONFIRMED"
+        ? handover
+        : await this.deps.handovers.confirm(viewer, handover, code);
+    return this.finish(viewer, entry, confirmed.claimantId);
+  }
+
+  // The entry handed over to `claimantId`: one conditional write; an entry
+  // already handed over (the port got there first) is the answer.
+  private async finish(
+    viewer: Viewer,
+    entry: RegisterEntryDocument,
+    claimantId: string,
+  ) {
     const changed = await this.move(viewer, entry, "handOver", "HANDED_OVER", {
-      handedOverTo: confirmed.claimantId,
+      handedOverTo: claimantId,
     });
-    if (!changed)
-      throw invalidStatus((await this.get(organisationId, id)).status);
-    return this.get(organisationId, id);
+    const current = await this.get(
+      entry.organisationId,
+      entry._id.toHexString(),
+    );
+    if (!changed && current.status !== "HANDED_OVER") {
+      throw invalidStatus(current.status);
+    }
+    return current;
+  }
+
+  // The handovers' port: a handover of the organisation's item was confirmed
+  // (by `confirmHandover` or by `handOver`), so its published entry is marked.
+  // The entry may have moved on meanwhile; nothing is thrown at the confirmer.
+  async handedOver(viewer: Viewer, handover: HandoverDocument) {
+    if (handover.orgId === null) return;
+    const entry = await this.of(handover.orgId).findFirst({
+      listingId: handover.listingId,
+    });
+    if (entry === undefined || entry.status !== "PUBLISHED") return;
+    await this.finish(viewer, entry, handover.claimantId).catch((error) =>
+      console.error(
+        `rouvix-api: register entry ${entry.number} hand over failed:`,
+        error,
+      ),
+    );
   }
 
   // Passes the item on, to the police or to the authority that issued it; its
@@ -294,7 +345,7 @@ export class RegisterService {
   ) {
     const entry = await this.get(organisationId, id);
     this.assertFrom(entry, "transfer");
-    const changed = await this.move(
+    await this.passOn(
       viewer,
       entry,
       "transfer",
@@ -302,9 +353,6 @@ export class RegisterService {
       { transferredTo: to },
       to,
     );
-    if (!changed)
-      throw invalidStatus((await this.get(organisationId, id)).status);
-    await this.closeListing(viewer, entry);
     return this.get(organisationId, id);
   }
 
@@ -324,11 +372,68 @@ export class RegisterService {
     ) {
       throw tooEarly(delay);
     }
-    const changed = await this.move(viewer, entry, "destroy", "DESTROYED", {});
-    if (!changed)
-      throw invalidStatus((await this.get(organisation._id, id)).status);
-    await this.closeListing(viewer, entry);
+    await this.passOn(viewer, entry, "destroy", "DESTROYED", {});
     return this.get(organisation._id, id);
+  }
+
+  // Transfers or destroys a published or stored item. An item whose handover
+  // is agreed or confirmed is refused before anything is written. The status
+  // is then written and the handover looked at again: one that was agreed
+  // meanwhile wins, the write is undone and a confirmed handover finished (the
+  // compensation). So a confirmed handover never sits beside a transferred or
+  // destroyed entry, whoever wins the race.
+  private async passOn(
+    viewer: Viewer,
+    entry: RegisterEntryDocument,
+    operation: "transfer" | "destroy",
+    status: RegisterStatus,
+    fields: Record<string, unknown>,
+    detail: string | null = null,
+  ) {
+    await this.refuseOpenHandover(viewer, entry);
+    const changed = await this.move(
+      viewer,
+      entry,
+      operation,
+      status,
+      fields,
+      detail,
+    );
+    if (!changed) throw invalidStatus((await this.current(entry)).status);
+    if (await this.hasOpenHandover(entry)) {
+      await this.undo(viewer, entry, status);
+      await this.refuseOpenHandover(viewer, entry);
+      throw invalidStatus((await this.current(entry)).status);
+    }
+    await this.closeListing(viewer, entry);
+  }
+
+  private current(entry: RegisterEntryDocument) {
+    return this.get(entry.organisationId, entry._id.toHexString());
+  }
+
+  private async hasOpenHandover(entry: RegisterEntryDocument) {
+    return (
+      entry.listingId !== null &&
+      (await this.deps.handovers.openOfListing(entry.listingId)) !== undefined
+    );
+  }
+
+  // Refuses the change when the item's handover is agreed or confirmed; one
+  // confirmed whose mark on the entry was lost is finished on the way.
+  private async refuseOpenHandover(
+    viewer: Viewer,
+    entry: RegisterEntryDocument,
+  ) {
+    const open =
+      entry.listingId === null
+        ? undefined
+        : await this.deps.handovers.openOfListing(entry.listingId);
+    if (open === undefined) return;
+    if (open.status === "CONFIRMED") {
+      await this.finish(viewer, await this.current(entry), open.claimantId);
+    }
+    throw invalidStatus((await this.current(entry)).status);
   }
 
   private assertFrom(
@@ -364,6 +469,22 @@ export class RegisterService {
       },
     );
     return changed > 0;
+  }
+
+  // Takes back a transfer or a destroy this call just wrote: the status goes
+  // back to PUBLISHED and the event it appended is dropped.
+  private async undo(
+    viewer: Viewer,
+    entry: RegisterEntryDocument,
+    from: RegisterStatus,
+  ) {
+    await this.writer(viewer, entry.organisationId).updateMany(
+      { _id: entry._id, status: from },
+      {
+        $set: { status: "PUBLISHED", transferredTo: null },
+        $pop: { events: 1 },
+      },
+    );
   }
 
   // A transferred or destroyed item's listing comes down; a failure is logged

@@ -33,6 +33,7 @@ const service = () =>
         if (closeFails) throw new Error("boom");
       },
     },
+    register: { handedOver: async () => undefined },
     matches: {
       settleFound: async () => {
         calls.push("match");
@@ -341,6 +342,7 @@ describe("reads", () => {
         find: async () => undefined,
       },
       listings: { find: async () => undefined, close: async () => undefined },
+      register: { handedOver: async () => undefined },
       matches: { settleFound: async () => undefined },
       notifier: { notify: async () => undefined as never },
       background: { run: () => undefined },

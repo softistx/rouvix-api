@@ -19,6 +19,7 @@ describe("codes", () => {
       "register.errors.stale-version",
       "register.errors.too-early",
       "register.errors.handover-not-found",
+      "register.errors.publish-limit",
     ]);
   });
 });

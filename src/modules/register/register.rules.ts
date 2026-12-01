@@ -22,6 +22,10 @@ export const PUBLISHED_EDITS = ["receivedFrom", "storage"] as const;
 
 export const MAX_PHOTOS = 5;
 
+// The items an organisation without the badge keeps open at once (owner
+// decision pending: assumed, lifted by the verification).
+export const MAX_OPEN_UNVERIFIED = 10;
+
 // The day an item was found is not in the future.
 export function dateIssues(
   foundAt: Date | undefined,

@@ -50,6 +50,12 @@ export interface HandoversDeps {
     close(viewer: Viewer, id: string, reason: "RECOVERED"): Promise<unknown>;
   };
   matches: { settleFound(foundId: ObjectId): Promise<void> };
+  // The register of the organisation the item is kept at (a port: the
+  // register module depends on this one): told when a handover of one of its
+  // entries is confirmed, so the entry is marked however it was confirmed.
+  register: {
+    handedOver(viewer: Viewer, handover: HandoverDocument): Promise<void>;
+  };
   notifier: Pick<NotifyService, "notify">;
   background: { run(name: string, task: () => Promise<unknown>): void };
   vault: Pick<IdVault, "fieldHash">;
@@ -71,6 +77,15 @@ export class HandoversService {
     private readonly deps: HandoversDeps,
   ) {
     this.limits = new HandoverLimits(mongo, deps.now);
+  }
+
+  // The handover of a listing that is agreed or confirmed: the one the
+  // register must not let an entry be transferred or destroyed under.
+  openOfListing(listingId: ObjectId) {
+    return this.mongo.db.handovers.findFirst({
+      listingId,
+      status: { $in: ["AGREED", "CONFIRMED"] },
+    });
   }
 
   ofConversation(conversation: ConversationDocument) {
@@ -206,6 +221,14 @@ export class HandoversService {
     const steps: [string, () => Promise<unknown>][] = [
       ["close", () => this.deps.listings.close(viewer, id, "RECOVERED")],
       ["match", () => this.deps.matches.settleFound(handover.listingId)],
+      ...(handover.orgId === null
+        ? []
+        : [
+            [
+              "register",
+              () => this.deps.register.handedOver(viewer, handover),
+            ] as [string, () => Promise<unknown>],
+          ]),
     ];
     for (const [name, run] of steps) {
       try {

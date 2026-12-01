@@ -24,6 +24,8 @@ let handover: {
   claimantId: string;
 };
 let confirmed: string[];
+let open: { status: string; claimantId: string } | undefined;
+let openCount: number;
 let clock: Date;
 
 beforeEach(async () => {
@@ -33,6 +35,8 @@ beforeEach(async () => {
   declared = [];
   closed = [];
   confirmed = [];
+  open = undefined;
+  openCount = 0;
   clock = new Date("2026-12-01T12:00:00Z");
   const relations = new OrganisationRelations(kit.auth);
   organisations = new OrganisationsService(mongo, kit.auth, relations, {
@@ -53,8 +57,10 @@ beforeEach(async () => {
         closed.push(id);
       },
       upload: async (key: string) => uploads[key],
+      countOpenOfOrganisation: async () => openCount,
     },
     handovers: {
+      openOfListing: async () => open,
       find: async (id: string) =>
         id === handover?._id.toHexString() ? handover : undefined,
       confirm: async (_viewer: Viewer, h: { _id: ObjectId }, code: string) => {
@@ -443,5 +449,107 @@ describe("list", () => {
       "STORED",
     );
     expect(stored.totalCount).toBe(1);
+  });
+});
+
+describe("publish limit", () => {
+  test("an unverified organisation holding 10 open items publishes no more; the badge lifts it", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const entry = await register.intake(viewer, org._id, intake());
+    const id = entry._id.toHexString();
+    openCount = 10;
+    const error = await refusal(register.publish(viewer, org, id, extra));
+    expect(error.extensions["code"]).toBe("register.errors.publish-limit");
+    expect(error.extensions["params"]).toMatchObject({ max: 10 });
+    expect(declared).toHaveLength(0);
+    openCount = 9;
+    expect((await register.publish(viewer, org, id, extra)).status).toBe(
+      "PUBLISHED",
+    );
+    const second = await register.intake(viewer, org._id, intake("Clés"));
+    openCount = 50;
+    const verified = { ...org, verifiedAt: new Date() };
+    const lifted = await register.publish(
+      viewer,
+      verified,
+      second._id.toHexString(),
+      extra,
+    );
+    expect(lifted.status).toBe("PUBLISHED");
+  });
+});
+
+describe("hand over atomicity", () => {
+  async function published() {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const entry = await register.intake(viewer, org._id, intake());
+    const id = entry._id.toHexString();
+    const done = await register.publish(viewer, org, id, extra);
+    const claimant = await viewerAt(2);
+    handover = {
+      _id: new ObjectId(),
+      listingId: done.listingId as ObjectId,
+      orgId: org._id,
+      claimantId: claimant.id,
+    };
+    return { viewer, org, id, claimant };
+  }
+
+  test("the handovers' port marks the published entry, and never throws on another", async () => {
+    const { viewer, org, id, claimant } = await published();
+    await register.handedOver(viewer, handover as never);
+    const marked = await register.get(org._id, id);
+    expect(marked).toMatchObject({
+      status: "HANDED_OVER",
+      handedOverTo: claimant.id,
+    });
+    await register.handedOver(viewer, handover as never);
+    await register.handedOver(viewer, {
+      ...handover,
+      listingId: new ObjectId(),
+    } as never);
+    expect((await register.get(org._id, id)).status).toBe("HANDED_OVER");
+  });
+
+  test("a handover already confirmed only moves the entry, with no new confirm", async () => {
+    const { viewer, org, id } = await published();
+    (handover as { status?: string }).status = "CONFIRMED";
+    const done = await register.handOver(
+      viewer,
+      org._id,
+      id,
+      handover._id.toHexString(),
+      "0",
+    );
+    expect(done.status).toBe("HANDED_OVER");
+    expect(confirmed).toEqual([]);
+  });
+
+  test("a transfer or a destroy is refused beside an agreed handover, the entry staying published", async () => {
+    const { viewer, org, id } = await published();
+    open = { status: "AGREED", claimantId: handover.claimantId };
+    const transfer = await refusal(
+      register.transfer(viewer, org._id, id, "POLICE"),
+    );
+    expect(transfer.extensions["code"]).toBe("register.errors.invalid-status");
+    const entry = await register.get(org._id, id);
+    expect(entry.status).toBe("PUBLISHED");
+    expect(entry.events.map((e) => e.type)).toEqual(["RECEIVED", "PUBLISHED"]);
+    expect(closed).toHaveLength(0);
+  });
+
+  test("a transfer beside a confirmed handover leaves the entry handed over", async () => {
+    const { viewer, org, id, claimant } = await published();
+    open = { status: "CONFIRMED", claimantId: claimant.id };
+    const error = await refusal(
+      register.transfer(viewer, org._id, id, "POLICE"),
+    );
+    expect(error.extensions["code"]).toBe("register.errors.invalid-status");
+    expect(await register.get(org._id, id)).toMatchObject({
+      status: "HANDED_OVER",
+      handedOverTo: claimant.id,
+    });
   });
 });
