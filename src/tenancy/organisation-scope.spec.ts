@@ -82,15 +82,19 @@ describe("the collections", () => {
     expect(names).toEqual([
       "accountSettings",
       "aiUsage",
+      "alertHits",
       "categories",
       "countries",
       "listingUploads",
       "listings",
+      "matches",
+      "matchingSettings",
       "members",
       "notifications",
       "organisations",
       "pushSubscriptions",
       "safePlaces",
+      "savedAlerts",
       "translations",
     ]);
     expect(isTenantOwned(collections.countries, "organisationId")).toBe(false);

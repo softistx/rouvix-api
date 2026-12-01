@@ -14,43 +14,26 @@ import type { Now } from "@/shared/dates";
 import type { SmsSender } from "@/sms";
 import type { IdVault } from "@/vault";
 import { AccountsService, ProfileService, SignInService } from "./accounts";
-import {
-  EmbeddingsService,
-  RemotePhotoGuard,
-  SuggestionsService,
-  UsageService,
-} from "./ai";
-import { AlertChecksService, AlertsService } from "./alerts";
+import { EmbeddingsService } from "./ai";
 import {
   CategoriesService,
   CountriesService,
   GeocodingService,
   SafePlacesService,
 } from "./config";
-import {
-  IdDocumentsService,
-  ListingEmbeddings,
-  ListingsService,
-  PhotosService,
-} from "./listings";
-import {
-  MatchesService,
-  MatchingService,
-  MatchingSettingsService,
-} from "./matching";
-import {
-  NoticesService,
-  type NotifyDeps,
-  NotifyService,
-  PushSubscriptions,
-  SettingsService,
-} from "./notifications";
+import { ListingEmbeddings, ListingsService } from "./listings";
 import {
   MembersService,
   OrganisationRelations,
   OrganisationsService,
 } from "./organisations";
 import { type ListingRanker, MapService, SearchService } from "./search";
+import {
+  matchingServices,
+  notificationsServices,
+  photoServices,
+  suggestionServices,
+} from "./service-parts";
 
 export interface ServiceDeps {
   // The database, as the request's viewer writes it (stamped as the actor).
@@ -86,38 +69,6 @@ export interface ServiceDeps {
   mail: { from: string; uiUrl: string };
 }
 
-// The notifications module's services: the three an account reads and writes,
-// and the one door the later slices call to tell an account something.
-function notificationsServices(
-  mongo: AppMongo,
-  deps: ServiceDeps,
-  listing: NotifyDeps["listing"],
-) {
-  const notices = new NoticesService(mongo, deps.now);
-  const settings = new SettingsService(mongo, deps.auth, deps.now);
-  const subscriptions = new PushSubscriptions(
-    mongo,
-    deps.push.available,
-    deps.now,
-  );
-  return {
-    notices,
-    settings,
-    subscriptions,
-    notifier: new NotifyService({
-      auth: deps.auth,
-      notices,
-      settings,
-      subscriptions,
-      push: deps.push,
-      mailer: deps.mailer,
-      background: deps.background,
-      listing,
-      mail: deps.mail,
-    }),
-  };
-}
-
 // The services of one request, wired to each other and to their ports.
 // Nothing built here outlives the request.
 export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
@@ -128,16 +79,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const categories = new CategoriesService(mongo);
   const pause = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
-  const documents = new IdDocumentsService({
-    bucket: rest.media,
-    ocr: rest.ocr,
-    redactor: rest.redactor,
-    vault: rest.vault,
-    countries,
-    now: rest.now,
-    pause,
-  });
-  const photos = new PhotosService(mongo, rest.media, documents, pause);
+  const photos = photoServices(mongo, rest, countries, pause);
   // The embedding job runs after a listing's photo job (listings.service.ts),
   // and reads the listing it embeds: the closure is called after both exist.
   // The matching job follows it: both settle after a publish and each edit,
@@ -165,49 +107,30 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const notifications = notificationsServices(mongo, rest, (id) =>
     listings.find(id.toHexString()),
   );
-  const matchingSettings = new MatchingSettingsService(mongo, rest.now);
-  const matches = new MatchesService(mongo, rest.now);
-  const alertChecks = new AlertChecksService(mongo, {
-    notifier: notifications.notifier,
-    now: rest.now,
-  });
-  const matching = new MatchingService(mongo, {
+  const { matches, matching, matchingSettings, alerts } = matchingServices(
+    mongo,
+    rest,
     listings,
-    settings: matchingSettings,
-    matches,
-    notifier: notifications.notifier,
-    alerts: alertChecks,
-  });
-  const remotePhotos = new RemotePhotoGuard({
-    ocr: rest.ocr,
-    categories,
+    notifications.notifier,
+  );
+  const { remotePhotos, suggestions } = suggestionServices(mongo, rest, {
     countries,
-    idPhoto: (key) => listings.isIdPhoto(key),
-    now: rest.now,
+    categories,
+    photos,
+    listings,
   });
   return {
     ...notifications,
     matches,
     matching,
     matchingSettings,
-    alerts: new AlertsService(mongo, rest.vault),
+    alerts,
     countries,
     categories,
     photos,
     listings,
-    // The gate of every call that would send a photo off the VPS: an ID
-    // document's never passes, and the object describer is behind it.
     remotePhotos,
-    suggestions: new SuggestionsService({
-      guard: remotePhotos,
-      describer: rest.describer,
-      usage: new UsageService(mongo, {
-        now: rest.now,
-        dailyCap: rest.claudeDailyCap,
-      }),
-      photos,
-      categories,
-    }),
+    suggestions,
     search: new SearchService(mongo, { now: rest.now, ranker: rest.ranker }),
     map: new MapService(mongo, { now: rest.now }),
     safePlaces: new SafePlacesService(mongo, countries),
