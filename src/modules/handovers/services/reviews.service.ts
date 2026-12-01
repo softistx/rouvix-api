@@ -1,0 +1,99 @@
+import type { ReadDocumentOf } from "@softistx/mongo";
+import type { Viewer } from "@/auth/access";
+import type { AppMongo } from "@/config/db";
+import type { Directory } from "@/modules/conversations";
+import type { Now } from "@/shared/dates";
+import { isDuplicate } from "@/shared/duplicate-key";
+import { invalidInput } from "@/shared/errors";
+import {
+  alreadyReviewed,
+  notClaimant,
+  notConfirmed,
+  reviewClosed,
+} from "../handovers.errors";
+import { badgeEarned, reviewIssues, reviewOpen } from "../handovers.rules";
+import type { reviews } from "../models";
+import type { HandoverDocument } from "./handovers.service";
+
+export type ReviewDocument = ReadDocumentOf<typeof reviews>;
+
+export interface ReviewsDeps {
+  directory: Pick<Directory, "setFinderBadge">;
+  now: Now;
+}
+
+// What each side says of the other once the handover is confirmed (spec
+// §5.11): 1 to 5 stars and optional thanks, within 14 days, one per side
+// (the unique index decides the race). The finder badge is recomputed when a
+// finder is reviewed; a failure there is logged, never thrown.
+export class ReviewsService {
+  constructor(
+    private readonly mongo: AppMongo,
+    private readonly deps: ReviewsDeps,
+  ) {}
+
+  // The reviews of a handover, the viewer's first.
+  ofHandover(handover: HandoverDocument) {
+    return this.mongo.db.reviews.findMany({
+      filter: { handoverId: handover._id },
+      limit: 2,
+      sort: { createdAt: 1 },
+    });
+  }
+
+  async create(
+    viewer: Viewer,
+    handover: HandoverDocument,
+    input: { stars: number; thanks?: string | null | undefined },
+  ) {
+    if (handover.finderId !== viewer.id && handover.claimantId !== viewer.id) {
+      throw notClaimant();
+    }
+    if (handover.status !== "CONFIRMED" || handover.confirmedAt === null) {
+      throw notConfirmed();
+    }
+    const issues = reviewIssues(input);
+    if (issues.length > 0) throw invalidInput(issues);
+    if (!reviewOpen(handover.confirmedAt, this.deps.now())) {
+      throw reviewClosed();
+    }
+    const toId =
+      handover.finderId === viewer.id ? handover.claimantId : handover.finderId;
+    try {
+      const made = await this.mongo.as(viewer.id).db.reviews.create({
+        handoverId: handover._id,
+        fromId: viewer.id,
+        toId,
+        stars: input.stars,
+        thanks: input.thanks?.trim() || null,
+      });
+      if (toId === handover.finderId) await this.refreshBadge(toId);
+      return made;
+    } catch (error) {
+      if (isDuplicate(error)) throw alreadyReviewed();
+      throw error;
+    }
+  }
+
+  // The finder's badge: three confirmed handovers as finder and an average of
+  // four stars or more over the reviews received.
+  private async refreshBadge(finderId: string) {
+    try {
+      const [done, received] = await Promise.all([
+        this.mongo.db.handovers.count({ finderId, status: "CONFIRMED" }),
+        this.mongo.db.reviews.findMany({
+          filter: { toId: finderId },
+          limit: 500,
+          sort: { createdAt: -1 },
+        }),
+      ]);
+      const stars = received.map((review) => review.stars);
+      await this.deps.directory.setFinderBadge(
+        finderId,
+        badgeEarned(done, stars),
+      );
+    } catch (error) {
+      console.error(`rouvix-api: finder badge of ${finderId} failed:`, error);
+    }
+  }
+}

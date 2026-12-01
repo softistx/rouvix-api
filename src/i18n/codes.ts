@@ -3,6 +3,8 @@ import { codes as ai } from "@/modules/ai/ai.errors";
 import { codes as alerts } from "@/modules/alerts/alerts.errors";
 import { codes as claims } from "@/modules/claims/claims.errors";
 import { codes as config } from "@/modules/config/config.errors";
+import { codes as conversations } from "@/modules/conversations/conversations.errors";
+import { codes as handovers } from "@/modules/handovers/handovers.errors";
 import { codes as listings } from "@/modules/listings/listings.errors";
 import { codes as matching } from "@/modules/matching/matching.errors";
 import { codes as notifications } from "@/modules/notifications/notifications.errors";
@@ -42,6 +44,8 @@ export const errorCodes = [
   ...alerts,
   ...claims,
   ...config,
+  ...conversations,
+  ...handovers,
   ...listings,
   ...matching,
   ...notifications,

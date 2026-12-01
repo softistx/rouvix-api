@@ -298,6 +298,34 @@ enum CloseReason {
   RECOVERED
 }
 
+"""
+The chat of an accepted claim: the claimant and the finder, masked from one
+another. The scam notice is pinned above the messages.
+"""
+type Conversation {
+  """Whether the viewer is the side that blocked it."""
+  blockedByMe: Boolean!
+  createdAt: DateTime!
+  """The handover of this conversation, or null while none was proposed."""
+  handover: Handover
+  id: ID!
+  lastMessageAt: DateTime
+  listingId: ID!
+  """The latest first."""
+  messages(after: String, first: Int = 30 @constraint(min: 1, max: 50)): MessageConnection!
+  other: Participant!
+  """The notice pinned in every conversation, in the viewer's language."""
+  scamNotice: String!
+  status: ConversationStatus!
+}
+
+enum ConversationStatus {
+  """One side blocked it: neither side sends any more."""
+  BLOCKED
+  """Both sides may write."""
+  OPEN
+}
+
 """A country the platform serves: configuration, not code."""
 type Country {
   """An inactive country is out of the public lists."""
@@ -497,6 +525,38 @@ scalar HSL @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#the-hsl-notatio
 
 """A CSS hsla() color, such as hsla(120, 100%, 50%, 0.5)."""
 scalar HSLA @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#the-hsl-notation")
+
+"""
+The handover of a conversation's item: a police place and a time, then a
+six-digit code the claimant reads out to the finder.
+"""
+type Handover {
+  agreedAt: DateTime
+  at: DateTime!
+  confirmedAt: DateTime
+  id: ID!
+  placeCity: String!
+  placeName: String!
+  """The reviews written so far, at most one per side."""
+  reviews: [Review!]! @listSize(assumedSize: 2)
+  status: HandoverStatus!
+}
+
+"""An accepted handover and its code, which is shown this once."""
+type HandoverAcceptance {
+  """Six digits. Only a hash is kept: it is not shown again."""
+  code: String!
+  handover: Handover!
+}
+
+enum HandoverStatus {
+  """The claimant accepted and holds the code."""
+  AGREED
+  """The finder confirmed the code: the item is handed over."""
+  CONFIRMED
+  """The finder proposed a place and a time; the claimant has not answered."""
+  PROPOSED
+}
 
 """A CSS hexadecimal color, such as #ff0000."""
 scalar HexColorCode @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#hex-notation")
@@ -974,6 +1034,33 @@ enum MemberStatus {
   INVITED
 }
 
+"""
+A message of a conversation. It names no sender: `mine` says whether the viewer
+wrote it. A photo is read through `/media/conversation-photos/<key>`, by the two
+sides only.
+"""
+type Message {
+  createdAt: DateTime!
+  id: ID!
+  mine: Boolean!
+  photoKey: String
+  """
+  True on a message from the other side that asked for money: never pay, never send money.
+  """
+  scamWarning: Boolean!
+  text: String!
+}
+
+type MessageConnection {
+  edges: [MessageEdge!]! @listSize(assumedSize: 50)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MessageEdge {
+  node: Message!
+}
+
 type Mutation {
   """
   Accepts a waiting claim on a listing the viewer may edit: the listing becomes
@@ -983,17 +1070,33 @@ type Mutation {
   """
   acceptClaim(id: ID!): ClaimReview!
   """
+  The claimant accepts the proposal and receives the code, once.
+  `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409.
+  """
+  acceptHandover(conversationId: ID!): HandoverAcceptance!
+  """
   Accepts the invitation `token` names, as the account whose phone was invited.
   Needs a signed-in, unsuspended account; an unknown, expired or somebody else's
   token is `organisations.errors.invitation-invalid` (404). Repeating it is harmless.
   """
   acceptMembership(token: String! @constraint(minLength: 40, maxLength: 128)): OrganisationMembership!
   """
+  Blocks the conversation for both sides; blocking twice answers it as it is.
+  """
+  blockConversation(conversationId: ID!): Conversation!
+  """
   Closes a listing for a reason. An ID document's photos, their blurred copies
   and what the OCR read of it are removed with it.
   Needs the author or an agent; `listings.errors.invalid-status` (409).
   """
   closeListing(id: ID!, reason: CloseReason!): Listing!
+  """
+  The finder confirms with the code read out by the claimant: five tries
+  (`handovers.errors.code-invalid` 403 with the tries left, then
+  `handovers.errors.code-attempts` 403). A good code closes the item as
+  recovered. `handovers.errors.not-agreed` 409.
+  """
+  confirmHandover(code: String! @constraint(maxLength: 12), conversationId: ID!): Handover!
   """
   Checks the code (six digits, five attempts, ten minutes) against the
   challenge `requestSignInCode` answered and opens the session; a number nobody
@@ -1084,6 +1187,12 @@ type Mutation {
   """
   markRead(ids: [ID!]! @constraint(minItems: 1, maxItems: 100)): [Notification!]! @listSize(assumedSize: 100)
   """
+  The finder proposes a place (one of `suggestSafePlaces`) and a time within
+  14 days; a proposal still waiting is replaced. `handovers.errors.not-finder`
+  403, `handovers.errors.already-agreed` 409, `conversations.errors.blocked` 409.
+  """
+  proposeHandover(at: DateTime!, conversationId: ID!, safePlaceId: ID!): Handover!
+  """
   Rejects a waiting claim on a listing the viewer may edit, and tells the claimant.
   """
   rejectClaim(id: ID!): ClaimReview!
@@ -1098,6 +1207,10 @@ type Mutation {
   """
   removeMember(memberId: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): ID!
   """
+  Reports a message of the other side to the moderators; reporting twice is reporting once. True once recorded.
+  """
+  reportMessage(conversationId: ID!, messageId: ID!): Boolean!
+  """
   Asks for a sign-in code: sign-in and sign-up are one flow (spec §5.1). Public,
   and counted per address and per number, failing closed (`throttle.errors.too-many`,
   429). The same answer whoever holds the number; the code goes by SMS in the
@@ -1106,6 +1219,17 @@ type Mutation {
   `accounts.errors.channel-unavailable` (400, `channel`).
   """
   requestSignInCode(channel: SignInChannel!, phone: PhoneNumber!): SignInCodeSent!
+  """
+  One review per side, within 14 days of the confirmed handover
+  (`handovers.errors.review-closed` 409, `handovers.errors.already-reviewed` 409,
+  `handovers.errors.not-confirmed` 409).
+  """
+  reviewHandover(conversationId: ID!, stars: Int! @constraint(min: 1, max: 5), thanks: String @constraint(maxLength: 300)): Review!
+  """
+  Sends a message (a photo needs its key from `/media/conversation-photos`).
+  Counted per account (`throttle.errors.too-many`). Links and phone numbers in the first ten messages, or always from a low-trust account: `conversations.errors.blocked-content`. A blocked conversation: `conversations.errors.blocked`. A message that asks for money is delivered, flagged for the other side, and reported.
+  """
+  sendMessage(conversationId: ID!, photoKey: String @constraint(minLength: 36, maxLength: 36), text: String! @constraint(maxLength: 1000)): Message!
   """
   Makes or replaces a category (stated whole). Needs the platform admin. A parent
   that is unknown, not a root, the category itself, or of another document-ness
@@ -1338,6 +1462,16 @@ type PageInfo {
   startCursor: String
 }
 
+"""
+The other side of a conversation, as far as the viewer may know it: a display
+name and whether it holds the finder badge. Never an id, a phone number or an
+organisation.
+"""
+type Participant {
+  displayName: String!
+  finderBadge: Boolean!
+}
+
 """A phone number in E.164 form, such as +33612345678."""
 scalar PhoneNumber @specifiedBy(url: "https://www.itu.int/rec/T-REC-E.164")
 
@@ -1493,6 +1627,10 @@ type Query {
   """
   claimRequirements(listingId: ID!): ClaimRequirements!
   """
+  One conversation of the viewer; any other is `conversations.errors.not-participant`.
+  """
+  conversation(id: ID!): Conversation!
+  """
   The countries the platform serves, by code. Public. `includeInactive` needs the
   platform admin (401, `accounts.errors.suspended` 403, `auth.errors.forbidden` 403).
   """
@@ -1552,6 +1690,10 @@ type Query {
   """The viewer's own claims, newest first, fifty at most."""
   myClaims: [Claim!]! @listSize(assumedSize: 50)
   """
+  The viewer's conversations, the latest first, fifty at most. Needs a signed-in account.
+  """
+  myConversations: [Conversation!]! @listSize(assumedSize: 50)
+  """
   A listing as its author or its organisation's agents see it. Needs a
   signed-in, unsuspended account; anybody else, and an unknown id, is
   `listings.errors.listing-not-found` (404).
@@ -1597,6 +1739,11 @@ type Query {
   """
   searchListings(after: String, filter: ListingFilter, first: Int = 20 @constraint(min: 1, max: 50), orderBy: ListingOrder = DATE): PublicListingConnection!
   """
+  Police places near the conversation's item, nearest first (the finder's side
+  proposes one). `conversations.errors.not-participant` for any other account.
+  """
+  suggestSafePlaces(conversationId: ID!): [SafePlaceNear!]! @listSize(assumedSize: 5)
+  """
   The signed-in account and its roles and organisations; null for an anonymous
   request. A suspended account is still answered, with `suspendedAt` set, so
   the client can tell it. Needs no guard: it reads the caller's own account.
@@ -1609,6 +1756,16 @@ scalar RGB @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
 
 """A CSS rgba() color, such as rgba(255, 0, 0, 0.5)."""
 scalar RGBA @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
+
+"""A review one side left about the other after a handover."""
+type Review {
+  createdAt: DateTime!
+  id: ID!
+  """Whether the viewer wrote it."""
+  mine: Boolean!
+  stars: Int!
+  thanks: String
+}
 
 """A SHA-256 digest: 64 hexadecimal digits."""
 scalar SHA256 @specifiedBy(url: "https://csrc.nist.gov/pubs/fips/180-4/upd1/final")
