@@ -64,6 +64,17 @@ export class ReportsService {
       : Promise.resolve(undefined);
   }
 
+  // Whether a report is still open about a conversation: one on its messages,
+  // or one on its listing. A chat with one is kept as evidence.
+  async hasOpenAbout(conversationId: ObjectId, listingId: string) {
+    return (
+      (await this.mongo.db.reports.count({
+        status: "OPEN",
+        $or: [{ conversationId }, { target: "LISTING", targetId: listingId }],
+      })) > 0
+    );
+  }
+
   async require(id: string) {
     const report = await this.find(id);
     if (report === undefined) throw reportNotFound();

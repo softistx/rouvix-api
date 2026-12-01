@@ -28,6 +28,9 @@ export const conversations = defineCollection({
     blockedBy: accountId.nullable().default(null),
     messageCount: z.number().int().min(0).default(0),
     lastMessageAt: z.date().nullable().default(null),
+    // When the retention job deleted the messages (90 days after the listing
+    // closed, unless a report was open); null until then.
+    purgedAt: z.date().nullable().default(null),
   }),
   timestamps: true,
   actors,

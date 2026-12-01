@@ -7,5 +7,6 @@ export { matchingServices } from "./matching";
 export { moderationServices } from "./moderation";
 export { notificationsServices } from "./notifications";
 export { registerServices } from "./register";
+export { retentionServices } from "./retention";
 export { searchServices } from "./search";
 export { suggestionServices } from "./suggestions";

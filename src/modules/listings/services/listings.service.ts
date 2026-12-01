@@ -87,6 +87,11 @@ export class ListingsService {
     return this.mongo.db.listingUploads.findById(key);
   }
 
+  // Forgets an upload: its key cannot be used again (the retention sweeps').
+  async dropUpload(key: string) {
+    await this.mongo.db.listingUploads.deleteMany({ _id: key });
+  }
+
   // Whether a media key is the photo of an ID document, or one the OCR found
   // ID-like: what the remote photo guard refuses to send (src/modules/ai).
   async isIdPhoto(key: string): Promise<boolean> {
@@ -244,6 +249,7 @@ export class ListingsService {
       return this.mongo.as(viewer.id).db.listings.update(id, {
         expiresAt: addDays(listing.expiresAt ?? this.deps.now(), LISTING_DAYS),
         extendedCount: listing.extendedCount + 1,
+        expiryReminderAt: null,
         version: listing.version,
       });
     });

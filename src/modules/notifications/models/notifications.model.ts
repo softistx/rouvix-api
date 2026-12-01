@@ -3,14 +3,18 @@ import { z } from "zod";
 import { accountId } from "@/shared/actors";
 
 // What a notice is about (spec §5.6): the four events an account chooses
-// among in its settings, and the moderators' decisions about it (suspension,
-// restore, a listing removed), which no setting turns off.
+// among in its settings, and what no setting turns off: the moderators'
+// decisions about it (suspension, restore, a listing removed) and the
+// retention reminders (a listing about to expire, an ID document nobody came
+// for).
 export const notificationKind = z.enum([
   "MATCH",
   "MESSAGE",
   "CLAIM",
   "ALERT",
   "MODERATION",
+  "EXPIRY",
+  "ID_UNCLAIMED",
 ]);
 export type NotificationKind = z.infer<typeof notificationKind>;
 

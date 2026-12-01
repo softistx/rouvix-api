@@ -58,6 +58,33 @@ export class TrustService implements TrustEvents, TrustScores {
     return score;
   }
 
+  // The nightly refresh: every score not written for a day is recomputed from
+  // its counters and the account's age and stored (the guarded write), so a
+  // score nobody read still ages. Answers how many it refreshed.
+  async refreshStale(limit: number): Promise<number> {
+    const now = this.deps.now();
+    const stale = await this.mongo.db.trustScores.findMany({
+      filter: { updatedAt: { $lte: new Date(now.getTime() - DAY_MS) } },
+      limit,
+      sort: { updatedAt: 1 },
+    });
+    let refreshed = 0;
+    for (const counters of stale) {
+      const ok = await quietly(
+        `moderation trust refresh of ${counters.accountId}`,
+        async () =>
+          this.store(
+            counters.accountId,
+            counters,
+            await this.recompute(counters.accountId, counters),
+            now,
+          ),
+      );
+      if (ok) refreshed += 1;
+    }
+    return refreshed;
+  }
+
   async isLow(accountId: string) {
     return (await this.scoreOf(accountId)) < LOW_TRUST;
   }

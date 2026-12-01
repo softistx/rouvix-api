@@ -101,3 +101,18 @@ describe("self-heal", () => {
     expect(await trust.scoreOf(accountId)).toBe(3);
   });
 });
+
+describe("refreshStale", () => {
+  test("recomputes the scores not written for a day, and only those", async () => {
+    await trust.record(accountId, { kind: "handover" });
+    expect(await trust.refreshStale(10)).toBe(0);
+    await mongo.db.trustScores.raw.updateOne(
+      { accountId },
+      { $set: { score: 1, updatedAt: new Date(Date.now() - 2 * 86_400_000) } },
+    );
+    expect(await trust.refreshStale(10)).toBe(1);
+    const stored = await mongo.db.trustScores.findOne({ accountId });
+    expect(stored?.score).toBe(TRUST_START + 5);
+    expect(await trust.refreshStale(10)).toBe(0);
+  });
+});

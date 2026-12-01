@@ -30,11 +30,15 @@ import { serverMailer } from "./mail/mailer";
 import { embeddingRanker } from "./modules/ai";
 import { ListingEmbeddings } from "./modules/listings";
 import { AuditLog } from "./modules/moderation";
+import { startRetention } from "./modules/retention";
 import { type ListingRanker, textRanker } from "./modules/search";
+import { retentionServices } from "./modules/service-parts";
+import { services } from "./modules/services";
 import { cataloguesLoaded } from "./modules/translations";
 import type { Ocr } from "./ocr";
 import type { PushSender } from "./push";
 import type { ImageRedactor } from "./redactor";
+import { SYSTEM_ACTOR } from "./shared/actors";
 import type { Now } from "./shared/dates";
 import type { SmsSender } from "./sms";
 import { organisationDirectory } from "./tenancy";
@@ -106,6 +110,28 @@ export function createApp(options: AppOptions = {}) {
     audit,
     now,
   };
+  // The retention jobs run on a redis queue worker, so only where redis is
+  // configured; the system actor stamps their writes.
+  const systemMongo = mongo.as(SYSTEM_ACTOR);
+  const queues = redis;
+  const worker = queues
+    ? () => {
+        const system = {
+          ...deps,
+          mongo: systemMongo,
+          background: auth.background,
+        };
+        return startRetention(
+          queues,
+          retentionServices(
+            systemMongo,
+            system,
+            services({ ...system, viewer: null }),
+          ),
+        );
+      }
+    : undefined;
+  let retention: Awaited<ReturnType<typeof startRetention>> | undefined;
   return createBase({
     resolveViewer: options.resolveViewer ?? janusViewer(auth),
     access,
@@ -118,7 +144,11 @@ export function createApp(options: AppOptions = {}) {
     .use("/graphql", noStoreMiddleware)
     .plugin((app) => graphql(app, graphqlOptions(deps, options.onUnexpected)))
     .plugin(mediaApp({ mongo, access, now, audit }, media))
+    .onStart(() => {
+      retention = worker?.();
+    })
     .onStop(async () => {
+      await retention?.close();
       await mongo.close();
       await redis?.close();
     });

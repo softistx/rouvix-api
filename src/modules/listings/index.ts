@@ -23,6 +23,7 @@ export {
   type ListingDocument,
   ListingEmbeddings,
   ListingMedia,
+  ListingRetention,
   ListingsService,
   PhotosService,
 } from "./services";

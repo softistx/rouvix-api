@@ -20,6 +20,7 @@ export {
   type AcceptedClaim,
   type ConversationDocument,
   ConversationMedia,
+  ConversationsRetention,
   ConversationsService,
   type MessageDocument,
   type MessageReportSink,

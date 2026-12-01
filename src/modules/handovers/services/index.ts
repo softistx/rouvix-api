@@ -5,6 +5,10 @@ export {
   HandoversService,
 } from "./handovers.service";
 export {
+  HandoversRetention,
+  type HandoversRetentionDeps,
+} from "./handovers-retention.service";
+export {
   type ReviewDocument,
   type ReviewsDeps,
   ReviewsService,

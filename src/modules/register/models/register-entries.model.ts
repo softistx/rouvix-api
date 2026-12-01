@@ -68,6 +68,9 @@ export const registerEntries = defineCollection({
     listingId: id().nullable().default(null),
     handedOverTo: accountId.nullable().default(null),
     transferredTo: transferTarget.nullable().default(null),
+    // When the retention job proposed the item for destruction: its stay passed
+    // the organisation's delay. Only a proposal: an agent destroys it.
+    destructionProposedAt: z.date().nullable().default(null),
     events: z.array(registerEvent).default([]),
   }),
   timestamps: true,

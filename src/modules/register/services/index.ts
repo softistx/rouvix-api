@@ -6,3 +6,7 @@ export {
   type RegisterEntryDocument,
   RegisterService,
 } from "./register.service";
+export {
+  RegisterRetention,
+  type RegisterRetentionDeps,
+} from "./register-retention.service";

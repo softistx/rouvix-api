@@ -12,6 +12,9 @@ const BODIES: Record<Language, Record<NotificationKind, string>> = {
     CLAIM: "Une réclamation vous concerne.",
     ALERT: "Une annonce correspond à votre alerte.",
     MODERATION: "La modération a pris une décision qui vous concerne.",
+    EXPIRY: "Une de vos annonces expire bientôt : prolongez-la pour la garder.",
+    ID_UNCLAIMED:
+      "Une pièce d'identité trouvée n'a pas été réclamée : des lieux sûrs sont proposés.",
   },
   en: {
     MATCH: "An item may match one of your listings.",
@@ -19,6 +22,9 @@ const BODIES: Record<Language, Record<NotificationKind, string>> = {
     CLAIM: "A claim concerns you.",
     ALERT: "A listing matches your alert.",
     MODERATION: "The moderators made a decision that concerns you.",
+    EXPIRY: "One of your listings expires soon: extend it to keep it.",
+    ID_UNCLAIMED:
+      "A found ID document was not claimed: safe places are suggested.",
   },
 };
 

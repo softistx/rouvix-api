@@ -271,6 +271,20 @@ export class OrganisationsService {
     });
   }
 
+  // Every organisation's id and destruction delay, in pages: what the
+  // retention sweep of the register walks, one organisation at a time.
+  async destructionDelays(page: { after: ObjectId | null; limit: number }) {
+    const found = await this.mongo.db.organisations.findMany({
+      filter: page.after === null ? {} : { _id: { $gt: page.after } },
+      sort: { _id: 1 },
+      limit: page.limit,
+    });
+    return found.map(({ _id, destructionDelayDays }) => ({
+      _id,
+      destructionDelayDays,
+    }));
+  }
+
   // The organisations the viewer works in, each with their role: janus's
   // `work` permission lists them (an admin included), `manage` tells the
   // administrators. Pages of 100 ids, so the cost is a few reads.

@@ -224,7 +224,11 @@ export class HandoversService {
   // The listing is recovered: closed (its claims expire and its ID photos go
   // with it), its match claimed, the claimant told. Each step's failure is
   // logged and never fails the confirmed handover.
-  private async settle(viewer: Viewer, handover: HandoverDocument) {
+  async settle(
+    viewer: Viewer,
+    handover: HandoverDocument,
+    options: { tell: boolean } = { tell: true },
+  ) {
     const id = handover.listingId.toHexString();
     const steps: [string, () => Promise<unknown>][] = [
       ["close", () => this.deps.listings.close(viewer, id, "RECOVERED")],
@@ -245,7 +249,7 @@ export class HandoversService {
         console.error(`rouvix-api: handover ${name} of ${id} failed:`, error);
       }
     }
-    this.tell(handover.claimantId, handover.listingId);
+    if (options.tell) this.tell(handover.claimantId, handover.listingId);
   }
 
   // Creates the conversation's handover, or replaces its waiting proposal;

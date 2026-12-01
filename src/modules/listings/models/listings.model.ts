@@ -132,6 +132,18 @@ export const listings = defineCollection({
     publishedAt: z.date().nullable().default(null),
     expiresAt: z.date().nullable().default(null),
     extendedCount: z.number().int().min(0).default(0),
+    // When the author was reminded that the listing expires within seven days
+    // (the retention job); null until then, and again after an extension.
+    expiryReminderAt: z.date().nullable().default(null),
+    // A found ID document nobody claimed in 30 days: when its finder was told
+    // and the safe places suggested for the handover (the retention job).
+    unclaimedId: z
+      .object({
+        flaggedAt: z.date(),
+        safePlaceIds: z.array(id()).max(5),
+      })
+      .nullable()
+      .default(null),
     // An ID document's fields as the local OCR read them (number, names,
     // dates), sealed by the IdVault (src/vault): never in the schema, never
     // returned. `idNumberHash` is the keyed hash of the normalised number,
