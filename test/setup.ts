@@ -18,6 +18,10 @@ delete Bun.env["ID_FIELDS_KEY"];
 // Nor a Claude key or an Ollama server: the AI specs inject `@softistx/ai-testing`'s fakes.
 delete Bun.env["ANTHROPIC_API_KEY"];
 delete Bun.env["OLLAMA_URL"];
+// Nor Web Push keys: the push specs inject `fakePush`.
+delete Bun.env["VAPID_PUBLIC_KEY"];
+delete Bun.env["VAPID_PRIVATE_KEY"];
+delete Bun.env["VAPID_SUBJECT"];
 Bun.env["SMS_PROVIDER"] = "log";
 
 // Every collection and its indexes, before any spec, then the migrations and

@@ -80,13 +80,16 @@ describe("the collections", () => {
   test("the global and the tenant collections are told apart", () => {
     const names = Object.keys(collections).sort();
     expect(names).toEqual([
+      "accountSettings",
       "aiUsage",
       "categories",
       "countries",
       "listingUploads",
       "listings",
       "members",
+      "notifications",
       "organisations",
+      "pushSubscriptions",
       "safePlaces",
       "translations",
     ]);
@@ -96,6 +99,15 @@ describe("the collections", () => {
     expect(isTenantOwned(collections.listings, "organisationId")).toBe(false);
     expect(isTenantOwned(collections.safePlaces, "organisationId")).toBe(false);
     expect(isTenantOwned(collections.aiUsage, "organisationId")).toBe(false);
+    // An account's own notices, settings and push subscriptions are platform
+    // data keyed by the account, never an organisation's.
+    for (const own of [
+      collections.notifications,
+      collections.accountSettings,
+      collections.pushSubscriptions,
+    ]) {
+      expect(isTenantOwned(own, "organisationId")).toBe(false);
+    }
     expect(isTenantOwned(collections.organisations, "organisationId")).toBe(
       false,
     );

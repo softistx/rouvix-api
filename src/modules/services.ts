@@ -7,6 +7,7 @@ import type { ObjectDescriber } from "@/describer";
 import type { Embedder } from "@/embedder";
 import type { Geocoder } from "@/geocoder";
 import type { Ocr } from "@/ocr";
+import type { PushSender } from "@/push";
 import type { ImageRedactor } from "@/redactor";
 import type { Background } from "@/shared/background";
 import type { Now } from "@/shared/dates";
@@ -31,6 +32,13 @@ import {
   ListingsService,
   PhotosService,
 } from "./listings";
+import {
+  NoticesService,
+  type NotifyDeps,
+  NotifyService,
+  PushSubscriptions,
+  SettingsService,
+} from "./notifications";
 import {
   MembersService,
   OrganisationRelations,
@@ -65,6 +73,42 @@ export interface ServiceDeps {
   claudeDailyCap: number;
   // How a text search puts its matches in order, passed explicitly.
   ranker: ListingRanker;
+  // Web Push (spec §5.6), passed explicitly, and what an e-mail copy needs: the
+  // address mails leave from and the UI's base URL its links start with.
+  push: PushSender;
+  mail: { from: string; uiUrl: string };
+}
+
+// The notifications module's services: the three an account reads and writes,
+// and the one door the later slices call to tell an account something.
+function notificationsServices(
+  mongo: AppMongo,
+  deps: ServiceDeps,
+  listing: NotifyDeps["listing"],
+) {
+  const notices = new NoticesService(mongo, deps.now);
+  const settings = new SettingsService(mongo, deps.auth, deps.now);
+  const subscriptions = new PushSubscriptions(
+    mongo,
+    deps.push.available,
+    deps.now,
+  );
+  return {
+    notices,
+    settings,
+    subscriptions,
+    notifier: new NotifyService({
+      auth: deps.auth,
+      notices,
+      settings,
+      subscriptions,
+      push: deps.push,
+      mailer: deps.mailer,
+      background: deps.background,
+      listing,
+      mail: deps.mail,
+    }),
+  };
 }
 
 // The services of one request, wired to each other and to their ports.
@@ -112,6 +156,9 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     now: rest.now,
   });
   return {
+    ...notificationsServices(mongo, rest, (id) =>
+      listings.find(id.toHexString()),
+    ),
     countries,
     categories,
     photos,
