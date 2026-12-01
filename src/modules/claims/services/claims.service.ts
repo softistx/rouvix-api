@@ -5,6 +5,7 @@ import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { ConversationsService } from "@/modules/conversations";
 import type { ListingDocument, ListingsService } from "@/modules/listings";
+import type { TrustEvents } from "@/modules/moderation";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
 import { isDuplicate } from "@/shared/duplicate-key";
@@ -37,6 +38,8 @@ export interface ClaimsDeps {
   // The chat opened for an accepted claim (spec §5.10).
   conversations: Pick<ConversationsService, "open" | "openedClaims">;
   notifier: Pick<NotifyService, "notify">;
+  // A failed proof weighs on the claimant's trust score (moderation's).
+  trust: TrustEvents;
   vault: IdVault;
   bucket: Pick<MediaBucket, "delete">;
   background: { run(name: string, task: () => Promise<unknown>): void };
@@ -119,6 +122,7 @@ export class ClaimsService {
     const created = await this.insert(viewer, listing, input, matched);
     if (matched === false) {
       await this.dropSelfie(input.selfieKey);
+      await this.deps.trust.record(viewer.id, { kind: "failed-proof" });
       const left = MAX_FAILED_PROOFS - tried;
       throw left > 0 ? proofFailed(left) : claimLocked();
     }

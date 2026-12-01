@@ -40,6 +40,9 @@ const ctx = (
     isOrgAdmin: async () => held.isOrgAdmin ?? false,
     isModerator: async () => held.isModerator ?? false,
     isPlatformAdmin: async () => held.isPlatformAdmin ?? false,
+    isStaff: async () => false,
+    moderators: async () => [],
+    setModerator: async () => undefined,
   } satisfies Access,
   organisations: {
     bySlug: async (slug: string) =>

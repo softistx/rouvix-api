@@ -1,6 +1,7 @@
 import { requirePlatformAdmin, requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { i18n } from "@/i18n";
+import { audited } from "@/modules/moderation";
 import { safePlaceIdOf } from "../config.errors";
 import { fromGeoJson, labelIn } from "../config.utils";
 import { includingInactive } from "./support";
@@ -37,34 +38,82 @@ export const configResolvers: Resolvers = {
   },
   Mutation: {
     setCountry: async (_, { input }, ctx) => {
-      await requirePlatformAdmin(ctx);
-      return ctx.services.countries.set(input);
+      const admin = await requirePlatformAdmin(ctx);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: admin.id,
+          action: "config.country.set",
+          targetType: "country",
+        },
+        () => input.code,
+        () => ctx.services.countries.set(input),
+      );
     },
     setCategory: async (_, { input }, ctx) => {
-      await requirePlatformAdmin(ctx);
-      return ctx.services.categories.set({
-        ...input,
-        parent: input.parent ?? null,
-      });
+      const admin = await requirePlatformAdmin(ctx);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: admin.id,
+          action: "config.category.set",
+          targetType: "category",
+        },
+        () => input.key,
+        () =>
+          ctx.services.categories.set({
+            ...input,
+            parent: input.parent ?? null,
+          }),
+      );
     },
     createSafePlace: async (_, { input }, ctx) => {
-      await requirePlatformAdmin(ctx);
-      return ctx.services.safePlaces.create({
-        ...input,
-        hours: input.hours ?? null,
-      });
+      const admin = await requirePlatformAdmin(ctx);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: admin.id,
+          action: "config.safe-place.create",
+          targetType: "safe-place",
+        },
+        (place) => place._id.toHexString(),
+        () =>
+          ctx.services.safePlaces.create({
+            ...input,
+            hours: input.hours ?? null,
+          }),
+      );
     },
     updateSafePlace: async (_, { id, input, version }, ctx) => {
-      await requirePlatformAdmin(ctx);
-      return ctx.services.safePlaces.update(
-        safePlaceIdOf(id),
-        { ...input, hours: input.hours ?? null },
-        version,
+      const admin = await requirePlatformAdmin(ctx);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: admin.id,
+          action: "config.safe-place.update",
+          targetType: "safe-place",
+        },
+        () => id,
+        () =>
+          ctx.services.safePlaces.update(
+            safePlaceIdOf(id),
+            { ...input, hours: input.hours ?? null },
+            version,
+          ),
       );
     },
     deleteSafePlace: async (_, { id }, ctx) => {
-      await requirePlatformAdmin(ctx);
-      return ctx.services.safePlaces.remove(safePlaceIdOf(id));
+      const admin = await requirePlatformAdmin(ctx);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: admin.id,
+          action: "config.safe-place.delete",
+          targetType: "safe-place",
+        },
+        () => id,
+        () => ctx.services.safePlaces.remove(safePlaceIdOf(id)),
+      );
     },
   },
   Country: {

@@ -2,6 +2,7 @@ import type { ReadDocumentOf } from "@softistx/mongo";
 import type { Access, Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import { type Directory, sideOf } from "@/modules/conversations";
+import type { TrustEvents } from "@/modules/moderation";
 import type { Now } from "@/shared/dates";
 import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
@@ -20,6 +21,8 @@ export type ReviewDocument = ReadDocumentOf<typeof reviews>;
 export interface ReviewsDeps {
   directory: Pick<Directory, "setFinderBadge">;
   access: Pick<Access, "isOrgAgent">;
+  // The stars received move the account's trust score (moderation's).
+  trust: TrustEvents;
   now: Now;
 }
 
@@ -65,6 +68,10 @@ export class ReviewsService {
         toId,
         stars: input.stars,
         thanks: input.thanks?.trim() || null,
+      });
+      await this.deps.trust.record(toId, {
+        kind: "review",
+        stars: input.stars,
       });
       if (toId === handover.finderId) await this.refreshBadge(toId);
       return made;

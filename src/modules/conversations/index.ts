@@ -1,9 +1,12 @@
-export { codes, conversationBlocked } from "./conversations.errors";
-export { sideOf } from "./conversations.guards";
+export {
+  codes,
+  conversationBlocked,
+  notParticipant,
+} from "./conversations.errors";
+export { sideOf, throttleReportWrite } from "./conversations.guards";
 export {
   type Directory,
   janusDirectory,
-  janusTrustScores,
   type TrustScores,
 } from "./conversations.janus";
 export {
@@ -19,4 +22,5 @@ export {
   ConversationMedia,
   ConversationsService,
   type MessageDocument,
+  type MessageReportSink,
 } from "./services";

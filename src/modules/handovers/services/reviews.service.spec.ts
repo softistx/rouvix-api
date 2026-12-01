@@ -16,6 +16,7 @@ let clock: number;
 const service = (fail = false) =>
   new ReviewsService(mongo, {
     access: { isOrgAgent: async () => false } as never,
+    trust: { record: async () => undefined },
     directory: {
       async setFinderBadge(id, badge) {
         if (fail) throw new Error("janus down");

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import { mongo } from "@/config/db";
+import { AuditLog } from "@/modules/moderation";
 import { clearDatabase } from "~/db";
 import { DOCUMENT_KIND } from "../organisations.media";
 import { OrganisationMedia } from "./organisation-media.service";
@@ -25,7 +26,12 @@ const access = {
   isModerator: async (v: Viewer) => v.id === "mod",
 };
 const media = (v: Viewer | null) =>
-  new OrganisationMedia({ viewer: v, access, mongo });
+  new OrganisationMedia({
+    viewer: v,
+    access,
+    mongo,
+    audit: new AuditLog(mongo, () => new Date()),
+  });
 
 beforeEach(async () => {
   await clearDatabase();
@@ -72,6 +78,20 @@ describe("mayRead", () => {
     expect(await media(uploader).mayRead(KEY)).toBe(false);
     expect(await media(viewer("own-admin")).mayRead(KEY)).toBe(true);
     expect(await media(viewer("mod")).mayRead(KEY)).toBe(true);
+  });
+
+  test("an allowed read of an attached document is audited, a refusal is not", async () => {
+    await attach();
+    await media(viewer("other-admin")).mayRead(KEY);
+    expect(await mongo.db.auditLog.count({})).toBe(0);
+    await media(viewer("mod")).mayRead(KEY);
+    const [entry] = await mongo.db.auditLog.find({}).toArray();
+    expect(entry).toMatchObject({
+      actorId: "mod",
+      action: "document.read",
+      targetType: "organisation",
+      targetId: own.toHexString(),
+    });
   });
 
   test("another organisation's admin reads nothing", async () => {

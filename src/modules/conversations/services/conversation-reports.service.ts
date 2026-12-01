@@ -1,18 +1,26 @@
-import { ObjectId } from "mongodb";
-import type { AppMongo } from "@/config/db";
-import type { Now } from "@/shared/dates";
-import { isDuplicate } from "@/shared/duplicate-key";
+import type { ObjectId } from "mongodb";
 import type { ReportReason } from "../models";
 
-// The reports on messages (spec §5.10), written in the `messageReports`
-// collection that conversations own and moderation (#12) reads. One automatic
-// report per message and one per reporter and message: a second is the first,
-// whatever the races (the unique index).
+// What the moderation module's store takes of a report on a message: the
+// moderators' one queue (spec §5.13). Conversations never write its
+// collection; they hand the report over through this port.
+export interface MessageReportSink {
+  record(report: {
+    target: "MESSAGE";
+    targetId: string;
+    reason: string;
+    reporterId: string | null;
+    reportedId: string | null;
+    auto: boolean;
+    conversationId: ObjectId;
+  }): Promise<boolean>;
+}
+
+// The reports on messages (spec §5.10), handed to the moderators' queue. One
+// automatic report per message and one per reporter and message: a second is
+// the first, whatever the races (the unique indexes of the queue).
 export class ConversationReports {
-  constructor(
-    private readonly mongo: AppMongo,
-    private readonly now: Now,
-  ) {}
+  constructor(private readonly sink: MessageReportSink) {}
 
   // The rules matched a money request: opened with no reporter.
   automatic(message: {
@@ -36,29 +44,20 @@ export class ConversationReports {
     return this.record({ message, reason: "user", source: "user", reporterId });
   }
 
-  private async record(report: {
+  private record(report: {
     message: { _id: ObjectId; conversationId: ObjectId; senderId: string };
     reason: ReportReason;
     source: "auto" | "user";
     reporterId: string | null;
   }) {
-    const now = this.now();
-    try {
-      await this.mongo.db.messageReports.raw.insertOne({
-        _id: new ObjectId(),
-        conversationId: report.message.conversationId,
-        messageId: report.message._id,
-        reason: report.reason,
-        source: report.source,
-        reporterId: report.reporterId,
-        reportedId: report.message.senderId,
-        createdAt: now,
-        updatedAt: now,
-      });
-      return true;
-    } catch (error) {
-      if (isDuplicate(error)) return false;
-      throw error;
-    }
+    return this.sink.record({
+      target: "MESSAGE",
+      targetId: report.message._id.toHexString(),
+      reason: report.reason,
+      reporterId: report.reporterId,
+      reportedId: report.message.senderId,
+      auto: report.source === "auto",
+      conversationId: report.message.conversationId,
+    });
   }
 }

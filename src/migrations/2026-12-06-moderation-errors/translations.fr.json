@@ -1,0 +1,12 @@
+{
+  "moderation.errors.target-not-found": "Ce contenu est introuvable.",
+  "moderation.errors.own-target": "Vous ne pouvez pas signaler votre propre contenu.",
+  "moderation.errors.report-not-found": "Ce signalement est introuvable.",
+  "moderation.errors.report-not-open": "Ce signalement a déjà été traité (état actuel : {status}).",
+  "moderation.errors.account-not-found": "Ce compte est introuvable.",
+  "moderation.errors.already-suspended": "Ce compte est déjà suspendu.",
+  "moderation.errors.not-suspended": "Ce compte n'est pas suspendu.",
+  "moderation.errors.staff-account": "Le compte d'un modérateur ou d'un administrateur ne se suspend pas : retirez d'abord son rôle.",
+  "organisations.errors.verification-not-requested": "Aucune demande de vérification n'attend de décision (état actuel : {status}).",
+  "organisations.errors.verification-not-verified": "Cette organisation n'est pas vérifiée (état actuel : {status})."
+}

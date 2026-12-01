@@ -1,6 +1,7 @@
 import type { Access, Viewer } from "@/auth/access";
 import { editsOwned } from "@/auth/guards";
 import type { AppMongo } from "@/config/db";
+import type { AuditWriter } from "@/modules/moderation";
 import type { Now } from "@/shared/dates";
 
 // The most reads one claim's selfie keeps a note of.
@@ -18,6 +19,7 @@ export class ClaimMedia {
       access: Access;
       mongo: AppMongo;
       now: Now;
+      audit: AuditWriter;
     },
   ) {}
 
@@ -44,6 +46,14 @@ export class ClaimMedia {
           $slice: -MAX_SELFIE_VIEWS,
         },
       },
+    });
+    // The read is also in the moderators'"'"' audit log; a failure there is
+    // logged and never refuses the read.
+    await this.options.audit.record({
+      actorId: viewer.id,
+      action: "selfie.read",
+      targetType: "claim",
+      targetId: claim._id.toHexString(),
     });
     return true;
   }

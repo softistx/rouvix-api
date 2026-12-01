@@ -11,12 +11,14 @@ const BODIES: Record<Language, Record<NotificationKind, string>> = {
     MESSAGE: "Vous avez un nouveau message.",
     CLAIM: "Une réclamation vous concerne.",
     ALERT: "Une annonce correspond à votre alerte.",
+    MODERATION: "La modération a pris une décision qui vous concerne.",
   },
   en: {
     MATCH: "An item may match one of your listings.",
     MESSAGE: "You have a new message.",
     CLAIM: "A claim concerns you.",
     ALERT: "A listing matches your alert.",
+    MODERATION: "The moderators made a decision that concerns you.",
   },
 };
 

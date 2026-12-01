@@ -21,6 +21,8 @@ import { claimsErrors } from "./2026-12-03-claims-errors.migration";
 import { uploadsKind } from "./2026-12-03-uploads-kind.migration";
 import { chatHandoverErrors } from "./2026-12-04-chat-handover-errors.migration";
 import { organisationsRegisterErrors } from "./2026-12-05-organisations-register-errors.migration";
+import { moderationErrors } from "./2026-12-06-moderation-errors.migration";
+import { reportsFromMessageReports } from "./2026-12-06-reports-from-message-reports.migration";
 
 // The migrations `bun run db:migrate` applies, in EXECUTION order: the only
 // thing `migrate`, `rollback` and the boot check read. A new migration is
@@ -52,4 +54,6 @@ export const migrations: readonly Migration[] = [
   uploadsKind,
   chatHandoverErrors,
   organisationsRegisterErrors,
+  moderationErrors,
+  reportsFromMessageReports,
 ];

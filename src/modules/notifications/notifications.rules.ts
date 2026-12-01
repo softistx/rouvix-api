@@ -21,13 +21,18 @@ export const DEFAULT_SETTINGS: NotificationSettings = {
   pushPreviews: false,
 };
 
-// The setting that says whether an event reaches the account's push and mail.
+// The setting that says whether an event reaches the account's push and mail;
+// null for what no setting turns off (a moderator's decision about the account).
 export const KIND_SETTING = {
   MATCH: "notifyMatch",
   MESSAGE: "notifyMessage",
   CLAIM: "notifyClaim",
   ALERT: "notifyAlert",
-} as const satisfies Record<NotificationKind, keyof NotificationSettings>;
+  MODERATION: null,
+} as const satisfies Record<
+  NotificationKind,
+  keyof NotificationSettings | null
+>;
 
 export const SETTING_NAMES = [
   "notifyMatch",

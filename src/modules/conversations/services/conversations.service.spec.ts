@@ -4,6 +4,7 @@ import type { Viewer } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { clearDatabase } from "~/db";
 import { refusal } from "~/refusals";
+import { reportsStore } from "~/reports";
 import { CHAT_PHOTO_KIND } from "../conversations.media";
 import { ConversationsService } from "./conversations.service";
 
@@ -32,6 +33,7 @@ const service = () =>
       setFinderBadge: async () => undefined,
     },
     trust: { isLow: async (id) => low.has(id) },
+    reports: reportsStore(),
     notifier: {
       notify: async (to: string) => {
         notified.push(to);
@@ -198,9 +200,10 @@ describe("send", () => {
     const sent = await s.send(as(C), chat, { text: "envoie moi 5000 fcfa" });
     expect(sent.flagged).toBe(true);
     expect(
-      await mongo.db.messageReports.count({
-        messageId: sent._id,
-        source: "auto",
+      await mongo.db.reports.count({
+        target: "MESSAGE",
+        targetId: sent._id.toHexString(),
+        auto: true,
       }),
     ).toBe(1);
   });
@@ -244,7 +247,9 @@ describe("report", () => {
     const foreign = await s.send(as(C), other, { text: "Salut" });
     await s.report(as(F), chat, sent._id.toHexString());
     await s.report(as(F), chat, sent._id.toHexString());
-    expect(await mongo.db.messageReports.count({ source: "user" })).toBe(1);
+    expect(
+      await mongo.db.reports.count({ target: "MESSAGE", auto: false }),
+    ).toBe(1);
     for (const id of [
       sent._id.toHexString(),
       foreign._id.toHexString(),

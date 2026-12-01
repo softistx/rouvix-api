@@ -9,6 +9,7 @@ import {
   conversationKinds,
 } from "../modules/conversations";
 import { ListingMedia, listingKinds } from "../modules/listings";
+import { AuditLog } from "../modules/moderation";
 import {
   type DocumentRequirements,
   OrganisationMedia,
@@ -28,8 +29,9 @@ export const mediaApp = (
   deps: { mongo: AppMongo; access: Access; now: Now },
   bucket: MediaBucket,
 ) =>
-  definePlugin<{ viewer: Viewer | null }>()((app) =>
-    app
+  definePlugin<{ viewer: Viewer | null }>()((app) => {
+    const audit = new AuditLog(deps.mongo, deps.now);
+    return app
       .use(MEDIA_PREFIX, requireClientMiddleware)
       .derive(({ viewer }) => {
         const options = {
@@ -37,6 +39,7 @@ export const mediaApp = (
           access: deps.access,
           mongo: deps.mongo,
           now: deps.now,
+          audit,
         };
         return {
           listingMedia: new ListingMedia(options),
@@ -62,5 +65,5 @@ export const mediaApp = (
             },
           },
         ),
-      ),
-  );
+      );
+  });

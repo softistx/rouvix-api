@@ -23,7 +23,10 @@ import {
 } from "../conversations.rules";
 import { anonymousName } from "../conversations.texts";
 import type { conversations, messages } from "../models";
-import { ConversationReports } from "./conversation-reports.service";
+import {
+  ConversationReports,
+  type MessageReportSink,
+} from "./conversation-reports.service";
 import { MessageStore } from "./message-store.service";
 
 export type ConversationDocument = ReadDocumentOf<typeof conversations>;
@@ -38,6 +41,8 @@ export interface ConversationsDeps {
     ): Promise<{ accountId: string; kind: string } | undefined>;
   };
   trust: TrustScores;
+  // The moderators' queue the reports on messages go to (moderation's).
+  reports: MessageReportSink;
   // Who works in an organisation (janus), and the organisations a viewer works
   // in and what the other side may read of one: its name and its badge.
   access: Pick<Access, "isOrgAgent">;
@@ -74,7 +79,7 @@ export class ConversationsService {
     private readonly mongo: AppMongo,
     private readonly deps: ConversationsDeps,
   ) {
-    this.reports = new ConversationReports(mongo, deps.now);
+    this.reports = new ConversationReports(deps.reports);
     this.messageStore = new MessageStore(mongo, deps);
   }
 
@@ -219,6 +224,13 @@ export class ConversationsService {
       conversation.listingId,
     );
     return message;
+  }
+
+  // A message by its id, for the generic `report`: undefined when none.
+  messageById(id: string) {
+    return isObjectIdString(id)
+      ? this.mongo.db.messages.findById(id)
+      : undefined;
   }
 
   // The other side reports a message of the conversation: one report per

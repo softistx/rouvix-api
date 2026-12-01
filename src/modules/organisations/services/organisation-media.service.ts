@@ -1,5 +1,6 @@
 import type { Access, Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
+import type { AuditWriter } from "@/modules/moderation";
 import { DOCUMENT_KIND } from "../organisations.media";
 
 // The rules of the `/media/organisation-documents` kind, for one request: who
@@ -12,6 +13,7 @@ export class OrganisationMedia {
       viewer: Viewer | null;
       access: Pick<Access, "isOrgAdmin" | "isModerator">;
       mongo: AppMongo;
+      audit: AuditWriter;
     },
   ) {}
 
@@ -29,9 +31,17 @@ export class OrganisationMedia {
         upload.accountId === viewer.id
       );
     }
-    return (
+    const allowed =
       (await access.isOrgAdmin(viewer, carrier._id)) ||
-      (await access.isModerator(viewer))
-    );
+      (await access.isModerator(viewer));
+    if (allowed) {
+      await this.options.audit.record({
+        actorId: viewer.id,
+        action: "document.read",
+        targetType: "organisation",
+        targetId: carrier._id.toHexString(),
+      });
+    }
+    return allowed;
   }
 }

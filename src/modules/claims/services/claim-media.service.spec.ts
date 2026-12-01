@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { Viewer } from "@/auth/access";
 import { mongo } from "@/config/db";
+import { AuditLog } from "@/modules/moderation";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
 import { listingsAs } from "~/listings";
@@ -22,6 +23,7 @@ const mediaOf = (viewer: Viewer | null) =>
     access: { isOrgAgent: async () => false } as never,
     mongo,
     now: () => new Date(kit.clock.now()),
+    audit: new AuditLog(mongo, () => new Date(kit.clock.now())),
   });
 
 async function selfieClaim(matched: boolean | null) {
@@ -45,6 +47,9 @@ describe("mayRead", () => {
     expect(await mediaOf(finder.viewer).mayRead(KEY)).toBe(true);
     const claim = await mongo.db.claims.findFirst({ selfieKey: KEY });
     expect(claim?.selfieViews).toMatchObject([{ accountId: finder.viewer.id }]);
+    expect(await mongo.db.auditLog.find({}).toArray()).toMatchObject([
+      { actorId: finder.viewer.id, action: "selfie.read", targetType: "claim" },
+    ]);
   });
 
   test("the claimant, a visitor and a stranger read nothing", async () => {

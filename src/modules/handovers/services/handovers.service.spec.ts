@@ -19,6 +19,7 @@ let notified: string[];
 const service = () =>
   new HandoversService(mongo, {
     access: { isOrgAgent: async () => false } as never,
+    trust: { record: async () => undefined },
     safePlaces: {
       near: async () => [],
       find: async (id: ObjectId) =>
@@ -334,6 +335,7 @@ describe("reads", () => {
     let asked: unknown;
     const s = new HandoversService(mongo, {
       access: { isOrgAgent: async () => false } as never,
+      trust: { record: async () => undefined },
       safePlaces: {
         near: async (_p, o) => {
           asked = o;

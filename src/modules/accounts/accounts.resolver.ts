@@ -43,6 +43,7 @@ export const accountResolvers: Resolvers = {
   },
   Account: {
     displayName: (account) => account.name,
+    trustScore: (account, _, ctx) => ctx.services.trust.scoreOf(account.id),
     emailVerified: (account) => account.emailVerifiedAt !== null,
     locale: (account) => (account.locale === "en" ? "EN" : "FR"),
   },

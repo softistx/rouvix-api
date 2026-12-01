@@ -159,8 +159,8 @@ export class OrganisationsService {
   // Flags the organisation as a safe place, or takes the flag off. Only a
   // verified organisation with an address and a point may carry it: its
   // partner place is made (or removed) with the flag.
-  // Temporary, until rouvix-api#12: drop the partner place when verification
-  // is revoked (a revoked organisation keeps its partner place until then).
+  // A rejected or revoked verification drops the partner place itself
+  // (`OrganisationVerification`).
   async setSafePlace(viewer: Viewer, organisationId: ObjectId, safe: boolean) {
     return locked(async () => {
       const found = await this.mongo.db.organisations.findById(organisationId);

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { MediaUploaded } from "@softistx/alxia-media";
 import { janusAccess, viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
+import { AuditLog } from "@/modules/moderation";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
@@ -21,6 +22,7 @@ const rulesFor = (viewer: ReturnType<typeof viewerOf> | null) =>
     access: janusAccess(kit.auth),
     mongo,
     now: () => new Date(kit.clock.now()),
+    audit: new AuditLog(mongo, () => new Date(kit.clock.now())),
   });
 const as = async (n: number) => {
   const person = await signedIn(kit, { phone: fakeE164(n) });

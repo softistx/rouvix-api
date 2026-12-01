@@ -2,9 +2,16 @@ import { defineCollection, id } from "@softistx/mongo";
 import { z } from "zod";
 import { accountId } from "@/shared/actors";
 
-// What a notice is about (spec §5.6): the three events an account chooses
-// among in its settings.
-export const notificationKind = z.enum(["MATCH", "MESSAGE", "CLAIM", "ALERT"]);
+// What a notice is about (spec §5.6): the four events an account chooses
+// among in its settings, and the moderators' decisions about it (suspension,
+// restore, a listing removed), which no setting turns off.
+export const notificationKind = z.enum([
+  "MATCH",
+  "MESSAGE",
+  "CLAIM",
+  "ALERT",
+  "MODERATION",
+]);
 export type NotificationKind = z.infer<typeof notificationKind>;
 
 // An in-app notice of one account (`accountId`, the only reader). It names the

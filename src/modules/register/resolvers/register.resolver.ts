@@ -1,5 +1,6 @@
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { dateString } from "@/modules/listings";
+import { audited } from "@/modules/moderation";
 import { agent } from "./support";
 
 // The register is private: no operation here is public, and an event's `by` is
@@ -23,27 +24,87 @@ export const registerResolvers: Resolvers = {
   Mutation: {
     receiveRegisterItem: async (_, { slug, input }, ctx) => {
       const { viewer, organisation, register } = await agent(ctx, slug);
-      return register.intake(viewer, organisation._id, input);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: viewer.id,
+          action: "register.intake",
+          targetType: "register-entry",
+          detail: slug,
+        },
+        (entry) => entry._id.toHexString(),
+        () => register.intake(viewer, organisation._id, input),
+      );
     },
     updateRegisterEntry: async (_, { slug, id, input, version }, ctx) => {
       const { viewer, organisation, register } = await agent(ctx, slug);
-      return register.edit(viewer, organisation._id, id, input, version);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: viewer.id,
+          action: "register.edit",
+          targetType: "register-entry",
+          detail: slug,
+        },
+        () => id,
+        () => register.edit(viewer, organisation._id, id, input, version),
+      );
     },
     publishRegisterEntry: async (_, { slug, id, input }, ctx) => {
       const { viewer, organisation, register } = await agent(ctx, slug);
-      return register.publish(viewer, organisation, id, input);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: viewer.id,
+          action: "register.publish",
+          targetType: "register-entry",
+          detail: slug,
+        },
+        () => id,
+        () => register.publish(viewer, organisation, id, input),
+      );
     },
     handOverRegisterEntry: async (_, { slug, id, handoverId, code }, ctx) => {
       const { viewer, organisation, register } = await agent(ctx, slug);
-      return register.handOver(viewer, organisation._id, id, handoverId, code);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: viewer.id,
+          action: "register.hand-over",
+          targetType: "register-entry",
+          detail: slug,
+        },
+        () => id,
+        () => register.handOver(viewer, organisation._id, id, handoverId, code),
+      );
     },
     transferRegisterEntry: async (_, { slug, id, to }, ctx) => {
       const { viewer, organisation, register } = await agent(ctx, slug);
-      return register.transfer(viewer, organisation._id, id, to);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: viewer.id,
+          action: "register.transfer",
+          targetType: "register-entry",
+          detail: slug,
+        },
+        () => id,
+        () => register.transfer(viewer, organisation._id, id, to),
+      );
     },
     destroyRegisterEntry: async (_, { slug, id }, ctx) => {
       const { viewer, organisation, register } = await agent(ctx, slug);
-      return register.destroy(viewer, organisation, id);
+      return audited(
+        ctx.services.audit,
+        {
+          actorId: viewer.id,
+          action: "register.destroy",
+          targetType: "register-entry",
+          detail: slug,
+        },
+        () => id,
+        () => register.destroy(viewer, organisation, id),
+      );
     },
   },
 };

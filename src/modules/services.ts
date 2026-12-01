@@ -13,19 +13,19 @@ import type { Background } from "@/shared/background";
 import type { Now } from "@/shared/dates";
 import type { SmsSender } from "@/sms";
 import type { IdVault } from "@/vault";
-import { EmbeddingsService } from "./ai";
 import {
   CategoriesService,
   CountriesService,
   SafePlacesService,
 } from "./config";
-import { ListingEmbeddings, ListingsService } from "./listings";
 import type { ListingRanker } from "./search";
 import {
   accountServices,
   chatServices,
   claimsServices,
+  listingServices,
   matchingServices,
+  moderationServices,
   notificationsServices,
   photoServices,
   registerServices,
@@ -78,33 +78,30 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const countries = new CountriesService(mongo);
   const categories = new CategoriesService(mongo);
   const photos = photoServices(mongo, rest, countries, pause);
-  // Embedding then matching run after a publish and each edit, lazily.
-  const indexing = {
-    index: async (id: string) => {
-      await embeddings.index(id);
-      await matching.matching.run(id);
+  const listings = listingServices(
+    mongo,
+    rest,
+    {
+      countries,
+      categories,
+      photos,
+      claims: () => claims,
+      matching: () => matching,
     },
-  };
-  const listings = new ListingsService(mongo, {
-    countries,
-    categories,
-    photos,
-    now: rest.now,
-    background: rest.background,
-    indexing,
-    claims: { settle: (id) => claims.settle(id) },
-  });
-  const embeddings = new EmbeddingsService({
-    embedder: rest.embedder,
-    listings,
-    vectors: new ListingEmbeddings(mongo),
     pause,
-  });
+  );
   const notifications = notificationsServices(mongo, rest, (id) =>
     listings.find(id.toHexString()),
   );
   const safePlaces = new SafePlacesService(mongo, countries);
   const accounts = accountServices(mongo, rest, { safePlaces, listings });
+  const moderation = moderationServices(mongo, rest, {
+    listings,
+    accounts: accounts.accounts,
+    organisations: accounts.organisations,
+    safePlaces,
+    notifier: notifications.notifier,
+  });
   const chat = chatServices(mongo, rest, {
     safePlaces,
     organisations: accounts.organisations,
@@ -112,6 +109,8 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     matches: () => matching.matches,
     register: () => register,
     notifier: notifications.notifier,
+    reports: moderation.reports,
+    trust: moderation.trust,
   });
   const register = registerServices(mongo, rest, { listings, ...chat });
   const claims = claimsServices(
@@ -120,6 +119,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     listings,
     notifications.notifier,
     chat.conversations,
+    moderation.trust,
   );
   const matching = matchingServices(
     mongo,
@@ -137,6 +137,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     ...notifications,
     ...matching,
     ...chat,
+    ...moderation,
     ...suggestions,
     claims,
     register,
