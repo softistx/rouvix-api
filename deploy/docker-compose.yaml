@@ -73,7 +73,7 @@ x-limits-half: &limits-half
 x-limits-embed: &limits-embed
   resources:
     limits:
-      cpus: "2"
+      cpus: "1"
       memory: 2G
 x-limits-small: &limits-small
   resources:
@@ -186,6 +186,7 @@ services:
       APP_PASSWORD: ${MONGO_APP_PASSWORD:?}
       MIGRATE_USER: ${MONGO_MIGRATE_USER:-rx_migrate}
       MIGRATE_PASSWORD: ${MONGO_MIGRATE_PASSWORD:?}
+      MONGO_DATABASE: ${MONGO_DATABASE:-rouvix}
     # Idempotent: initiates the replica set when it is not, waits for a primary,
     # then sets each user's password and roles again, so a rotated secret in
     # .env is applied by `up`.
@@ -207,8 +208,8 @@ services:
           const admin = new Mongo(process.env.ROOT_URI).getDB("admin");
           const upsert = (user, pwd, roles) =>
             admin.getUser(user) ? admin.updateUser(user, { pwd, roles }) : admin.createUser({ user, pwd, roles });
-          upsert(process.env.APP_USER, process.env.APP_PASSWORD, [{ role: "readWriteAnyDatabase", db: "admin" }]);
-          upsert(process.env.MIGRATE_USER, process.env.MIGRATE_PASSWORD, [{ role: "readWriteAnyDatabase", db: "admin" }, { role: "dbAdminAnyDatabase", db: "admin" }]);
+          upsert(process.env.APP_USER, process.env.APP_PASSWORD, [{ role: "readWrite", db: process.env.MONGO_DATABASE }]);
+          upsert(process.env.MIGRATE_USER, process.env.MIGRATE_PASSWORD, [{ role: "readWrite", db: process.env.MONGO_DATABASE }, { role: "dbAdmin", db: process.env.MONGO_DATABASE }]);
           print("users ready");
         '
 
