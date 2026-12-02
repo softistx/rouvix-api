@@ -25,11 +25,26 @@ const password = "correct horse battery";
 const signUp = async (address = email) => {
   await credentials.signUp({
     email: address,
-    password,
     displayName: " Aïcha ",
     language: "fr",
   });
   await kit.auth.background.settled();
+};
+
+const linkOf = (path: string) => {
+  for (const mail of [...kit.mailer.sent].reverse()) {
+    const found = new RegExp(`${path}\\?token=([\\w-]+)`).exec(mail.text ?? "");
+    if (found?.[1]) return found[1];
+  }
+  throw new Error(`no ${path} link was mailed`);
+};
+
+// An account that signed up, proved its address and chose its password.
+const register = async (address = email) => {
+  await signUp(address);
+  const verified = await credentials.verifyEmail(linkOf("/verify-email"));
+  if (verified.passwordToken === null) throw new Error("expected a token");
+  await credentials.resetPassword(verified.passwordToken, password);
 };
 
 describe("signUp", () => {
@@ -59,23 +74,18 @@ describe("signUp", () => {
     );
   });
 
-  test("a password under the policy is the 400 on `password`", async () => {
-    const error = await refusal(
-      credentials.signUp({
-        email,
-        password: "short",
-        displayName: "A",
-        language: "fr",
-      }),
+  test("takes no password: the account has none until the link is followed", async () => {
+    await signUp();
+    const error = await refusal(credentials.signIn({ email, password }));
+    expect(error.extensions["code"]).toBe(
+      "accounts.errors.credentials-invalid",
     );
-    expect(error.extensions["code"]).toBe("accounts.errors.password-too-short");
-    expect(kit.mailer.sent).toEqual([]);
   });
 });
 
 describe("signIn", () => {
   test("opens a session for the right password, refuses any other alike", async () => {
-    await signUp();
+    await register();
     const outcome = await credentials.signIn({ email, password });
     expect(outcome.status).toBe("SIGNED_IN");
     expect(outcome.token.length).toBeGreaterThan(10);
@@ -91,7 +101,7 @@ describe("signIn", () => {
   });
 
   test("a suspended account is refused with its session revoked", async () => {
-    await signUp();
+    await register();
     const account = await kit.auth.accounts.findByEmail(email);
     if (account === null) throw new Error("expected the account");
     await kit.auth.accounts.update(account, {
@@ -125,30 +135,34 @@ describe("verification and reset", () => {
     expect(kit.mailer.sent).toEqual([]);
   });
 
-  test("verifyEmail is a first proof: the squatter's password is dropped and a reset is required", async () => {
+  test("verifyEmail is a first proof that answers a token to choose the password, once", async () => {
     await signUp();
-    const link = /verify-email\?token=([\w-]+)/.exec(
-      kit.mailer.sent[0]?.text ?? "",
-    )?.[1];
-    if (link === undefined) throw new Error("no verify link");
-    expect(await credentials.verifyEmail(link)).toEqual({
+    const link = linkOf("/verify-email");
+    const result = await credentials.verifyEmail(link);
+    expect(result).toMatchObject({
       verified: true,
       passwordResetRequired: true,
     });
-    const error = await refusal(credentials.signIn({ email, password }));
-    expect(error.extensions["code"]).toBe(
-      "accounts.errors.credentials-invalid",
+    expect(result.passwordToken?.length).toBeGreaterThan(20);
+    await credentials.resetPassword(result.passwordToken as string, password);
+    expect((await credentials.signIn({ email, password })).status).toBe(
+      "SIGNED_IN",
     );
+    const spent = await refusal(
+      credentials.resetPassword(result.passwordToken as string, "another one"),
+    );
+    expect(spent.extensions["code"]).toBe("accounts.errors.link-invalid");
   });
 
   test("requestReset mails a known address only, and the link replaces the password", async () => {
-    await signUp();
+    await register();
+    const before = kit.mailer.sent.length;
     await credentials.requestReset("nobody@rouvix.test", "fr");
     await kit.auth.background.settled();
-    expect(kit.mailer.sent).toHaveLength(1);
+    expect(kit.mailer.sent).toHaveLength(before);
     await credentials.requestReset(email, "fr");
     await kit.auth.background.settled();
-    const mail = kit.mailer.sent[1];
+    const mail = kit.mailer.sent[before];
     expect(mail?.idempotencyKey).toStartWith("reset-password/");
     const token = /reset-password\?token=([\w-]+)/.exec(mail?.text ?? "")?.[1];
     if (token === undefined) throw new Error("no reset link");

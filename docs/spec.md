@@ -128,7 +128,7 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
 ### 5.1 `auth` and `accounts` (slice 1)
 
 - janus accounts identified by e-mail and password (owner decision 2026-12-01: no SMS
-  yet): `signUpWithEmail`, `signInWithPassword`, `verifyEmail`, `requestEmailVerification`,
+  yet): `signUpWithEmail` (no password; the password is chosen at the verify link through `verifyEmail`'s `passwordToken` and `resetPassword`), `signInWithPassword`, `verifyEmail`, `requestEmailVerification`,
   `requestPasswordReset`, `resetPassword`, the links mailed through bumail. The phone is an
   optional profile field (`updateProfile`), not unique, not verified; declaring and claiming
   need it and a verified address. The phone-code sign-in stays for legacy accounts that hold a

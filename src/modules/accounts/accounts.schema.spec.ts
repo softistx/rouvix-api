@@ -113,11 +113,9 @@ describe("the password policy", () => {
         /password: String! @constraint\(minLength: (\d+), maxLength: 128/g,
       ),
     ].map((found) => Number(found[1]));
-    // signUpWithEmail and resetPassword; signInWithPassword accepts any length.
-    expect(minimums.filter((min) => min > 1)).toEqual([
-      PASSWORD_MIN_LENGTH,
-      PASSWORD_MIN_LENGTH,
-    ]);
+    // resetPassword sets the password (sign-up takes none); signInWithPassword
+    // accepts any length.
+    expect(minimums.filter((min) => min > 1)).toEqual([PASSWORD_MIN_LENGTH]);
   });
 });
 

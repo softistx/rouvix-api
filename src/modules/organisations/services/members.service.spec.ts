@@ -190,6 +190,26 @@ describe("accept", () => {
     expect((await members.accept(proved, token)).member.status).toBe("ACTIVE");
   });
 
+  test("an account already active in the organisation cannot accept a second invitation", async () => {
+    const [admin, guest] = [await viewerAt(1), await viewerAt(2)];
+    const organisation = await organisationOf("mairie", admin);
+    const first = await members.invite(admin, organisation._id, {
+      email: guest.email,
+      role: "AGENT",
+    });
+    await members.accept(guest, first.token);
+    const second = await members.invite(admin, organisation._id, {
+      email: "second@rouvix.test",
+      role: "AGENT",
+    });
+    // The same account, reached through another proved address.
+    const sameAccount = { ...guest, email: "second@rouvix.test" };
+    const refused = await refusal(members.accept(sameAccount, second.token));
+    expect(refused.extensions["code"]).toBe(
+      "organisations.errors.invitation-invalid",
+    );
+  });
+
   test("a profile phone equal to a legacy invitation's number never counts, the proved one does", async () => {
     const admin = await viewerAt(1);
     const organisation = await organisationOf("mairie", admin);

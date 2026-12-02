@@ -44,7 +44,6 @@ export const accountResolvers: Resolvers = {
       await throttleSignUp(ctx, args.email);
       return ctx.services.credentials.signUp({
         email: args.email,
-        password: args.password,
         displayName: args.displayName,
         language: ctx.language === "en" ? "en" : "fr",
       });

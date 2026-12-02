@@ -16,7 +16,7 @@ the UI generates its client from.
   (`src/auth`), the `viewer` query;
 - organisations: `createOrganisation`, `inviteMember` (by verified e-mail), `acceptMembership`,
   `setMemberRole`, `removeMember`, the last administrator protected;
-- e-mail sign-up and sign-in: `signUpWithEmail`, `signInWithPassword`, `verifyEmail`,
+- e-mail sign-up (no password, chosen at the verify link) and sign-in: `signUpWithEmail`, `signInWithPassword`, `verifyEmail`,
   `requestEmailVerification`, `requestPasswordReset`, `resetPassword` (links mailed through bumail);
   declaring and claiming need a phone (`updateProfile`) and a verified address;
 - the legacy phone sign-in: `requestSignInCode` (a six-digit code by SMS through the `SmsSender` port, the

@@ -5,12 +5,12 @@ import { clearDatabase, resetConfig } from "~/db";
 import { graphql } from "~/generated/graphql";
 
 // Pre-hijack: someone signs up with an address that is not theirs, before its
-// owner. Proving an address nobody proved before is the first proof: it drops
-// the squatter's password and ends every session (janus `firstProof`).
+// owner. Sign-up takes no password, so the squatter has no credential to plant;
+// the verification link is a first proof (janus `firstProof`) as a second line.
 
 const SIGN_UP = graphql(`
-  mutation HijackSignUpMutation($email: EmailAddress!, $password: String!, $displayName: String!) {
-    signUpWithEmail(email: $email, password: $password, displayName: $displayName)
+  mutation HijackSignUpMutation($email: EmailAddress!, $displayName: String!) {
+    signUpWithEmail(email: $email, displayName: $displayName)
   }
 `);
 
@@ -27,13 +27,8 @@ const VERIFY = graphql(`
     verifyEmail(token: $token) {
       verified
       passwordResetRequired
+      passwordToken
     }
-  }
-`);
-
-const REQUEST_RESET = graphql(`
-  mutation HijackRequestResetMutation($email: EmailAddress!) {
-    requestPasswordReset(email: $email)
   }
 `);
 
@@ -72,47 +67,40 @@ function tokenOf(path: string) {
 }
 
 describe("a squatter signs up with the owner's address", () => {
-  test("the owner's link kills the squatter's password and session", async () => {
-    const squat = "the squatter's password";
+  test("sign-up sets no password, so the squatter opens no session and the owner chooses theirs", async () => {
     await kit.client().query(SIGN_UP, {
-      variables: { email: victim, password: squat, displayName: "Squatter" },
+      variables: { email: victim, displayName: "Squatter" },
     });
     await kit.auth.background.settled();
-    const session = (
-      await kit
-        .client()
-        .query(SIGN_IN, { variables: { email: victim, password: squat } })
-    ).data?.signInWithPassword.token as string;
+    // Nothing to sign in with: the squatter knows no password and can set none
+    // without the mailed link, which only the owner receives.
     expect(
-      (await kit.client(session).query(VIEWER)).data?.viewer?.account.email,
-    ).toBe(victim);
+      codeOf(
+        await kit.client().query(SIGN_IN, {
+          variables: { email: victim, password: "guessed password" },
+        }),
+      ),
+    ).toBe("accounts.errors.credentials-invalid");
+    expect(
+      codeOf(
+        await kit.client().query(RESET, {
+          variables: { token: "x".repeat(40), password: "squatter password" },
+        }),
+      ),
+    ).toBe("accounts.errors.link-invalid");
 
     // The owner receives the link at the address and follows it.
     const verified = await kit
       .client()
       .query(VERIFY, { variables: { token: tokenOf("/verify-email") } });
     expect(verified.errors).toBeUndefined();
-    expect(verified.data?.verifyEmail).toEqual({
-      verified: true,
-      passwordResetRequired: true,
-    });
-
-    // The squatter's session and password are dead.
-    expect((await kit.client(session).query(VIEWER)).data?.viewer).toBeNull();
-    expect(
-      codeOf(
-        await kit
-          .client()
-          .query(SIGN_IN, { variables: { email: victim, password: squat } }),
-      ),
-    ).toBe("accounts.errors.credentials-invalid");
-
-    // The owner sets a password of their own through the reset flow.
-    await kit.client().query(REQUEST_RESET, { variables: { email: victim } });
-    await kit.auth.background.settled();
+    expect(verified.data?.verifyEmail.passwordResetRequired).toBe(true);
     const own = "the owner's own password";
     const reset = await kit.client().query(RESET, {
-      variables: { token: tokenOf("/reset-password"), password: own },
+      variables: {
+        token: verified.data?.verifyEmail.passwordToken as string,
+        password: own,
+      },
     });
     expect(reset.errors).toBeUndefined();
     const signed = await kit

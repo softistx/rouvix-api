@@ -1427,14 +1427,14 @@ type Mutation {
   """
   signOut: Boolean!
   """
-  Creates an account from an e-mail address and a password, and mails the link
-  that proves the address. Opens no session: `signInWithPassword` does. The
+  Creates an account from an e-mail address and a name, with no password, and
+  mails the link that proves the address; the person chooses a password when
+  they follow it (`verifyEmail`, `resetPassword`). Opens no session. The
   answer is `true` whether the address is new or an account holds it (its holder
   is mailed that somebody tried). Public, counted per address and per e-mail
-  (budgets of its own), failing closed. Refusals: `accounts.errors.password-too-short` (400,
-  `password`), `throttle.errors.too-many` (429).
+  (budgets of its own), failing closed. Refusals: `throttle.errors.too-many` (429).
   """
-  signUpWithEmail(displayName: String! @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), email: EmailAddress!, password: String! @constraint(minLength: 8, maxLength: 128)): Boolean!
+  signUpWithEmail(displayName: String! @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), email: EmailAddress!): Boolean!
   """
   Subscribes the browser to Web Push; an endpoint belongs to one account (the
   last to subscribe), and ten browsers at most are kept per account. 503
@@ -1512,8 +1512,9 @@ type Mutation {
   counted per address; call it from a POST, never from the GET of the link.
   The link is the address's first proof: what somebody set on the account
   before (password, second factor) is dropped and every session ends, so a
-  squatter of the address is shut out. `passwordResetRequired` is then `true`:
-  the page sends the person to `requestPasswordReset` to set a password.
+  squatter of the address is shut out. The account then has no password:
+  `passwordResetRequired` is `true` and `passwordToken` lets the page ask for
+  one inline (`resetPassword`).
   Refusals: `accounts.errors.link-invalid` (400, `token`).
   """
   verifyEmail(token: String! @constraint(minLength: 8, maxLength: 200)): VerifyEmailResult!
@@ -2611,10 +2612,15 @@ enum VerificationStatus {
 """What `verifyEmail` did."""
 type VerifyEmailResult {
   """
-  The account holds no password now: the link was the address's first proof,
-  which drops what was set before it. Send the person to `requestPasswordReset`.
+  The account holds no password: the page asks for one (`passwordToken`).
   """
   passwordResetRequired: Boolean!
+  """
+  A fresh single-use, short-lived token to choose the password now, inline:
+  call `resetPassword(passwordToken, password)`, then `signInWithPassword`.
+  `null` when the account already holds a password.
+  """
+  passwordToken: String
   """The address is proved."""
   verified: Boolean!
 }

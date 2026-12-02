@@ -88,13 +88,15 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   member row keeps its e-mail, never `contactPhone`. No mail leaves for an invitation: the token is returned
   to the administrator.
 - **Sign-up and sign-in** (`modules/accounts`, owner decision 2026-12-01: no SMS yet): janus's e-mail and
-  password identifier (`password: { login: "email" }`, a required `email`). `signUpWithEmail` creates the
-  account and mails the verification link (no session: the client then calls `signInWithPassword`); a taken
+  password identifier (`password: { login: "email" }`, a required `email`). `signUpWithEmail(email, displayName)` takes
+  **no password** and opens no session: it creates a passwordless account and mails the verification link; a taken
   address gets a "somebody tried" mail and the same answer. `verifyEmail(token)` proves the address
   as a **first proof** (janus `firstProof: true`, against pre-hijack: someone signing up with an address
-  that is not theirs): on a never-proved address it drops the password, the second factor and the avatar
-  and revokes every session, so it answers `VerifyEmailResult { verified, passwordResetRequired }`, and the
-  owner (who also loses the password they set at sign-up) then sets one through `requestPasswordReset`.
+  that is not theirs). A genuine owner has no password to lose: the answer `VerifyEmailResult { verified,
+  passwordResetRequired, passwordToken }` carries, for an account without a password, a fresh single-use
+  reset token (`accounts.resetPassword.request`, not mailed), and the verify page shows « Choisissez votre
+  mot de passe » inline and calls `resetPassword(passwordToken, password)`, then `signInWithPassword`
+  (`passwordToken` is null when the account already holds a password). A squatter never gets a session.
   `requestEmailVerification` mails a new link (`accounts.errors.email-missing` for an account with no e-mail), `requestPasswordReset` mails a reset link (the same answer
   for any address) and `resetPassword(token, password)` replaces the password, ends every session and proves
   the address. The links are `${UI_URL}/verify-email?token=` and `/reset-password?token=`; the UI posts the

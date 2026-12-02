@@ -123,6 +123,13 @@ export class MembersService {
           throw invitationInvalid();
         }
         if (invited.status === "ACTIVE") return invited;
+        // One active row per account: a second invitation (another address of
+        // the same account) never makes a duplicate member.
+        if (
+          await members.findFirst({ accountId: viewer.id, status: "ACTIVE" })
+        ) {
+          throw invitationInvalid();
+        }
         await this.touch(tx, organisationId);
         return members.update(invited._id, {
           accountId: viewer.id,

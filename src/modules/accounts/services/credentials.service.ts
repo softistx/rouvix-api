@@ -7,6 +7,7 @@ import {
   fromCredentials,
   suspended,
 } from "../accounts.errors";
+import { findOrCreateByEmail } from "../accounts.janus";
 import { type AccountMailDeps, accountMail } from "../accounts.mail";
 import type { SignInOutcome } from "./sign-in.service";
 
@@ -28,29 +29,36 @@ export class CredentialsService {
     },
   ) {}
 
-  // Creates the account and mails the verification link, no session: the
-  // person then signs in. An address an account holds gets a "somebody tried to
-  // sign up" mail instead, and the same answer.
+  // Creates the account with no password and mails the verification link, no
+  // session: the person chooses a password when they follow the link
+  // (`verifyEmail`). An address an account holds gets a "somebody tried to sign
+  // up" mail instead, and the same answer. The attempt is counted in the
+  // request, the account made in the background.
   async signUp(input: {
     email: string;
-    password: string;
     displayName: string;
     language: Language;
   }): Promise<true> {
     const { email, language } = input;
     const name = input.displayName.trim();
-    const prepared = await this.auth.accounts.signUp
-      .prepare({ email, password: input.password, name, locale: language })
+    const prepared = await this.auth.accounts.verifyEmail
+      .prepare(email)
       .catch((error: unknown) => {
         throw fromCredentials(error);
       });
     this.deps.background.run("sign-up mail", async () => {
-      const outcome = await prepared.send();
-      if (outcome.status === "created") {
+      const found = await findOrCreateByEmail(this.auth.accounts, {
+        email,
+        name,
+        locale: language,
+      });
+      if (found === null) return;
+      const issued = found.created ? await prepared.send() : null;
+      if (issued !== null) {
         await accountMail(
           this.deps,
           `verify-email/${crypto.randomUUID()}`,
-        ).verifyEmail(outcome.issued, { name, locale: language });
+        ).verifyEmail(issued, { name, locale: language });
         return;
       }
       await accountMail(
@@ -58,8 +66,8 @@ export class CredentialsService {
         `sign-up-attempted/${crypto.randomUUID()}`,
       ).signUpAttempted({
         email,
-        name: outcome.user.name ?? email,
-        locale: outcome.user.locale,
+        name: found.account.name ?? email,
+        locale: found.account.locale,
       });
     });
     return true;
@@ -117,18 +125,37 @@ export class CredentialsService {
   // Redeems the verification link: the address is proved. The link is the
   // address's FIRST proof (`firstProof`): whoever signed up with an address
   // before its owner followed the link loses what they set (password, second
-  // factor, every session), so squatting an address gives nothing. The owner,
-  // who signed up with their own address, loses the password too and is told so
-  // (`passwordResetRequired`): they set one through the reset link.
-  async verifyEmail(
-    token: string,
-  ): Promise<{ verified: true; passwordResetRequired: boolean }> {
+  // factor, every session), so squatting an address gives nothing. Sign-up
+  // sets no password, so the owner chooses theirs here, with `passwordToken`.
+  async verifyEmail(token: string): Promise<{
+    verified: true;
+    passwordResetRequired: boolean;
+    passwordToken: string | null;
+  }> {
     const user = await this.auth.accounts.verifyEmail
       .confirm(token, { firstProof: true })
       .catch((error: unknown) => {
         throw fromCredentials(error);
       });
-    return { verified: true, passwordResetRequired: !user.hasPassword };
+    if (user.hasPassword) {
+      return {
+        verified: true,
+        passwordResetRequired: false,
+        passwordToken: null,
+      };
+    }
+    // The link reached the inbox: the holder chooses a password at once, with
+    // a reset token janus issues here (nothing is mailed).
+    const issued = await this.auth.accounts.resetPassword
+      .request(user.email)
+      .catch((error: unknown) => {
+        throw fromCredentials(error);
+      });
+    return {
+      verified: true,
+      passwordResetRequired: true,
+      passwordToken: issued?.token ?? null,
+    };
   }
 
   // Mails a reset link when an account holds the address; the same answer
