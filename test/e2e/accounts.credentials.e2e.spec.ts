@@ -38,6 +38,7 @@ const VERIFY_MUTATION = graphql(`
       verified
       passwordResetRequired
       passwordToken
+      email
     }
   }
 `);
@@ -150,6 +151,7 @@ describe("signUpWithEmail and signInWithPassword", () => {
     });
     const passwordToken = verified.data?.verifyEmail.passwordToken as string;
     expect(passwordToken.length).toBeGreaterThan(20);
+    expect(verified.data?.verifyEmail.email).toBe(email);
     const short = await kit.client().query(RESET_MUTATION, {
       variables: { token: passwordToken, password: "short" },
     });

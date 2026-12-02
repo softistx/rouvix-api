@@ -134,6 +134,7 @@ export class CredentialsService {
     verified: true;
     passwordResetRequired: boolean;
     passwordToken: string | null;
+    email: string | null;
   }> {
     const user = await this.auth.accounts.verifyEmail
       .confirm(token, { firstProof: true })
@@ -145,6 +146,7 @@ export class CredentialsService {
         verified: true,
         passwordResetRequired: false,
         passwordToken: null,
+        email: null,
       };
     }
     // The link reached the inbox: the holder chooses a password at once, with
@@ -161,6 +163,7 @@ export class CredentialsService {
       verified: true,
       passwordResetRequired: true,
       passwordToken: issued?.token ?? null,
+      email: issued === null ? null : user.email,
     };
   }
 

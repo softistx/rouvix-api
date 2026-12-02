@@ -164,6 +164,7 @@ describe("verification and reset", () => {
       verified: true,
       passwordResetRequired: true,
       passwordToken: null,
+      email: null,
     });
   });
 
@@ -176,6 +177,7 @@ describe("verification and reset", () => {
       passwordResetRequired: true,
     });
     expect(result.passwordToken?.length).toBeGreaterThan(20);
+    expect(result.email).toBe(email);
     await credentials.resetPassword(result.passwordToken as string, password);
     expect((await credentials.signIn({ email, password })).status).toBe(
       "SIGNED_IN",

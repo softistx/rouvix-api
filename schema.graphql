@@ -2612,6 +2612,12 @@ enum VerificationStatus {
 """What `verifyEmail` did."""
 type VerifyEmailResult {
   """
+  The verified address, set only with `passwordToken`, so the page signs in
+  after the password is chosen without asking for it again. The holder of the
+  link owns the mailbox.
+  """
+  email: EmailAddress
+  """
   The account holds no password: the page asks for one (`passwordToken`).
   """
   passwordResetRequired: Boolean!
