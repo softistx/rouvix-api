@@ -1,3 +1,4 @@
+import { MailThrottledError } from "@softistx/janus";
 import type { Viewer } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
 import type { Background } from "@/shared/background";
@@ -53,7 +54,9 @@ export class CredentialsService {
         locale: language,
       });
       if (found === null) return;
-      const issued = found.created ? await prepared.send() : null;
+      // Issues only for an unverified active holder: a second sign-up for a
+      // still unproved address gets a fresh link, a proved one the notice.
+      const issued = await prepared.send();
       if (issued !== null) {
         await accountMail(
           this.deps,
@@ -146,9 +149,12 @@ export class CredentialsService {
     }
     // The link reached the inbox: the holder chooses a password at once, with
     // a reset token janus issues here (nothing is mailed).
+    // A throttled address still verified: no token, the page falls back to
+    // the mailed reset link.
     const issued = await this.auth.accounts.resetPassword
       .request(user.email)
       .catch((error: unknown) => {
+        if (error instanceof MailThrottledError) return null;
         throw fromCredentials(error);
       });
     return {

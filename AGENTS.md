@@ -97,7 +97,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   reset token (`accounts.resetPassword.request`, not mailed), and the verify page shows « Choisissez votre
   mot de passe » inline and calls `resetPassword(passwordToken, password)`, then `signInWithPassword`
   (`passwordToken` is null when the account already holds a password). A squatter never gets a session.
-  `requestEmailVerification` mails a new link (`accounts.errors.email-missing` for an account with no e-mail), `requestPasswordReset` mails a reset link (the same answer
+  `requestEmailVerification` mails a new link and stays for `admin:create` accounts only (a sign-up resends through a second `signUpWithEmail`; `accounts.errors.email-missing` for an account with no e-mail). A second sign-up for a still unverified address mails a fresh link; for a proved one, the somebody-tried mail, whose button opens `${UI_URL}/forgot-password`. A throttled reset token leaves `passwordToken` null (the page then asks the mailed reset link), `requestPasswordReset` mails a reset link (the same answer
   for any address) and `resetPassword(token, password)` replaces the password, ends every session and proves
   the address. The links are `${UI_URL}/verify-email?token=` and `/reset-password?token=`; the UI posts the
   token (never a GET). Janus prepares each mail in the request (it counts the address and looks nobody up)

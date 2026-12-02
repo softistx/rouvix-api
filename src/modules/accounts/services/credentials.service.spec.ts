@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { MailThrottledError } from "@softistx/janus";
 import { viewerOf } from "@/auth/access";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
@@ -64,14 +65,31 @@ describe("signUp", () => {
     expect(account?.emailVerified).toBe(false);
   });
 
-  test("a taken address is mailed that somebody tried, never a link", async () => {
+  test("a proved address is mailed that somebody tried, never a link", async () => {
+    await register();
+    const before = kit.mailer.sent.length;
     await signUp();
+    expect(kit.mailer.sent).toHaveLength(before + 1);
+    const mail = kit.mailer.sent[before];
+    expect(mail?.text).not.toContain("/verify-email?token=");
+    expect(mail?.idempotencyKey).toStartWith("sign-up-attempted/");
+  });
+
+  test("a second sign-up for a still unverified address mails a fresh link", async () => {
+    await signUp();
+    const first = linkOf("/verify-email");
     await signUp();
     expect(kit.mailer.sent).toHaveLength(2);
-    expect(kit.mailer.sent[1]?.text).not.toContain("/verify-email?token=");
-    expect(kit.mailer.sent[1]?.idempotencyKey).toStartWith(
-      "sign-up-attempted/",
-    );
+    expect(kit.mailer.sent[1]?.idempotencyKey).toStartWith("verify-email/");
+    expect(linkOf("/verify-email")).not.toBe(first);
+  });
+
+  test("the notice for a proved address points to the password reset", async () => {
+    await register();
+    const before = kit.mailer.sent.length;
+    await signUp();
+    const mail = kit.mailer.sent[before];
+    expect(mail?.text).toContain("http://localhost:5173/forgot-password");
   });
 
   test("takes no password: the account has none until the link is followed", async () => {
@@ -133,6 +151,20 @@ describe("verification and reset", () => {
     const error = await refusal(credentials.requestVerification(bare));
     expect(error.extensions["code"]).toBe("accounts.errors.email-missing");
     expect(kit.mailer.sent).toEqual([]);
+  });
+
+  test("verifyEmail still verifies when the reset token is throttled", async () => {
+    await signUp();
+    const link = linkOf("/verify-email");
+    kit.auth.accounts.resetPassword.request = async () => {
+      throw new MailThrottledError("throttled");
+    };
+    const result = await credentials.verifyEmail(link);
+    expect(result).toEqual({
+      verified: true,
+      passwordResetRequired: true,
+      passwordToken: null,
+    });
   });
 
   test("verifyEmail is a first proof that answers a token to choose the password, once", async () => {

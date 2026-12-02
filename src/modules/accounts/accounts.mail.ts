@@ -3,7 +3,8 @@ import type { Address, Mailer } from "@softistx/mail";
 
 // What the mails of the credentials flows need: the port, the sender and the
 // UI's base URL their links start with (`${uiUrl}/verify-email?token=…`,
-// `${uiUrl}/reset-password?token=…`: the UI's token pages).
+// `${uiUrl}/reset-password?token=…`: the UI's token pages; `${uiUrl}/forgot-password`
+// asks a reset link).
 export interface AccountMailDeps {
   mailer: Mailer;
   from: Address;
@@ -28,7 +29,9 @@ export function accountMail(deps: AccountMailDeps, idempotencyKey: string) {
       resetPassword: (token) =>
         `${base}/reset-password?token=${encodeURIComponent(token)}`,
       secureAccount: () => `${base}/settings`,
-      getStarted: () => base,
+      // The "somebody tried to sign up" mail: the owner may have lost the
+      // password, so its button opens the reset request.
+      getStarted: () => `${base}/forgot-password`,
     },
   });
 }
