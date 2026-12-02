@@ -1,6 +1,7 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { fromGeoJson } from "@/modules/config";
+import { throttleVisitor } from "@/throttle";
 import { listingIdOf } from "../listings.errors";
 import { dateString, publicPoint } from "../listings.utils";
 import { publicPhotoKeys } from "../rules";
@@ -12,8 +13,10 @@ import { declarer, editorOf } from "./support";
 // visitor. No resolver returns `idFields` or `idNumberHash`, to anyone.
 export const listingResolvers: Resolvers = {
   Query: {
-    listing: (_, { id }, ctx) =>
-      ctx.services.listings.publicById(listingIdOf(id)),
+    listing: async (_, { id }, ctx) => {
+      await throttleVisitor(ctx);
+      return ctx.services.listings.publicById(listingIdOf(id));
+    },
     myListings: (_, { first, after }, ctx) =>
       ctx.services.listings.mine(requireUser(ctx), { first, after }),
     myListing: async (_, { id }, ctx) => (await editorOf(ctx, id)).listing,

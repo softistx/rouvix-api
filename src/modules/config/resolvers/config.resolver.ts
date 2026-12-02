@@ -2,6 +2,7 @@ import { requirePlatformAdmin, requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { i18n } from "@/i18n";
 import { audited } from "@/modules/moderation";
+import { throttleVisitor } from "@/throttle";
 import { safePlaceIdOf } from "../config.errors";
 import { fromGeoJson, labelIn } from "../config.utils";
 import { includingInactive } from "./support";
@@ -22,8 +23,14 @@ export const configResolvers: Resolvers = {
       ),
     safePlaces: (_, { countryCode, city, first, after }, ctx) =>
       ctx.services.safePlaces.list({ countryCode, city }, { first, after }),
-    safePlacesNear: (_, { point, radiusM, first, countryCode }, ctx) =>
-      ctx.services.safePlaces.near(point, { radiusM, first, countryCode }),
+    safePlacesNear: async (_, { point, radiusM, first, countryCode }, ctx) => {
+      await throttleVisitor(ctx);
+      return ctx.services.safePlaces.near(point, {
+        radiusM,
+        first,
+        countryCode,
+      });
+    },
     geocode: (_, { query, countryCode, first }, ctx) => {
       requireUser(ctx);
       return ctx.services.geocoding.search(query, {

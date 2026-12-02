@@ -13,6 +13,14 @@ const MAP = graphql(`
     mapListings(bbox: $bbox) { truncated }
   }
 `);
+const LISTING = graphql(`
+  query ThrottledListing($id: ID!) { listing(id: $id) { id } }
+`);
+const NEAR = graphql(`
+  query ThrottledSafePlacesNear($point: GeoPointInput!) {
+    safePlacesNear(point: $point) { distanceM }
+  }
+`);
 const bbox = { south: 3.9, west: 9.6, north: 4.2, east: 9.9 };
 
 beforeEach(async () => {
@@ -39,5 +47,24 @@ describe("visitor reads are throttled per address", () => {
       "throttle.errors.too-many",
     );
     expect(throttle.keys()).toEqual(["visitor-read:unknown"]);
+  });
+
+  test("a listing read and the safe places near a point count in the same budget", async () => {
+    const throttle = memoryThrottle(2, 60);
+    const as = authApp({ throttle }).client();
+    const point = { latitude: 4.05, longitude: 9.7 };
+    const id = "000000000000000000000000";
+    expect(codeOf(await as.query(LISTING, { variables: { id } }))).not.toBe(
+      "throttle.errors.too-many",
+    );
+    expect(
+      (await as.query(NEAR, { variables: { point } })).errors,
+    ).toBeUndefined();
+    expect(codeOf(await as.query(LISTING, { variables: { id } }))).toBe(
+      "throttle.errors.too-many",
+    );
+    expect(codeOf(await as.query(NEAR, { variables: { point } }))).toBe(
+      "throttle.errors.too-many",
+    );
   });
 });
