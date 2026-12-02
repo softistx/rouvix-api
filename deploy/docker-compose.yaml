@@ -418,7 +418,8 @@ services:
       MONGO_URI: mongodb://${MONGO_APP_USER:-rx_app}:${MONGO_APP_PASSWORD:?}@rouvix-mongo:27017/${MONGO_DATABASE:-rouvix}?replicaSet=rs0&authSource=admin
       PORT: "3000"
       # The bumail Mail API key, read from this file at start-up (never a
-      # variable). deploy/secrets/bumail-key is owned by uid 10001, mode 0600.
+      # variable). deploy/secrets/bumail-key is owned by 1000:1000 (the image runs as
+      # USER bun, uid 1000), mode 0600.
       BUMAIL_KEY_FILE: /run/secrets/bumail-key
     volumes:
       - ./secrets/bumail-key:/run/secrets/bumail-key:ro
