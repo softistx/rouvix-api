@@ -74,7 +74,10 @@ export function graphqlOptions(
       validation: { max: PARSE_CACHE_MAX },
     },
     csrf: { requireHeader: false },
-    ide: "apollo-sandbox" as const,
+    // No IDE in production: the schema is not browsable there.
+    ide: (Bun.env.NODE_ENV === "production" ? false : "apollo-sandbox") as
+      | false
+      | "apollo-sandbox",
     sandbox: { initialHeaders: { [clientHeader]: "apollo-sandbox" } },
   };
 }
