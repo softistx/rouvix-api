@@ -81,27 +81,40 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 - The invitation token is `<organisationId>.<32 random bytes>`, only its sha256 is stored, 7
   days; accepting it also needs the signed-in account's phone to be the invited one. No SMS
   leaves for an invitation: the token is returned to the administrator.
-- **Sign-in** (`modules/accounts`): janus's phone identifier (`phone: { field: "phone", signUp: true }`,
-  no password). `requestSignInCode(phone, channel)` counts the address then the number (`sign-in-client`,
-  `sign-in-phone`; `confirmSignInCode` counts `sign-in-confirm`; `src/throttle/sign-in.ts`: fail CLOSED on the Throttle port, `throttle.errors.too-many`),
-  then `phoneCode.prepare` (janus counts the number and mints the challenge before looking anybody up) and
-  sends the SMS in the background through the `SmsSender` port: the same answer for a known, an unknown and
-  a suspended number, the code never returned nor logged in production (the log adapter is refused there).
-  The challenge, `channel.<janus challenge>`, travels in the answer and back in `confirmSignInCode`: it is
-  the BFF's to keep. `confirmSignInCode` signs a new number up (janus creates it from the number alone, so
-  `name` and `countryCode` are nullable until the first sign-in sets them) and answers
-  `DISPLAY_NAME_REQUIRED` when no name was given: the session is open, `updateProfile` names it. A suspended
-  account is sent no SMS and a sign-in that reaches it revokes its session (`accounts.errors.suspended`).
-  The e-mail channel (`EMAIL`, `requestEmailVerification`) waits for janus: its e-mail flows need a required
-  e-mail field and a phone-first account has none (`accounts.errors.channel-unavailable`). A phone type has no
-  lookup by number: `findOrCreateByPhone` (`accounts.janus.ts`) is the only place that needs one.
-- Specs sign in through the real flow (`signInWithCode`, `test/sign-in.ts`: the code is read from the fake
-  `SmsSender`) where the sign-in is the point; the others open a session with janus's `signInProven`
+- **Sign-up and sign-in** (`modules/accounts`, owner decision 2026-12-01: no SMS yet): janus's e-mail and
+  password identifier (`password: { login: "email" }`, a required `email`). `signUpWithEmail` creates the
+  account and mails the verification link (no session: the client then calls `signInWithPassword`); a taken
+  address gets a "somebody tried" mail and the same answer. `verifyEmail(token)` proves the address,
+  `requestEmailVerification` mails a new link, `requestPasswordReset` mails a reset link (the same answer
+  for any address) and `resetPassword(token, password)` replaces the password, ends every session and proves
+  the address. The links are `${UI_URL}/verify-email?token=` and `/reset-password?token=`; the UI posts the
+  token (never a GET). Janus prepares each mail in the request (it counts the address and looks nobody up)
+  and `CredentialsService` sends it in the background through `auth.background.run`, each with an
+  `idempotencyKey`; the anonymous operations count the client address first (`credentials-client`,
+  `credentials-email`, `token-client`; `src/throttle/sign-in.ts`: fail CLOSED, `throttle.errors.too-many`).
+  Refusals go through `fromCredentials` (`accounts.errors.credentials-invalid`, one answer for an unknown
+  address, no password and a wrong password; `password-too-short`; `link-invalid`). An unverified address
+  signs in but cannot declare or claim (`accounts.errors.email-not-verified`), and neither can an account
+  with no phone (`accounts.errors.phone-required`): `requireDeclarant` (`src/auth/guards.ts`).
+  The phone is a profile field (`updateProfile(phone)`, stored as `contactPhone`: not unique, not verified
+  until SMS exists, +237 rules); `Viewer.phone` is `contactPhone ?? phone ?? null`.
+- **Phone-code sign-in, legacy only**: janus keeps the optional unique `phone` field so an account that holds
+  one (made before 2026-12-01) still signs in with `requestSignInCode(phone, channel)` /
+  `confirmSignInCode` (same counts and SMS flow as before, `sign-in-client`, `sign-in-phone`,
+  `sign-in-confirm`); a number nobody holds is sent no SMS and a code never makes an account.
+  `DISPLAY_NAME_REQUIRED` stays for an account with no name; a suspended account's session is revoked
+  (`accounts.errors.suspended`). Phone-only accounts (a first admin made by `admin:create <phone>` before
+  this change) have no e-mail and cannot sign in by password: recreate the admin with
+  `bun run admin:create <email> [--phone] [--name] [--country]` (it has no password: `requestPasswordReset`).
+  `findOrCreateByEmail` (`accounts.janus.ts`) is the only place that needs a lookup by address.
+- Specs sign in through the real flow (`signInWithPassword` and the mailed links of
+  `test/e2e/accounts.credentials.e2e.spec.ts`; `signInWithCode`, `test/sign-in.ts`, for a legacy phone account,
+  the code read from the fake `SmsSender`) where the sign-in is the point; the others open a session with janus's `signInProven`
   (`signedIn`, `test/fixtures.ts`) for speed.
 
 ## Ports
 
-`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (SMTP through bumail: `MAIL_URL` with the login `rouvix@softistx.com`, `MAIL_FROM` the same address), `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
+`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (the bumail Mail API through `@softistx/mail-bumail` when `BUMAIL_KEY_FILE` names the secret file holding the `bumail_` service key (shape-checked, never read or logged; deploy mounts `deploy/secrets/bumail-key`, uid 10001, 0600, git-ignored; `BUMAIL_URL` overrides the endpoint), else SMTP through bumail with `MAIL_URL`, else the console mailer outside production; `MAIL_FROM` and `MAIL_FROM_NAME`, default `Rouvix <rouvix@softistx.com>`; production refuses to boot with no transport), `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
 and never defaulted but by `createApp`, from the environment (`SMS_PROVIDER`; the log adapter is
 refused in production unless `SMS_LOG_IN_PRODUCTION=accept-no-delivery`, temporary until #59). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and `fakePush`.
 
@@ -204,7 +217,7 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   on, in the background, and never to a suspended account. A push carries no item detail unless
   `pushPreviews` is on, and then only an object's own title (`previewOf`: never an ID document's, never
   an object with a blurred copy, never a title with six digits in a row); the mail follows the same
-  rule and goes to a verified address only (`Account.email` and `emailVerifiedAt`, set by the sign-in).
+  rule and goes to a verified address only (`Account.email` and `emailVerified`, proved by the mailed link).
   `notifications.schema.spec.ts` and `notify.service.spec.ts` hold it.
 - Web Push has no production adapter: no in-house package signs and encrypts a push, and the API writes no
   cryptography. `VAPID_*` set in production stops the process; unset, `subscribePush` answers

@@ -4,7 +4,7 @@ import { mongo } from "@/config/db";
 import { scoped } from "@/tenancy";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
-import { fakeE164, signedIn } from "~/fixtures";
+import { fakeE164, phoneOf, signedIn } from "~/fixtures";
 import { refusal } from "~/refusals";
 import { OrganisationRelations } from "../organisations.janus";
 import { MembersService } from "./members.service";
@@ -110,7 +110,7 @@ describe("setRole and remove", () => {
     const [admin, guest] = [await viewerAt(1), await viewerAt(2)];
     const organisation = await organisationOf("mairie", admin);
     const { token } = await members.invite(admin, organisation._id, {
-      phone: guest.phone,
+      phone: phoneOf(guest),
       role: "AGENT",
     });
     const { member } = await members.accept(guest, token);

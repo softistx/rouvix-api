@@ -2,35 +2,56 @@ import { describe, expect, test } from "bun:test";
 import { parseArgs } from "./args";
 
 describe("parseArgs", () => {
-  test("takes the phone in any spelling, as E.164, with a default name", () => {
-    expect(parseArgs(["+237 6 00 00 00 01"])).toEqual({
-      args: { phone: "+237600000001", name: "Admin", countryCode: undefined },
+  test("takes the e-mail, lower-cased, with a default name and no phone", () => {
+    expect(parseArgs([" Admin@Rouvix.test "])).toEqual({
+      args: {
+        email: "admin@rouvix.test",
+        name: "Admin",
+        phone: undefined,
+        countryCode: undefined,
+      },
     });
   });
 
-  test("takes --name and --country, in any order", () => {
+  test("takes --name, --phone and --country, in any order", () => {
     expect(
-      parseArgs(["--country", "fr", "+33 6 00 00 00 78", "--name", " Owner "]),
+      parseArgs([
+        "--country",
+        "fr",
+        "o@rouvix.test",
+        "--phone",
+        "+33 6 00 00 00 78",
+        "--name",
+        " Owner ",
+      ]),
     ).toEqual({
-      args: { phone: "+33600000078", name: "Owner", countryCode: "FR" },
+      args: {
+        email: "o@rouvix.test",
+        name: "Owner",
+        phone: "+33600000078",
+        countryCode: "FR",
+      },
     });
   });
 
   test("refuses what is missing or wrong", () => {
-    expect(parseArgs([])).toEqual({ error: "the phone number is missing" });
-    expect(parseArgs(["0600000001"])).toHaveProperty("error");
-    expect(parseArgs(["+237600000001", "+237600000002"])).toEqual({
-      error: "one phone number only",
+    expect(parseArgs([])).toEqual({ error: "the e-mail address is missing" });
+    expect(parseArgs(["not-an-email"])).toHaveProperty("error");
+    expect(parseArgs(["a@rouvix.test", "b@rouvix.test"])).toEqual({
+      error: "one e-mail address only",
     });
-    expect(parseArgs(["+237600000001", "--nope"])).toEqual({
+    expect(parseArgs(["a@rouvix.test", "--nope"])).toEqual({
       error: "unknown option --nope",
     });
-    expect(parseArgs(["+237600000001", "--name"])).toEqual({
+    expect(parseArgs(["a@rouvix.test", "--name"])).toEqual({
       error: "--name needs a value",
     });
-    expect(parseArgs(["+237600000001", "--country", "FRA"])).toHaveProperty(
+    expect(
+      parseArgs(["a@rouvix.test", "--phone", "0600000001"]),
+    ).toHaveProperty("error");
+    expect(parseArgs(["a@rouvix.test", "--country", "FRA"])).toHaveProperty(
       "error",
     );
-    expect(parseArgs(["+237600000001", "--name", " "])).toHaveProperty("error");
+    expect(parseArgs(["a@rouvix.test", "--name", " "])).toHaveProperty("error");
   });
 });

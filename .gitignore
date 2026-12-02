@@ -10,4 +10,5 @@ generated
 deploy/.env
 deploy/*.env
 !deploy/.env.example
+deploy/secrets/
 .demo-secrets.json

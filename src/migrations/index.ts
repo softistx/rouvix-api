@@ -24,6 +24,7 @@ import { organisationsRegisterErrors } from "./2026-12-05-organisations-register
 import { moderationErrors } from "./2026-12-06-moderation-errors.migration";
 import { reportsFromMessageReports } from "./2026-12-06-reports-from-message-reports.migration";
 import { documentsErrors } from "./2026-12-07-documents-errors.migration";
+import { emailSignupErrors } from "./2026-12-08-email-signup-errors.migration";
 
 // The migrations `bun run db:migrate` applies, in EXECUTION order: the only
 // thing `migrate`, `rollback` and the boot check read. A new migration is
@@ -58,4 +59,5 @@ export const migrations: readonly Migration[] = [
   moderationErrors,
   reportsFromMessageReports,
   documentsErrors,
+  emailSignupErrors,
 ];

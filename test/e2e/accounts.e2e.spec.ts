@@ -3,7 +3,7 @@ import { AccountsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { accountOf, fakeE164, signedIn } from "~/fixtures";
+import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
 import { signInWithCode } from "~/sign-in";
 
@@ -91,7 +91,11 @@ describe("viewer", () => {
 
   test("a platform admin made by the script holds its roles", async () => {
     const accounts = new AccountsService(kit.auth);
-    await accounts.ensurePlatformAdmin({ phone: fakeE164(7), name: "Owner" });
+    await accounts.ensurePlatformAdmin({
+      email: fakeEmail(fakeE164(7)),
+      phone: fakeE164(7),
+      name: "Owner",
+    });
     const { token } = await signedIn(kit, { phone: fakeE164(7) });
     const result = await kit.client(token).query(VIEWER_QUERY);
     expect(result.data?.viewer?.roles).toEqual([

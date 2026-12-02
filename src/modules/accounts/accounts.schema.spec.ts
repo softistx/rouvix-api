@@ -53,8 +53,12 @@ describe("phone numbers in the schema", () => {
           .filter((name) => /phone/i.test(name) && name !== "phonePattern")
           .map((name) => `${type.name}.${name}`),
       );
-    // The organisation's contact line, stated by its administrator.
-    expect(inputs).toEqual(["UpdateOrganisationInput.contactPhone"]);
+    // The organisation's contact line, stated by its administrator, and the
+    // caller's own profile phone.
+    expect(inputs.sort()).toEqual([
+      "UpdateOrganisationInput.contactPhone",
+      "UpdateProfileInput.phone",
+    ]);
     const invite = (schema.getMutationType() as GraphQLObjectType).getFields()[
       "inviteMember"
     ];

@@ -3,7 +3,7 @@ import { type Viewer, viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
-import { fakeE164, signedIn } from "~/fixtures";
+import { fakeE164, phoneOf, signedIn } from "~/fixtures";
 import { issuesOf, refusal } from "~/refusals";
 import { OrganisationRelations } from "../organisations.janus";
 import { MembersService } from "./members.service";
@@ -118,7 +118,7 @@ describe("accept", () => {
   async function invited(admin: Viewer, guest: Viewer, slug = "mairie") {
     const organisation = await organisationOf(slug, admin);
     const { token, member } = await members.invite(admin, organisation._id, {
-      phone: guest.phone,
+      phone: phoneOf(guest),
       role: "AGENT",
     });
     return { organisation, token, member };

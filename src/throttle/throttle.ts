@@ -20,6 +20,12 @@
 // account, a day) and `verification-write` its verification requests (per
 // account, a day): both fail closed, since a registration is open to any
 // account and a request puts documents in front of a moderator.
+// `credentials-client` and `credentials-email` count the anonymous operations
+// that check a password or mail a link (sign-up, password sign-in, a verification
+// or reset request), per client address then per e-mail address (its sha256),
+// and fail closed: a guesser or a mail bomber meets a bound. `token-client`
+// counts the links redeemed (verify, reset) per client address and fails
+// closed too.
 // `receipt-check` counts the public checks of a loss receipt's token (per
 // client address) and fails closed: nobody may try tokens at scale.
 export type ThrottleScope =
@@ -28,6 +34,9 @@ export type ThrottleScope =
   | "sign-in-client"
   | "sign-in-confirm"
   | "sign-in-confirm-phone"
+  | "credentials-client"
+  | "credentials-email"
+  | "token-client"
   | "alert-write"
   | "claim-write"
   | "message-write"

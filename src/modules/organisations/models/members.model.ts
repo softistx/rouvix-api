@@ -22,7 +22,10 @@ export const members = defineCollection({
   schema: z.object({
     _id: id(),
     ...tenantField,
-    phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
+    phone: z
+      .string()
+      .regex(/^\+[1-9]\d{7,14}$/)
+      .nullable(),
     accountId: accountId.nullable().default(null),
     role: memberRole,
     status: memberStatus,

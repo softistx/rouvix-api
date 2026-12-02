@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { createConsoleMailer, redactTokens } from "./console-mailer";
-import { serverMailer } from "./mailer";
+import { readBumailKey, serverMailer } from "./mailer";
 
 const message = {
   to: { name: "Ada", address: "ada@rouvix.test" },
@@ -31,9 +31,31 @@ test("redactTokens leaves a text without a token as it is", () => {
 test("without MAIL_URL, the server prints its mails", async () => {
   const log = spyOn(console, "log").mockImplementation(() => {});
   try {
-    await serverMailer(undefined).send(message);
+    await serverMailer({
+      bumailUrl: "https://bumail.test/graphql",
+      from: "rouvix@rouvix.test",
+    }).send(message);
     expect(log).toHaveBeenCalledTimes(1);
   } finally {
     log.mockRestore();
   }
+});
+
+test("the bumail key file is shape-checked and never quoted", async () => {
+  const dir = await Bun.$`mktemp -d`.text();
+  const file = `${dir.trim()}/key`;
+  await Bun.write(file, "bumail_test\n");
+  expect(readBumailKey(file)).toBe("bumail_test");
+  await Bun.write(file, "not-a-key-SECRET");
+  expect(() => readBumailKey(file)).toThrow(
+    "does not hold a bumail service key",
+  );
+  try {
+    readBumailKey(file);
+  } catch (error) {
+    expect(String(error)).not.toContain("SECRET");
+  }
+  await Bun.write(file, "");
+  expect(() => readBumailKey(file)).toThrow();
+  expect(() => readBumailKey(`${file}.missing`)).toThrow("cannot be read");
 });

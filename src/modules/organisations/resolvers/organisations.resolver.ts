@@ -101,6 +101,7 @@ export const organisationResolvers: Resolvers = {
   },
   Member: {
     id: (member) => member._id.toHexString(),
-    phoneMasked: (member) => maskPhone(member.phone),
+    phoneMasked: (member) =>
+      member.phone === null ? null : maskPhone(member.phone),
   },
 };

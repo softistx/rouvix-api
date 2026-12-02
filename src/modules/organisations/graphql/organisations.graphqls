@@ -125,7 +125,7 @@ learns nothing more; the whole number is its holder's, through `Viewer.account`.
 """
 type Member {
   id: ID!
-  phoneMasked: String!
+  phoneMasked: String
   role: OrganisationRole!
   status: MemberStatus!
   createdAt: DateTime!

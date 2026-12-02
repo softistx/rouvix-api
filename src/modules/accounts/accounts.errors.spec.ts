@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  CredentialError,
   MailThrottledError,
   StoreFailure,
   TokenError,
@@ -11,8 +12,14 @@ import {
   codeExpired,
   codeInvalid,
   codes,
+  credentialsInvalid,
+  emailNotVerified,
+  fromCredentials,
   fromJanus,
   invalidPhone,
+  linkInvalid,
+  passwordTooShort,
+  phoneRequired,
   suspended,
   unknownCountry,
 } from "./accounts.errors";
@@ -26,6 +33,11 @@ describe("codes", () => {
       "accounts.errors.channel-unavailable",
       "accounts.errors.code-invalid",
       "accounts.errors.code-expired",
+      "accounts.errors.phone-required",
+      "accounts.errors.email-not-verified",
+      "accounts.errors.credentials-invalid",
+      "accounts.errors.password-too-short",
+      "accounts.errors.link-invalid",
     ]);
   });
 });
@@ -119,5 +131,72 @@ describe("fromJanus", () => {
     expect(fromJanus(store)).toBe(store);
     const other = new Error("boom");
     expect(fromJanus(other)).toBe(other);
+  });
+});
+
+describe("the e-mail and password refusals", () => {
+  test("declaring and claiming need a phone (403 on `phone`) and a proved address (403)", () => {
+    expect(phoneRequired().extensions).toMatchObject({
+      code: "accounts.errors.phone-required",
+      field: "phone",
+      http: { status: 403 },
+    });
+    expect(emailNotVerified().extensions).toMatchObject({
+      code: "accounts.errors.email-not-verified",
+      http: { status: 403 },
+    });
+  });
+
+  test("one 401 for every wrong credential, a 400 for a short password and a dead link", () => {
+    expect(credentialsInvalid().extensions).toMatchObject({
+      code: "accounts.errors.credentials-invalid",
+      http: { status: 401 },
+    });
+    expect(passwordTooShort(8).extensions).toMatchObject({
+      code: "accounts.errors.password-too-short",
+      field: "password",
+      http: { status: 400 },
+      params: { minLength: 8 },
+    });
+    expect(linkInvalid().extensions).toMatchObject({
+      code: "accounts.errors.link-invalid",
+      field: "token",
+      http: { status: 400 },
+    });
+  });
+});
+
+describe("fromCredentials", () => {
+  test("maps janus's refusals, rethrows a store failure and anything else", () => {
+    expect(
+      fromCredentials(new CredentialError("PASSWORD_TOO_SHORT", "short")),
+    ).toMatchObject({
+      extensions: { code: "accounts.errors.password-too-short" },
+    });
+    expect(
+      fromCredentials(new CredentialError("CREDENTIALS_INVALID", "no")),
+    ).toMatchObject({
+      extensions: { code: "accounts.errors.credentials-invalid" },
+    });
+    expect(
+      fromCredentials(
+        new CredentialError("CREDENTIALS_INVALID", "slow down", {
+          retryAfter: 30,
+        }),
+      ),
+    ).toMatchObject({
+      extensions: { code: "throttle.errors.too-many" },
+    });
+    expect(
+      fromCredentials(new TokenError("TOKEN_SPENT", "spent")),
+    ).toMatchObject({ extensions: { code: "accounts.errors.link-invalid" } });
+    expect(
+      fromCredentials(new MailThrottledError("too many", { retryAfter: 90 })),
+    ).toMatchObject({ extensions: { code: "throttle.errors.too-many" } });
+    expect(fromCredentials(new UserInactiveError("gone"))).toMatchObject({
+      extensions: { code: "accounts.errors.suspended" },
+    });
+    const store = new StoreFailure("down");
+    expect(fromCredentials(store)).toBe(store);
   });
 });

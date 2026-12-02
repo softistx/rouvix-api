@@ -5,15 +5,14 @@ type Accounts = Auth["accounts"];
 export type AccountUser = NonNullable<Awaited<ReturnType<Accounts["find"]>>>;
 type NewAccount = Parameters<Accounts["create"]>[0];
 
-// The account holding `phone` (E.164), made from `fields` when nobody does.
-// A janus type identified by its phone has no lookup by number (a code is the
-// way in), so the one place that needs it, a script or a spec making an
-// account without a code, creates first and, when the number is taken, asks
-// janus for a code only to read its holder: nothing is sent, the code is spent
-// by the next one. `created` is whether this call made it.
-export async function findOrCreateByPhone(
+// The account holding the e-mail address `fields.email`, made from `fields`
+// when nobody does: the one place that needs it, a script or a spec making an
+// account without a password or a link. janus normalises the address, so the
+// lookup that follows a taken login finds the holder; nothing is mailed.
+// `created` is whether this call made it; `null` when the holder is inactive
+// (janus gives no inactive account: the app suspends, it never deactivates).
+export async function findOrCreateByEmail(
   accounts: Accounts,
-  phone: string,
   fields: NewAccount,
 ): Promise<{ account: AccountUser; created: boolean } | null> {
   try {
@@ -23,6 +22,6 @@ export async function findOrCreateByPhone(
       throw error;
     }
   }
-  const issued = await accounts.phoneCode.request(phone);
-  return issued?.user ? { account: issued.user, created: false } : null;
+  const account = await accounts.findByEmail(fields.email);
+  return account === null ? null : { account, created: false };
 }

@@ -33,3 +33,29 @@ export async function throttleSignInConfirm(ctx: SignInContext, phone: string) {
   );
   if (!number.allowed) throw tooMany(number.retryAfter);
 }
+
+// Who an e-mail address is, in the counters: its sha256 of the lower-cased
+// address, so no counter key reads as an address.
+export const emailKey = (email: string) =>
+  new Bun.CryptoHasher("sha256")
+    .update(email.trim().toLowerCase())
+    .digest("hex");
+
+// What the anonymous operations that check a password or mail a link call
+// first (`signUpWithEmail`, `signInWithPassword`,
+// `requestPasswordReset`), before any lookup or janus call: the address's
+// budget, then the e-mail address's. Both fail closed, and an address no
+// account holds is counted exactly as one an account holds.
+export async function throttleCredentials(ctx: SignInContext, email: string) {
+  const client = await ctx.throttle.take("credentials-client", ipKey(ctx.ip));
+  if (!client.allowed) throw tooMany(client.retryAfter);
+  const address = await ctx.throttle.take("credentials-email", emailKey(email));
+  if (!address.allowed) throw tooMany(address.retryAfter);
+}
+
+// What the operations that redeem a link (`verifyEmail`, `resetPassword`) call
+// first: the address's budget of links tried. Fails closed.
+export async function throttleToken(ctx: SignInContext) {
+  const client = await ctx.throttle.take("token-client", ipKey(ctx.ip));
+  if (!client.allowed) throw tooMany(client.retryAfter);
+}

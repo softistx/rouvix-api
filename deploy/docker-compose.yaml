@@ -84,8 +84,9 @@ x-limits-small: &limits-small
 x-api-env: &api-env
   NODE_ENV: production
   UI_URL: ${PUBLIC_SCHEME:-https}://${UI_HOSTNAME:?}
-  MAIL_FROM: ${MAIL_FROM:?}
-  MAIL_URL: ${MAIL_URL:?}
+  MAIL_FROM: ${MAIL_FROM:-rouvix@softistx.com}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Rouvix}
+  MAIL_URL: ${MAIL_URL:-}
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@rouvix-redis:6379
   # The UI's API_PROXY_SECRET (32 characters or more). Not with TRUSTED_PROXIES.
   PROXY_SECRET: ${API_PROXY_SECRET:?}
@@ -416,5 +417,10 @@ services:
       <<: *api-env
       MONGO_URI: mongodb://${MONGO_APP_USER:-rx_app}:${MONGO_APP_PASSWORD:?}@rouvix-mongo:27017/${MONGO_DATABASE:-rouvix}?replicaSet=rs0&authSource=admin
       PORT: "3000"
+      # The bumail Mail API key, read from this file at start-up (never a
+      # variable). deploy/secrets/bumail-key is owned by uid 10001, mode 0600.
+      BUMAIL_KEY_FILE: /run/secrets/bumail-key
+    volumes:
+      - ./secrets/bumail-key:/run/secrets/bumail-key:ro
     # The image's own HEALTHCHECK (bash, a request on /ready every 30 s) stands:
     # nothing to run per check but the shell.

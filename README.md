@@ -12,20 +12,21 @@ the UI generates its client from.
 
 ## What is here (slice `skeleton`)
 
-- janus accounts identified by phone (E.164), organisations as janus tenants, roles and guards
+- janus accounts identified by e-mail and password (phone is an optional profile field), organisations as janus tenants, roles and guards
   (`src/auth`), the `viewer` query;
 - organisations: `createOrganisation`, `inviteMember` (by phone), `acceptMembership`,
   `setMemberRole`, `removeMember`, the last administrator protected;
-- the phone sign-in: `requestSignInCode` (a six-digit code by SMS through the `SmsSender` port, the
+- e-mail sign-up and sign-in: `signUpWithEmail`, `signInWithPassword`, `verifyEmail`,
+  `requestEmailVerification`, `requestPasswordReset`, `resetPassword` (links mailed through bumail);
+  declaring and claiming need a phone (`updateProfile`) and a verified address;
+- the legacy phone sign-in: `requestSignInCode` (a six-digit code by SMS through the `SmsSender` port, the
   log adapter in development, Africa's Talking in production), `confirmSignInCode` (10 minutes, 5
-  attempts; a new number signs up), `signOut` and `updateProfile`, throttled per address and per
+  attempts; for accounts that hold a phone), `signOut` and `updateProfile`, throttled per address and per
   number and failing closed;
 - the error inventory with its French and English messages, `Query.errorCatalogue`;
-- `bun run admin:create <phone>`, the Dockerfile, the local and deploy compose files.
+- `bun run admin:create <email>`, the Dockerfile, the local and deploy compose files.
 
-Not here yet: the e-mail channel of the sign-in and the e-mail verification
-(`requestEmailVerification`, `confirmEmailVerification`). janus's e-mail flows need a required e-mail
-field and a phone-first account has none; the app writes no code or session logic meanwhile.
+Not here yet: SMS (a phone is not verified), Google sign-in.
 
 ## Run it
 
@@ -35,7 +36,7 @@ bun install
 cp .env.example .env
 bun run services:up                  # MongoDB (replica set), Redis, S3, in Docker
 bun run dev                          # http://localhost:3000/graphql
-bun run admin:create "+237 6 00 00 00 01" --name Owner   # the first platform admin
+bun run admin:create owner@example.com --name Owner   # the first platform admin
 ```
 
 | Script                                  |                                                                            |

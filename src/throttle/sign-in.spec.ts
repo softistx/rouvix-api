@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { refusal } from "~/refusals";
 import {
+  emailKey,
   phoneKey,
+  throttleCredentials,
   throttleSignInConfirm,
   throttleSignInRequest,
+  throttleToken,
 } from "./sign-in";
 import type { Throttle } from "./throttle";
 
@@ -98,5 +101,54 @@ describe("throttleSignInConfirm", () => {
       );
       expect(error.extensions["code"]).toBe("throttle.errors.too-many");
     }
+  });
+});
+
+describe("emailKey", () => {
+  test("is a hash of the lower-cased address, none of its letters", () => {
+    expect(emailKey("Ada@Rouvix.test")).toBe(emailKey(" ada@rouvix.test "));
+    expect(emailKey("ada@rouvix.test")).not.toBe(emailKey("bob@rouvix.test"));
+    expect(emailKey("ada@rouvix.test")).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("throttleCredentials", () => {
+  test("counts the address, then the e-mail address", async () => {
+    const { taken, throttle } = recording();
+    await throttleCredentials(
+      { ip: "203.0.113.7", throttle },
+      "ada@rouvix.test",
+    );
+    expect(taken).toEqual([
+      ["credentials-client", "203.0.113.7"],
+      ["credentials-email", emailKey("ada@rouvix.test")],
+    ]);
+  });
+
+  test("a spent address or a spent e-mail address is the same 429", async () => {
+    for (const scope of ["credentials-client", "credentials-email"]) {
+      const error = await refusal(
+        throttleCredentials(
+          { ip: "203.0.113.7", throttle: recording(scope).throttle },
+          "ada@rouvix.test",
+        ),
+      );
+      expect(error.extensions["code"]).toBe("throttle.errors.too-many");
+    }
+  });
+});
+
+describe("throttleToken", () => {
+  test("counts the address and refuses a spent one", async () => {
+    const ok = recording();
+    await throttleToken({ ip: "203.0.113.7", throttle: ok.throttle });
+    expect(ok.taken).toEqual([["token-client", "203.0.113.7"]]);
+    const error = await refusal(
+      throttleToken({
+        ip: "203.0.113.7",
+        throttle: recording("token-client").throttle,
+      }),
+    );
+    expect(error.extensions["code"]).toBe("throttle.errors.too-many");
   });
 });

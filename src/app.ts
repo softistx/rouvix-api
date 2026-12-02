@@ -85,7 +85,15 @@ export function createApp(options: AppOptions = {}) {
   const ocr = options.ocr ?? serverOcr();
   const redactor = options.redactor ?? serverRedactor();
   const vault = options.vault ?? serverIdVault();
-  const mailer = options.mailer ?? serverMailer(env.MAIL_URL);
+  const from = { name: env.MAIL_FROM_NAME, address: env.MAIL_FROM };
+  const mailer =
+    options.mailer ??
+    serverMailer({
+      keyFile: env.BUMAIL_KEY_FILE,
+      bumailUrl: env.BUMAIL_URL,
+      from,
+      mailUrl: env.MAIL_URL,
+    });
   const push = options.push ?? serverPush();
   const cataloguesReady = options.catalogues ?? cataloguesLoaded;
   const now = options.now ?? (() => new Date());
@@ -97,7 +105,7 @@ export function createApp(options: AppOptions = {}) {
     sms,
     mailer,
     push,
-    mail: { from: env.MAIL_FROM, uiUrl: env.UI_URL },
+    mail: { from, uiUrl: env.UI_URL },
     geocoder,
     media,
     ocr,

@@ -51,6 +51,35 @@ export const limits = {
     per: 900_000,
     burst: 10,
   }),
+  // The password checks and the mails of one address's sign-up, sign-in and
+  // link requests: 30 per 15 minutes, 10 at once. Each is a hash (and often a
+  // mail), so the address is the first bound.
+  "credentials-client": defineRateLimit({
+    name: "credentials-client",
+    key: (p: { key: string }) => p.key,
+    limit: 30,
+    per: 900_000,
+    burst: 10,
+  }),
+  // The same operations against one e-mail address, whatever the client
+  // addresses: 10 per 15 minutes, 5 at once. A password guess or a mail flood
+  // aimed at one account rotating addresses still meets this one.
+  "credentials-email": defineRateLimit({
+    name: "credentials-email",
+    key: (p: { key: string }) => p.key,
+    limit: 10,
+    per: 900_000,
+    burst: 5,
+  }),
+  // The links one address redeems (verify an e-mail, reset a password): 30 per
+  // 15 minutes, 10 at once. The tokens are long and random: the bound is load.
+  "token-client": defineRateLimit({
+    name: "token-client",
+    key: (p: { key: string }) => p.key,
+    limit: 30,
+    per: 900_000,
+    burst: 10,
+  }),
   // The alerts one account saves: 20 a day, 10 at once. A document alert tests
   // a name and an ending against the found documents, so rotating guesses
   // must stay slow (spec §5.8).
@@ -135,6 +164,9 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "sign-in-client",
   "sign-in-confirm",
   "sign-in-confirm-phone",
+  "credentials-client",
+  "credentials-email",
+  "token-client",
   "alert-write",
   "claim-write",
   "message-write",
@@ -202,6 +234,9 @@ export function boundCounters(
       client,
       limits["sign-in-confirm-phone"],
     ),
+    "credentials-client": bindRateLimit(client, limits["credentials-client"]),
+    "credentials-email": bindRateLimit(client, limits["credentials-email"]),
+    "token-client": bindRateLimit(client, limits["token-client"]),
     "alert-write": bindRateLimit(client, limits["alert-write"]),
     "claim-write": bindRateLimit(client, limits["claim-write"]),
     "message-write": bindRateLimit(client, limits["message-write"]),

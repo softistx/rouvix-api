@@ -56,7 +56,7 @@ are in `../.handover/design-decisions.md` (settled with the owner on 2026-11-25)
 - Guards (in `src/auth` only): `requireUser`, `requireOrgAgent(slug)`,
   `requireOrgAdmin(slug)`, `requireModerator`, `requirePlatformAdmin`. A suspended
   account passes no guard (`accounts.errors.suspended`).
-- Bootstrap: `bun run admin:create <phone>` makes the first platform admin.
+- Bootstrap: `bun run admin:create <email>` makes the first platform admin.
 
 ## 3. Ports
 
@@ -127,11 +127,12 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
 
 ### 5.1 `auth` and `accounts` (slice 1)
 
-- janus accounts identified by phone (E.164). Sign-in and sign-up are one flow:
-  `requestSignInCode(phone, channel: SMS | EMAIL)` sends a 6-digit code (TTL 10 min,
-  5 attempts), `confirmSignInCode(phone, code)` opens the session; a first sign-in asks
-  for a display name. E-mail is a fallback channel once an address is verified.
-  Throttled per phone and per address (fail closed).
+- janus accounts identified by e-mail and password (owner decision 2026-12-01: no SMS
+  yet): `signUpWithEmail`, `signInWithPassword`, `verifyEmail`, `requestEmailVerification`,
+  `requestPasswordReset`, `resetPassword`, the links mailed through bumail. The phone is an
+  optional profile field (`updateProfile`), not unique, not verified; declaring and claiming
+  need it and a verified address. The phone-code sign-in stays for legacy accounts that hold a
+  janus phone. Throttled per client address first, then per address (fail closed).
 - The slice first checks that janus supports a phone identifier with a sign-in code
   sent through the app's `SmsSender`; a gap is filed on softistx/janus and the slice
   waits for it (no app-side session code).

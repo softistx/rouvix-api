@@ -122,13 +122,22 @@ type Account {
   it is verified (spec §5.6).
   """
   email: EmailAddress
-  """Whether the address was proved (spec §5.1: the sign-in sets it)."""
+  """
+  Whether the address was proved: the link mailed at sign-up (`verifyEmail`) or
+  by a password reset. Declaring an item and claiming a listing need it
+  (`accounts.errors.email-not-verified`).
+  """
   emailVerified: Boolean!
   finderBadge: Boolean!
   id: ID!
   locale: Language!
-  """The account's own number, E.164. Never public."""
-  phone: String!
+  """
+  The account's own number, E.164: the one set through `updateProfile`, or the
+  one of an account made before the e-mail sign-up. Null while none is set.
+  Not verified until SMS exists. Never public. Declaring an item and claiming
+  a listing need one (`accounts.errors.phone-required`).
+  """
+  phone: String
   """
   When a moderator suspended the account; null when it is not. A suspended account passes no guard (`accounts.errors.suspended`).
   """
@@ -1055,7 +1064,7 @@ learns nothing more; the whole number is its holder's, through `Viewer.account`.
 type Member {
   createdAt: DateTime!
   id: ID!
-  phoneMasked: String!
+  phoneMasked: String
   role: OrganisationRole!
   status: MemberStatus!
 }
@@ -1148,9 +1157,9 @@ type Mutation {
   confirmHandover(code: String! @constraint(maxLength: 12), conversationId: ID!): Handover!
   """
   Checks the code (six digits, five attempts, ten minutes) against the
-  challenge `requestSignInCode` answered and opens the session; a number nobody
-  held is signed up. `displayName` names a new account, ignored for one that has
-  a name. Public, counted per address. Refusals: `accounts.errors.invalid-phone`
+  challenge `requestSignInCode` answered and opens the session of the account
+  that holds the number (accounts are made by `signUpWithEmail`; a number nobody
+  holds is sent no code). `displayName` names an account that has none. Public, counted per address. Refusals: `accounts.errors.invalid-phone`
   and `accounts.errors.unknown-country` (400, `phone`), `accounts.errors.code-invalid`
   (401, `attemptsLeft`), `accounts.errors.code-expired` (400: ask a new code),
   `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
@@ -1322,6 +1331,17 @@ type Mutation {
   """
   reportMessage(conversationId: ID!, messageId: ID!): Boolean!
   """
+  Mails the signed-in account a new link to prove its address; `true` (and no
+  mail) when it is proved already. Refusals: `throttle.errors.too-many` (429).
+  """
+  requestEmailVerification: Boolean!
+  """
+  Mails a link to replace the password when an account holds the address; the
+  same `true` when none does. Public, counted per address and per e-mail.
+  Refusals: `throttle.errors.too-many` (429).
+  """
+  requestPasswordReset(email: EmailAddress!): Boolean!
+  """
   Asks for a sign-in code: sign-in and sign-up are one flow (spec §5.1). Public,
   and counted per address and per number, failing closed (`throttle.errors.too-many`,
   429). The same answer whoever holds the number; the code goes by SMS in the
@@ -1338,6 +1358,13 @@ type Mutation {
   on `documents.<i>`; throttled.
   """
   requestVerification(documents: [String!]! @constraint(minItems: 1, maxItems: 5), slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """
+  Replaces the password with the link's token (`/reset-password?token=`): every
+  session of the account ends and the address counts as proved. Opens no
+  session. Public, counted per address. Refusals: `accounts.errors.link-invalid`
+  (400, `token`), `accounts.errors.password-too-short` (400, `password`).
+  """
+  resetPassword(password: String! @constraint(minLength: 8, maxLength: 128), token: String! @constraint(minLength: 8, maxLength: 200)): Boolean!
   """Lifts a suspension. Moderators only."""
   restoreAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
   """
@@ -1380,10 +1407,28 @@ type Mutation {
   """
   setSafePlace(safe: Boolean!, slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
   """
+  Checks the password and opens the session. An address not yet proved signs in:
+  it cannot declare or claim until it is (`accounts.errors.email-not-verified`).
+  `DISPLAY_NAME_REQUIRED` for an account that has no name. Public, counted per
+  address and per e-mail. Refusals: `accounts.errors.credentials-invalid` (401:
+  one answer for an unknown address, an account with no password and a wrong
+  password), `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
+  """
+  signInWithPassword(email: EmailAddress!, password: String! @constraint(minLength: 1, maxLength: 128)): SignInResult!
+  """
   Ends the session the request signed in with; false when it has none. Needs
   no guard beyond a session.
   """
   signOut: Boolean!
+  """
+  Creates an account from an e-mail address and a password, and mails the link
+  that proves the address. Opens no session: `signInWithPassword` does. The
+  answer is `true` whether the address is new or an account holds it (its holder
+  is mailed that somebody tried). Public, counted per address and per e-mail,
+  failing closed. Refusals: `accounts.errors.password-too-short` (400,
+  `password`), `throttle.errors.too-many` (429).
+  """
+  signUpWithEmail(displayName: String! @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), email: EmailAddress!, password: String! @constraint(minLength: 8, maxLength: 128)): Boolean!
   """
   Subscribes the browser to Web Push; an endpoint belongs to one account (the
   last to subscribe), and ten browsers at most are kept per account. 503
@@ -1456,6 +1501,12 @@ type Mutation {
   updateSafePlace(id: ID!, input: SafePlaceInput!, version: Int): SafePlace!
   """Saves the settings given (and the language) and returns them all."""
   updateSettings(input: UpdateSettingsInput!): Settings!
+  """
+  Proves the address the link (`/verify-email?token=`) was mailed to. Public,
+  counted per address; call it from a POST, never from the GET of the link.
+  Refusals: `accounts.errors.link-invalid` (400, `token`).
+  """
+  verifyEmail(token: String! @constraint(minLength: 8, maxLength: 200)): Boolean!
   """
   Takes the viewer's waiting claim back; another account's or an unknown id is `claims.errors.claim-not-found` (404), a decided one `claims.errors.not-pending` (409).
   """
@@ -2354,8 +2405,8 @@ type Settings {
 """How a sign-in code reaches its holder (spec §5.1)."""
 enum SignInChannel {
   """
-  An e-mail to the account's verified address. Not served yet: it waits for
-  janus (`accounts.errors.channel-unavailable`, 400).
+  An e-mail to the account's verified address. Not served yet
+  (`accounts.errors.channel-unavailable`, 400).
   """
   EMAIL
   """A text message to the phone number."""
@@ -2491,6 +2542,13 @@ input UpdateProfileInput {
   """Not blank, 60 characters at most."""
   displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S")
   locale: Language
+  """
+  The account's contact number, in international form (`+237 6 00 00 00 00`;
+  spaces and dashes are dropped). Not unique, not verified. Refusals:
+  `accounts.errors.invalid-phone` and `accounts.errors.unknown-country`
+  (400, `phone`).
+  """
+  phone: PhoneNumber
 }
 
 """The fields given are saved, the others stay."""

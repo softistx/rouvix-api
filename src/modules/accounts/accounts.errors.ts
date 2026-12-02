@@ -1,4 +1,5 @@
 import {
+  CredentialError,
   JanusError,
   MailThrottledError,
   StoreFailure,
@@ -20,6 +21,11 @@ export const codes = defineCodes("accounts", [
   "channel-unavailable",
   "code-invalid",
   "code-expired",
+  "phone-required",
+  "email-not-verified",
+  "credentials-invalid",
+  "password-too-short",
+  "link-invalid",
 ]);
 
 // The account is suspended: it passes no guard (src/auth/guards.ts), and a
@@ -60,6 +66,55 @@ export const codeInvalid = (attemptsLeft: number) =>
 // answer for all, which tells nothing about the number: ask for a new code.
 export const codeExpired = () =>
   fail("accounts.errors.code-expired", { status: 400, field: "code" });
+
+// Declaring and claiming need a phone number to reach the account's holder
+// (owner, 2026-12-01): the profile's `phone`, set through `updateProfile`.
+export const phoneRequired = () =>
+  fail("accounts.errors.phone-required", { status: 403, field: "phone" });
+
+// Declaring and claiming need an e-mail address the holder proved (the link
+// mailed at sign-up): a signed-in account with an unproved one may do the rest.
+export const emailNotVerified = () =>
+  fail("accounts.errors.email-not-verified", { status: 403 });
+
+// One answer for an unknown address, an account with no password and a wrong
+// password, so nothing tells which accounts exist.
+export const credentialsInvalid = () =>
+  fail("accounts.errors.credentials-invalid", { status: 401 });
+
+// A password under the policy's length, with it in the params.
+export const passwordTooShort = (minLength: number) =>
+  fail("accounts.errors.password-too-short", {
+    status: 400,
+    field: "password",
+    params: { minLength },
+  });
+
+// A mailed link that no longer works: unknown, spent, lapsed or issued for an
+// address the account left. One answer for all: ask for a new link.
+export const linkInvalid = () =>
+  fail("accounts.errors.link-invalid", { status: 400, field: "token" });
+
+// What janus refuses a password sign-in, a sign-up, a reset or a verification
+// with, as the API's refusal; anything else is rethrown. A throttled sign-in is
+// the 429 of the throttle, a password under the policy says how long it must
+// be, a dead link says so, and every other refusal of a password is the one
+// `credentials-invalid`.
+export function fromCredentials(error: unknown): unknown {
+  if (error instanceof MailThrottledError)
+    return tooMany(error.retryAfter ?? 60);
+  if (error instanceof UserInactiveError) return suspended();
+  if (error instanceof StoreFailure || !(error instanceof JanusError)) {
+    return error;
+  }
+  if (error instanceof CredentialError) {
+    if (error.code === "PASSWORD_TOO_SHORT") return passwordTooShort(8);
+    if (error.retryAfter !== undefined) return tooMany(error.retryAfter);
+    return credentialsInvalid();
+  }
+  if (error instanceof TokenError) return linkInvalid();
+  return credentialsInvalid();
+}
 
 // What janus refuses a code request or its confirmation with, as the API's
 // refusal; anything else is rethrown (a `StoreFailure` is the 503 of the

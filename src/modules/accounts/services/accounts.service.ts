@@ -1,7 +1,7 @@
 import { PLATFORM, type Viewer } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
 import { unknownCountry } from "../accounts.errors";
-import { findOrCreateByPhone } from "../accounts.janus";
+import { findOrCreateByEmail } from "../accounts.janus";
 import { countryOf, type GlobalRole, rolesOf } from "../accounts.utils";
 
 // The accounts: janus's users, with the platform's roles over them. An
@@ -35,31 +35,35 @@ export class AccountsService {
     });
   }
 
-  // The account holding `phone` (E.164), made if nobody does, and named the
-  // platform's admin: the bootstrap of `bun run admin:create`. Idempotent: a
-  // second run finds the account and the relation as they are.
+  // The account holding `email`, made if nobody does, and named the
+  // platform's admin: the bootstrap of `bun run admin:create`. It has no
+  // password yet: its holder asks a reset link (`requestPasswordReset`), which
+  // also proves the address. `phone` is the optional contact number. Idempotent:
+  // a second run finds the account and the relation as they are.
   async ensurePlatformAdmin(options: {
-    phone: string;
+    email: string;
     name: string;
+    phone?: string | undefined;
     countryCode?: string | undefined;
   }) {
-    const countryCode = options.countryCode ?? countryOf(options.phone);
+    const countryCode =
+      options.countryCode ??
+      (options.phone === undefined ? "CM" : countryOf(options.phone));
     if (countryCode === null) throw unknownCountry(options.phone);
-    const found = await findOrCreateByPhone(this.auth.accounts, options.phone, {
-      phone: options.phone,
+    const found = await findOrCreateByEmail(this.auth.accounts, {
+      email: options.email,
       name: options.name,
       locale: "fr",
       countryCode,
       trustScore: 50,
       finderBadge: false,
       suspendedAt: null,
-      email: null,
-      emailVerifiedAt: null,
+      contactPhone: options.phone ?? null,
     });
-    // Somebody holds the number but is inactive: janus gives no account (the
+    // Somebody holds the address but is inactive: janus gives no account (the
     // app never deactivates one: it suspends).
     if (found === null)
-      throw new Error("the account of this number is inactive");
+      throw new Error("the account of this address is inactive");
     const { account, created } = found;
     await this.auth.permissions.grant(PLATFORM, "admins", {
       type: account.type,

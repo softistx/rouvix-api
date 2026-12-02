@@ -22,6 +22,24 @@ export function requireUser(ctx: Pick<Context, "viewer">) {
   return viewer;
 }
 
+// The signed-in account that may declare an item or claim a listing: a phone
+// number on its profile (403 `accounts.errors.phone-required`) and an e-mail
+// address it proved (403 `accounts.errors.email-not-verified`), after
+// `requireUser`'s refusals. Every other operation of an account needs neither.
+export function requireDeclarant(ctx: Pick<Context, "viewer">) {
+  const viewer = requireUser(ctx);
+  if (viewer.phone === null) {
+    throw fail("accounts.errors.phone-required", {
+      status: 403,
+      field: "phone",
+    });
+  }
+  if (!viewer.emailVerified) {
+    throw fail("accounts.errors.email-not-verified", { status: 403 });
+  }
+  return viewer;
+}
+
 // The organisation `slug` names, when the viewer works in it: `requireUser`'s
 // refusals, then 404 `organisations.errors.organisation-not-found` for a slug
 // that names no organisation AND for one the viewer is no member of, so

@@ -1,4 +1,4 @@
-import type { Mailer } from "@softistx/mail";
+import type { Address, Mailer } from "@softistx/mail";
 import { ObjectId } from "mongodb";
 import type { Auth } from "@/auth/auth";
 import type { PushSender } from "@/push";
@@ -36,7 +36,7 @@ export interface NotifyDeps {
   background: Pick<Background, "run">;
   // The listing a preview is made from, or undefined for an unknown id.
   listing: (id: ObjectId) => Promise<PreviewSource | undefined>;
-  mail: { from: string; uiUrl: string };
+  mail: { from: Address; uiUrl: string };
 }
 
 // `notify(accountId, event)` (spec §5.6): the one door the later slices call.
@@ -78,7 +78,7 @@ export class NotifyService {
     this.deps.background.run("push", () =>
       this.pushTo(accountId, { ...words, url: path }),
     );
-    if (mine.emailCopies && account.email && account.emailVerifiedAt) {
+    if (mine.emailCopies && account.email && account.emailVerified) {
       const to = account.email;
       const mail = mailOf({
         kind: event.kind,

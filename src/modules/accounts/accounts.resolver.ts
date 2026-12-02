@@ -1,6 +1,11 @@
 import { requireUser, requireViewer } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import { throttleSignInConfirm, throttleSignInRequest } from "@/throttle";
+import {
+  throttleCredentials,
+  throttleSignInConfirm,
+  throttleSignInRequest,
+  throttleToken,
+} from "@/throttle";
 
 // The `Viewer` is the viewer document itself, the `Account` too: `Account` is
 // reachable through `Viewer.account` only, so it is always the caller's own.
@@ -33,6 +38,36 @@ export const accountResolvers: Resolvers = {
         language: ctx.language === "en" ? "en" : "fr",
       });
     },
+    signUpWithEmail: async (_, args, ctx) => {
+      await throttleCredentials(ctx, args.email);
+      return ctx.services.credentials.signUp({
+        email: args.email,
+        password: args.password,
+        displayName: args.displayName,
+        language: ctx.language === "en" ? "en" : "fr",
+      });
+    },
+    signInWithPassword: async (_, args, ctx) => {
+      await throttleCredentials(ctx, args.email);
+      return ctx.services.credentials.signIn(args);
+    },
+    requestEmailVerification: (_, __, ctx) =>
+      ctx.services.credentials.requestVerification(requireUser(ctx)),
+    verifyEmail: async (_, { token }, ctx) => {
+      await throttleToken(ctx);
+      return ctx.services.credentials.verifyEmail(token);
+    },
+    requestPasswordReset: async (_, { email }, ctx) => {
+      await throttleCredentials(ctx, email);
+      return ctx.services.credentials.requestReset(
+        email,
+        ctx.language === "en" ? "en" : "fr",
+      );
+    },
+    resetPassword: async (_, args, ctx) => {
+      await throttleToken(ctx);
+      return ctx.services.credentials.resetPassword(args.token, args.password);
+    },
     signOut: (_, __, ctx) => ctx.services.signIn.signOut(requireViewer(ctx)),
     updateProfile: (_, { input }, ctx) =>
       ctx.services.profile.update(requireUser(ctx), input),
@@ -44,7 +79,7 @@ export const accountResolvers: Resolvers = {
   Account: {
     displayName: (account) => account.name,
     trustScore: (account, _, ctx) => ctx.services.trust.scoreOf(account.id),
-    emailVerified: (account) => account.emailVerifiedAt !== null,
+    emailVerified: (account) => account.emailVerified,
     locale: (account) => (account.locale === "en" ? "EN" : "FR"),
   },
 };

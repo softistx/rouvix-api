@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { mongo } from "@/config/db";
 import type { AuthApp } from "~/auth";
+import { phoneOf } from "~/fixtures";
 import { listingsAs } from "~/listings";
 
 export type Person = Awaited<ReturnType<typeof listingsAs>>;
@@ -23,7 +24,7 @@ export async function registerOf(kit: AuthApp, slug: string, first = 1) {
   const { token } = await admin.services.members.invite(
     admin.viewer,
     organisation._id,
-    { phone: agent.viewer.phone, role: "AGENT" },
+    { phone: phoneOf(agent.viewer), role: "AGENT" },
   );
   await agent.services.members.accept(agent.viewer, token);
   await mongo.db.organisations.raw.updateOne(

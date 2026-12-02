@@ -16,8 +16,8 @@ export function systemViewer(now: Now): Viewer {
     trustScore: 0,
     finderBadge: false,
     suspendedAt: null,
-    email: null,
-    emailVerifiedAt: null,
+    email: "system@rouvix.invalid",
+    emailVerified: true,
     createdAt: now(),
   };
 }

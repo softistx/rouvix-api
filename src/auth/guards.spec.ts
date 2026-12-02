@@ -4,6 +4,7 @@ import { refusal } from "~/refusals";
 import type { Access, Viewer } from "./access";
 import {
   editsOwned,
+  requireDeclarant,
   requireListingEditor,
   requireModerator,
   requireOrgAdmin,
@@ -24,8 +25,8 @@ const viewer = (suspendedAt: Date | null = null): Viewer => ({
   trustScore: 50,
   finderBadge: false,
   suspendedAt,
-  email: null,
-  emailVerifiedAt: null,
+  email: "test@rouvix.test",
+  emailVerified: true,
   createdAt: new Date(),
 });
 
@@ -74,6 +75,31 @@ describe("requireViewer and requireUser", () => {
   test("a signed-in account passes", () => {
     const who = viewer();
     expect(requireUser({ viewer: who })).toBe(who);
+  });
+});
+
+describe("requireDeclarant", () => {
+  test("needs a phone first, then a proved address, after requireUser's refusals", async () => {
+    const attempt = (who: Viewer | null) =>
+      Promise.resolve().then(() => requireDeclarant({ viewer: who }));
+    expect(await codeOf(attempt(null))).toBe("auth.errors.unauthenticated");
+    expect(await codeOf(attempt(viewer(new Date())))).toBe(
+      "accounts.errors.suspended",
+    );
+    const noPhone = { ...viewer(), phone: null, emailVerified: false };
+    expect(await codeOf(attempt(noPhone))).toBe(
+      "accounts.errors.phone-required",
+    );
+    expect(await statusOf(attempt(noPhone))).toEqual({ status: 403 });
+    const unproved = { ...viewer(), emailVerified: false };
+    expect(await codeOf(attempt(unproved))).toBe(
+      "accounts.errors.email-not-verified",
+    );
+  });
+
+  test("a viewer with both passes", () => {
+    const who = viewer();
+    expect(requireDeclarant({ viewer: who })).toBe(who);
   });
 });
 

@@ -10,15 +10,17 @@ export interface Viewer {
   type: AccountType;
   // The display name: null until the first sign-in's name is given.
   name: string | null;
-  phone: string;
+  // The profile's phone (or the legacy sign-in number), null until given: it
+  // is required only to declare or claim.
+  phone: string | null;
   locale: "fr" | "en";
   countryCode: string;
   trustScore: number;
   finderBadge: boolean;
   suspendedAt: Date | null;
-  // The account's own address, and when it was proved (spec §5.1).
-  email: string | null;
-  emailVerifiedAt: Date | null;
+  // The account's own address (its login), and whether its link was followed.
+  email: string;
+  emailVerified: boolean;
   createdAt: Date;
   // When the request's session ends, after any renewal this request made; null
   // when no session was read (a fake in a spec).
@@ -113,14 +115,15 @@ export const viewerOf = (
     id: string;
     type: AccountType;
     name: string | null;
-    phone: string;
+    phone?: string | undefined;
+    contactPhone: string | null;
     locale: "fr" | "en";
     countryCode: string | null;
     trustScore: number;
     finderBadge: boolean;
     suspendedAt: string | null;
-    email: string | null;
-    emailVerifiedAt: string | null;
+    email: string;
+    emailVerified: boolean;
     createdAt: Date;
   },
   session?: { id: string; expiresAt: Date },
@@ -128,16 +131,18 @@ export const viewerOf = (
   id: user.id,
   type: user.type,
   name: user.name,
-  phone: user.phone,
+  phone: user.contactPhone ?? user.phone ?? null,
   locale: user.locale,
   // Set by the first sign-in; the number's own country meanwhile.
-  countryCode: user.countryCode ?? countryOf(user.phone) ?? "CM",
+  countryCode:
+    user.countryCode ??
+    countryOf(user.contactPhone ?? user.phone ?? "") ??
+    "CM",
   trustScore: user.trustScore,
   finderBadge: user.finderBadge,
   suspendedAt: user.suspendedAt === null ? null : new Date(user.suspendedAt),
   email: user.email,
-  emailVerifiedAt:
-    user.emailVerifiedAt === null ? null : new Date(user.emailVerifiedAt),
+  emailVerified: user.emailVerified,
   createdAt: user.createdAt,
   sessionExpiresAt: session?.expiresAt ?? null,
   ...(session && { sessionId: session.id }),

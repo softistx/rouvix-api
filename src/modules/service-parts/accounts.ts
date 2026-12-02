@@ -1,5 +1,10 @@
 import type { AppMongo } from "@/config/db";
-import { AccountsService, ProfileService, SignInService } from "../accounts";
+import {
+  AccountsService,
+  CredentialsService,
+  ProfileService,
+  SignInService,
+} from "../accounts";
 import type { SafePlacesService } from "../config";
 import type { ListingsService } from "../listings";
 
@@ -24,6 +29,12 @@ export function accountServices(
       sms: deps.sms,
       background: deps.background,
       now: deps.now,
+    }),
+    credentials: new CredentialsService(deps.auth, {
+      mailer: deps.mailer,
+      from: deps.mail.from,
+      uiUrl: deps.mail.uiUrl,
+      background: deps.background,
     }),
     profile: new ProfileService(deps.auth),
     organisations: new OrganisationsService(mongo, deps.auth, relations, {

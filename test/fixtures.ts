@@ -1,4 +1,4 @@
-import { findOrCreateByPhone } from "@/modules/accounts/accounts.janus";
+import { findOrCreateByEmail } from "@/modules/accounts/accounts.janus";
 import type { AuthApp } from "~/auth";
 
 // The public repository holds fake numbers only: +237 6 00 00 00 xx.
@@ -6,28 +6,43 @@ export const fakePhone = (n: number) =>
   `+237 6 00 00 00 ${String(n).padStart(2, "0")}`;
 export const fakeE164 = (n: number) => fakePhone(n).replaceAll(" ", "");
 
-// The account holding `phone`, or null: a phone type has no lookup by number,
-// so it is the creation that finds it (src/modules/accounts/accounts.janus.ts).
+// The e-mail address of the fake account of `phone`: one per number, on the
+// reserved test domain.
+export const fakeEmail = (phone: string) =>
+  `p${phone.replace(/\D/g, "")}@rouvix.test`;
+
+// The account of `phone`, or null: made once (a second call finds it), with the
+// number as its janus phone (so a code can sign it in) and as its contact
+// phone, and an e-mail address `fakeEmail(phone)` that is verified (unless
+// `verified` is false), so it may
+// declare and claim: the quick way into a spec that is not about sign-up.
 export async function accountOf(
   kit: AuthApp,
   phone: string,
   name = "Test Person",
+  verified = true,
 ) {
-  const found = await findOrCreateByPhone(kit.auth.accounts, phone, {
-    phone,
+  const e164 = phone.replaceAll(" ", "");
+  const found = await findOrCreateByEmail(kit.auth.accounts, {
+    email: fakeEmail(e164),
+    phone: e164,
+    contactPhone: e164,
     name,
     locale: "fr",
     countryCode: "CM",
     trustScore: 50,
     finderBadge: false,
     suspendedAt: null,
-    email: null,
-    emailVerifiedAt: null,
   });
-  return found?.account ?? null;
+  if (found === null) return null;
+  // Only a new account is proved: `verified: false` is the legacy account of
+  // phone-code sign-in (janus refuses a code for a number beside a proved e-mail).
+  return found.created && verified
+    ? kit.auth.accounts.setEmailVerified(found.account, true)
+    : found.account;
 }
 
-// An account holding `phone`, with a session opened through janus's own
+// An account of `phone`, with a session opened through janus's own
 // `signInProven` (the privileged call for a proof the server verified, which
 // a spec is): no code is asked or sent. The quick way into a spec that is not
 // about signing in; the sign-in's own specs go through the real flow
@@ -70,4 +85,10 @@ export async function uploadPhoto(
     status: response.status,
     key: ((await response.json()) as { key?: string }).key ?? "",
   };
+}
+
+// The phone of a viewer a spec made with one; throws when it has none.
+export function phoneOf(viewer: { phone: string | null }): string {
+  if (viewer.phone === null) throw new Error("the viewer has no phone");
+  return viewer.phone;
 }
