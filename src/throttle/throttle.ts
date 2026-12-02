@@ -27,6 +27,7 @@ export type ThrottleScope =
   | "sign-in-phone"
   | "sign-in-client"
   | "sign-in-confirm"
+  | "sign-in-confirm-phone"
   | "alert-write"
   | "claim-write"
   | "message-write"

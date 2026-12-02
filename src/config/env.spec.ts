@@ -83,6 +83,57 @@ describe("env", () => {
     expect(env.AT_BASE_URL).toBe("https://api.sandbox.africastalking.com");
   });
 
+  // Temporary, until rouvix-api#59 (Africa's Talking account).
+  describe("the log SMS adapter in production", () => {
+    const production = {
+      NODE_ENV: "production",
+      MONGO_URI: "mongodb://u:p@mongo:27017/rouvix",
+      REDIS_URL: "redis://:p@redis:6379",
+      MAIL_URL: "smtp://mail:25",
+      MAIL_FROM: "rouvix@example.test",
+      UI_URL: "https://rouvix.example.test",
+      PROXY_SECRET: "x".repeat(32),
+      TRUSTED_PROXIES: undefined,
+      S3_ENDPOINT: "http://s3.test:8333",
+      S3_BUCKET: "media",
+      S3_ACCESS_KEY_ID: "id",
+      S3_SECRET_ACCESS_KEY: "secret",
+      GEOCODER_USER_AGENT: "rouvix-api-test (contact: ops@example.test)",
+      OCR_URL: "http://rouvix-ocr:8884",
+      ID_FIELDS_KEY: Buffer.alloc(32, 1).toString("base64"),
+    };
+
+    test("is refused without the opt-in, naming the variable", async () => {
+      await expect(
+        parsed({
+          ...production,
+          SMS_PROVIDER: "log",
+          SMS_LOG_IN_PRODUCTION: undefined,
+        }),
+      ).rejects.toThrow("SMS_LOG_IN_PRODUCTION");
+    });
+
+    test("is accepted with the opt-in", async () => {
+      const { env } = await parsed({
+        ...production,
+        SMS_PROVIDER: "log",
+        SMS_LOG_IN_PRODUCTION: "accept-no-delivery",
+      });
+      expect(env.SMS_PROVIDER).toBe("log");
+    });
+
+    test("africastalking without its AT_* variables is still refused", async () => {
+      await expect(
+        parsed({
+          ...production,
+          SMS_PROVIDER: "africastalking",
+          AT_USERNAME: undefined,
+          AT_API_KEY: undefined,
+        }),
+      ).rejects.toThrow("AT_USERNAME");
+    });
+  });
+
   test("PROXY_SECRET and TRUSTED_PROXIES exclude each other, and a short secret is refused", async () => {
     await expect(
       parsed({ PROXY_SECRET: "x".repeat(32), TRUSTED_PROXIES: "10.0.0.0/8" }),

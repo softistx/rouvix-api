@@ -21,8 +21,15 @@ export async function throttleSignInRequest(ctx: SignInContext, phone: string) {
   if (!number.allowed) throw tooMany(number.retryAfter);
 }
 
-// What `confirmSignInCode` calls first: the address's budget of codes tried.
-export async function throttleSignInConfirm(ctx: SignInContext) {
-  const verdict = await ctx.throttle.take("sign-in-confirm", ipKey(ctx.ip));
-  if (!verdict.allowed) throw tooMany(verdict.retryAfter);
+// What `confirmSignInCode` calls first: the address's budget of codes tried,
+// then the number's, so rotating addresses against one number still meets a
+// bound. Both fail closed.
+export async function throttleSignInConfirm(ctx: SignInContext, phone: string) {
+  const client = await ctx.throttle.take("sign-in-confirm", ipKey(ctx.ip));
+  if (!client.allowed) throw tooMany(client.retryAfter);
+  const number = await ctx.throttle.take(
+    "sign-in-confirm-phone",
+    phoneKey(phone),
+  );
+  if (!number.allowed) throw tooMany(number.retryAfter);
 }

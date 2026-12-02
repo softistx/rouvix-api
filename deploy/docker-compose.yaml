@@ -73,7 +73,7 @@ x-limits-half: &limits-half
 x-limits-embed: &limits-embed
   resources:
     limits:
-      cpus: "2"
+      cpus: "1"
       memory: 2G
 x-limits-small: &limits-small
   resources:
@@ -89,10 +89,14 @@ x-api-env: &api-env
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@rouvix-redis:6379
   # The UI's API_PROXY_SECRET (32 characters or more). Not with TRUSTED_PROXIES.
   PROXY_SECRET: ${API_PROXY_SECRET:?}
-  SMS_PROVIDER: africastalking
-  AT_USERNAME: ${AT_USERNAME:?}
-  AT_API_KEY: ${AT_API_KEY:?}
-  AT_SENDER_ID: ${AT_SENDER_ID:?}
+  # Temporary, until rouvix-api#59: SMS_PROVIDER=log needs
+  # SMS_LOG_IN_PRODUCTION=accept-no-delivery. env.ts requires the AT_* variables
+  # when the provider is africastalking.
+  SMS_PROVIDER: ${SMS_PROVIDER:-africastalking}
+  SMS_LOG_IN_PRODUCTION: ${SMS_LOG_IN_PRODUCTION:-}
+  AT_USERNAME: ${AT_USERNAME:-}
+  AT_API_KEY: ${AT_API_KEY:-}
+  AT_SENDER_ID: ${AT_SENDER_ID:-}
   # The geocoding provider's usage policy wants an identifying User-Agent with
   # a contact: set it in deploy/.env.
   GEOCODER_USER_AGENT: ${GEOCODER_USER_AGENT:?}
@@ -182,6 +186,7 @@ services:
       APP_PASSWORD: ${MONGO_APP_PASSWORD:?}
       MIGRATE_USER: ${MONGO_MIGRATE_USER:-rx_migrate}
       MIGRATE_PASSWORD: ${MONGO_MIGRATE_PASSWORD:?}
+      MONGO_DATABASE: ${MONGO_DATABASE:-rouvix}
     # Idempotent: initiates the replica set when it is not, waits for a primary,
     # then sets each user's password and roles again, so a rotated secret in
     # .env is applied by `up`.
@@ -203,8 +208,8 @@ services:
           const admin = new Mongo(process.env.ROOT_URI).getDB("admin");
           const upsert = (user, pwd, roles) =>
             admin.getUser(user) ? admin.updateUser(user, { pwd, roles }) : admin.createUser({ user, pwd, roles });
-          upsert(process.env.APP_USER, process.env.APP_PASSWORD, [{ role: "readWriteAnyDatabase", db: "admin" }]);
-          upsert(process.env.MIGRATE_USER, process.env.MIGRATE_PASSWORD, [{ role: "readWriteAnyDatabase", db: "admin" }, { role: "dbAdminAnyDatabase", db: "admin" }]);
+          upsert(process.env.APP_USER, process.env.APP_PASSWORD, [{ role: "readWrite", db: process.env.MONGO_DATABASE }]);
+          upsert(process.env.MIGRATE_USER, process.env.MIGRATE_PASSWORD, [{ role: "readWrite", db: process.env.MONGO_DATABASE }, { role: "dbAdmin", db: process.env.MONGO_DATABASE }]);
           print("users ready");
         '
 

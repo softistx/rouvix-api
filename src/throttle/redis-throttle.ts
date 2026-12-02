@@ -42,6 +42,15 @@ export const limits = {
     per: 900_000,
     burst: 20,
   }),
+  // The codes tried against one number, whatever the addresses: 30 per 15
+  // minutes, 10 at once. A guesser rotating addresses still meets this one.
+  "sign-in-confirm-phone": defineRateLimit({
+    name: "sign-in-confirm-phone",
+    key: (p: { key: string }) => p.key,
+    limit: 30,
+    per: 900_000,
+    burst: 10,
+  }),
   // The alerts one account saves: 20 a day, 10 at once. A document alert tests
   // a name and an ending against the found documents, so rotating guesses
   // must stay slow (spec §5.8).
@@ -125,6 +134,7 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "sign-in-phone",
   "sign-in-client",
   "sign-in-confirm",
+  "sign-in-confirm-phone",
   "alert-write",
   "claim-write",
   "message-write",
@@ -188,6 +198,10 @@ export function boundCounters(
     "sign-in-phone": bindRateLimit(client, limits["sign-in-phone"]),
     "sign-in-client": bindRateLimit(client, limits["sign-in-client"]),
     "sign-in-confirm": bindRateLimit(client, limits["sign-in-confirm"]),
+    "sign-in-confirm-phone": bindRateLimit(
+      client,
+      limits["sign-in-confirm-phone"],
+    ),
     "alert-write": bindRateLimit(client, limits["alert-write"]),
     "claim-write": bindRateLimit(client, limits["claim-write"]),
     "message-write": bindRateLimit(client, limits["message-write"]),

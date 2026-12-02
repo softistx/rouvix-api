@@ -1,7 +1,7 @@
 import type { SmsMessage, SmsSender } from "./sms";
 
 // The development adapter: prints the message instead of sending it. It
-// never leaves the process, so it is refused in production (src/config/env.ts).
+// never leaves the process, so it is refused in production unless SMS_LOG_IN_PRODUCTION=accept-no-delivery (src/config/env.ts).
 // The number is masked in the line, the text is not: the code is the point.
 export function logSmsSender(
   log: (line: string) => void = console.log,

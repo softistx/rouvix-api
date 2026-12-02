@@ -9,6 +9,7 @@ const everyScope = (consume: (...args: unknown[]) => Promise<never>) => ({
   "sign-in-phone": { consume },
   "sign-in-client": { consume },
   "sign-in-confirm": { consume },
+  "sign-in-confirm-phone": { consume },
   "alert-write": { consume },
   "claim-write": { consume },
   "message-write": { consume },
@@ -123,6 +124,11 @@ describe("the sign-in limits", () => {
       per: 900_000,
       burst: 20,
     });
+    expect(limits["sign-in-confirm-phone"]).toMatchObject({
+      limit: 30,
+      per: 900_000,
+      burst: 10,
+    });
     expect(limits["alert-write"]).toMatchObject({
       limit: 20,
       per: 86_400_000,
@@ -170,6 +176,7 @@ describe("the sign-in limits", () => {
       "sign-in-phone",
       "sign-in-client",
       "sign-in-confirm",
+      "sign-in-confirm-phone",
       "alert-write",
       "claim-write",
       "message-write",

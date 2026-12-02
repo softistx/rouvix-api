@@ -29,6 +29,14 @@ const orUnset = (schema: z.ZodType<string, string>) =>
         .pipe(schema.optional())
         .optional();
 
+// Optional in every environment: an empty value is unset.
+const optionalEmpty = (schema: z.ZodType<string, string>) =>
+  z
+    .string()
+    .transform((value) => value || undefined)
+    .pipe(schema.optional())
+    .optional();
+
 const smtpUrl = z
   .string()
   .regex(/^smtps?:\/\/[^/]/, "not an smtp:// or smtps:// URL");
@@ -106,16 +114,21 @@ const parsed = defineEnv({
         .optional(),
   // The SMS adapter: `log` prints the message (development, the default
   // outside production), `africastalking` sends it over Africa's Talking.
-  // Required in production, where the log adapter is refused: a code that
-  // only reaches a log signs nobody in.
+  // Required in production, where the log adapter is refused unless
+  // SMS_LOG_IN_PRODUCTION=accept-no-delivery: a code that only reaches a log
+  // signs nobody in.
   SMS_PROVIDER: production
-    ? z.literal("africastalking")
+    ? z.enum(["log", "africastalking"])
     : z.enum(["log", "africastalking"]).default("log"),
-  // Africa's Talking: its username, API key, the sender id registered for the
+  // Temporary, until rouvix-api#59 (Africa's Talking account).
+  // The explicit opt-in for the log adapter in production.
+  SMS_LOG_IN_PRODUCTION: optionalEmpty(z.literal("accept-no-delivery")),
+  // Africa's Talking: required when SMS_PROVIDER=africastalking (checked below).
+  // Its username, API key, the sender id registered for the
   // country, and the API base URL (the sandbox one for tests).
-  AT_USERNAME: orUnset(z.string().min(1)),
-  AT_API_KEY: orUnset(z.string().min(1)),
-  AT_SENDER_ID: orUnset(z.string().min(1).max(11)),
+  AT_USERNAME: optionalEmpty(z.string().min(1)),
+  AT_API_KEY: optionalEmpty(z.string().min(1)),
+  AT_SENDER_ID: optionalEmpty(z.string().min(1).max(11)),
   AT_BASE_URL: z
     .url()
     .default("https://api.africastalking.com")
@@ -228,6 +241,17 @@ const vapidMissing = vapid.filter((name) => parsed[name] === undefined);
 if (vapidMissing.length > 0 && vapidMissing.length < vapid.length) {
   throw new Error(
     `VAPID_* is incomplete: ${vapidMissing.join(", ")} unset. Set all of ${vapid.join(", ")}, or none for no Web Push.`,
+  );
+}
+
+// Temporary, until rouvix-api#59 (Africa's Talking account).
+if (
+  production &&
+  parsed.SMS_PROVIDER === "log" &&
+  parsed.SMS_LOG_IN_PRODUCTION !== "accept-no-delivery"
+) {
+  throw new Error(
+    "SMS_PROVIDER=log is refused in production: a sign-in code that only reaches a log signs nobody in. Use africastalking, or set SMS_LOG_IN_PRODUCTION=accept-no-delivery to run without SMS (rouvix-api#59).",
   );
 }
 

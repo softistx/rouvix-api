@@ -76,16 +76,27 @@ describe("throttleSignInRequest", () => {
 });
 
 describe("throttleSignInConfirm", () => {
-  test("counts the address's codes tried, refuses past it", async () => {
+  test("counts the address's codes tried, then the number's", async () => {
     const ok = recording();
-    await throttleSignInConfirm({ ip: "203.0.113.7", throttle: ok.throttle });
-    expect(ok.taken).toEqual([["sign-in-confirm", "203.0.113.7"]]);
-    const error = await refusal(
-      throttleSignInConfirm({
-        ip: "203.0.113.7",
-        throttle: recording("sign-in-confirm").throttle,
-      }),
+    await throttleSignInConfirm(
+      { ip: "203.0.113.7", throttle: ok.throttle },
+      "+237600000001",
     );
-    expect(error.extensions["code"]).toBe("throttle.errors.too-many");
+    expect(ok.taken).toEqual([
+      ["sign-in-confirm", "203.0.113.7"],
+      ["sign-in-confirm-phone", phoneKey("+237600000001")],
+    ]);
+  });
+
+  test("a spent address or a spent number is the same 429", async () => {
+    for (const scope of ["sign-in-confirm", "sign-in-confirm-phone"]) {
+      const error = await refusal(
+        throttleSignInConfirm(
+          { ip: "203.0.113.7", throttle: recording(scope).throttle },
+          "+237600000001",
+        ),
+      );
+      expect(error.extensions["code"]).toBe("throttle.errors.too-many");
+    }
   });
 });
