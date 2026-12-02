@@ -67,7 +67,8 @@ describe("create", () => {
         accountId: viewer.id,
         role: "ADMIN",
         status: "ACTIVE",
-        phone: viewer.phone,
+        email: viewer.email.toLowerCase(),
+        phone: null,
       },
     ]);
     expect(await service.ofViewer(viewer)).toMatchObject([

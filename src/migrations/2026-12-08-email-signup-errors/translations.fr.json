@@ -1,0 +1,9 @@
+{
+  "accounts.errors.phone-required": "Ajoutez votre numéro de téléphone à votre profil pour déclarer un objet ou réclamer une annonce.",
+  "accounts.errors.email-not-verified": "Confirmez d'abord votre adresse e-mail (pour déclarer un objet, réclamer une annonce, créer une organisation ou y inviter quelqu'un) : ouvrez le lien reçu par e-mail, ou demandez-en un nouveau.",
+  "accounts.errors.credentials-invalid": "L'adresse e-mail ou le mot de passe n'est pas le bon.",
+  "accounts.errors.password-too-short": "Ce mot de passe est trop court : il doit compter au moins {minLength} caractères.",
+  "accounts.errors.link-invalid": "Ce lien n'est plus valable. Demandez-en un nouveau.",
+  "accounts.errors.email-missing": "Ce compte n'a pas d'adresse e-mail à confirmer. Créez un compte avec votre adresse e-mail et un mot de passe.",
+  "organisations.errors.already-member": "Cette adresse e-mail est déjà membre de l'organisation."
+}

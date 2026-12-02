@@ -2,6 +2,7 @@ import { trustProxy } from "@softistx/alxia";
 import { defineEnv } from "@softistx/alxia-env";
 import { z } from "zod";
 import { isPrivateServiceUrl } from "@/ocr/private-url";
+import { assertMailTransport } from "./mail";
 
 // A range or an address trustProxy accepts: it throws on any other.
 const isRange = (range: string) => {
@@ -92,17 +93,18 @@ const parsed = defineEnv({
       .transform((url) => url.replace(/\/+$/, "")),
     "http://localhost:5173",
   ),
-  // The address every mail is sent from.
-  MAIL_FROM: inProduction(z.email(), "no-reply@rouvix.test"),
-  // The SMTP server mails leave through. Required in production; unset
-  // elsewhere, mails are printed (src/mail/mailer.ts).
-  MAIL_URL: production
-    ? smtpUrl
-    : z
-        .string()
-        .transform((url) => url || undefined)
-        .pipe(smtpUrl.optional())
-        .optional(),
+  // The address and the display name every mail is sent from. The domain must
+  // be verified (DKIM) in bumail, which refuses any other sender.
+  MAIL_FROM: z.email().default("rouvix@softistx.com"),
+  MAIL_FROM_NAME: z.string().min(1).default("Rouvix"),
+  // The mail transport. BUMAIL_KEY_FILE names a secret file holding the bumail
+  // Mail API key (`bumail_...`), shape-checked at start-up (src/mail/mailer.ts);
+  // BUMAIL_URL is bumail's GraphQL endpoint. Without the file, MAIL_URL (an
+  // SMTP server) is used; with neither, mails are printed to the console, which
+  // production refuses (checked below).
+  BUMAIL_KEY_FILE: optionalEmpty(z.string().min(1)),
+  BUMAIL_URL: z.url().default("https://bumail.softistx.com/graphql"),
+  MAIL_URL: optionalEmpty(smtpUrl),
   // The Redis the rate limits count in. Required in production; unset
   // elsewhere, nothing is throttled (src/config/redis.ts).
   REDIS_URL: production
@@ -243,6 +245,8 @@ if (vapidMissing.length > 0 && vapidMissing.length < vapid.length) {
     `VAPID_* is incomplete: ${vapidMissing.join(", ")} unset. Set all of ${vapid.join(", ")}, or none for no Web Push.`,
   );
 }
+
+assertMailTransport(parsed, production);
 
 // Temporary, until rouvix-api#59 (Africa's Talking account).
 if (

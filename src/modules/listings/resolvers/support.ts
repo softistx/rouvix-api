@@ -1,7 +1,7 @@
 import {
+  requireDeclarant,
   requireListingEditor,
   requireOrgAgent,
-  requireUser,
 } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { listingIdOf } from "../listings.errors";
@@ -15,11 +15,13 @@ export async function editorOf(ctx: Context, id: string) {
 }
 
 // The organisation a declaration joins, when it names one the viewer is an
-// agent of; the viewer is signed in either way.
+// agent of; the viewer is signed in either way, with a phone and a proved
+// e-mail (`requireDeclarant`).
 export async function declarer(ctx: Context, slug: string | null | undefined) {
   if (slug === null || slug === undefined) {
-    return { viewer: requireUser(ctx), orgId: null };
+    return { viewer: requireDeclarant(ctx), orgId: null };
   }
+  requireDeclarant(ctx);
   const { viewer, organisation } = await requireOrgAgent(ctx, slug);
   return { viewer, orgId: organisation._id };
 }

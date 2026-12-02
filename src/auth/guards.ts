@@ -1,6 +1,10 @@
 import type { ObjectId } from "mongodb";
 import type { Access, Viewer } from "@/auth/access";
 import type { Context } from "@/http/context";
+import {
+  emailNotVerified,
+  phoneRequired,
+} from "@/modules/accounts/accounts.errors";
 import { fail } from "@/shared/errors";
 
 type GuardContext = Pick<Context, "viewer" | "access" | "organisations">;
@@ -19,6 +23,27 @@ export function requireUser(ctx: Pick<Context, "viewer">) {
   if (viewer.suspendedAt !== null) {
     throw fail("accounts.errors.suspended", { status: 403 });
   }
+  return viewer;
+}
+
+// The signed-in account that may declare an item or claim a listing: a phone
+// number on its profile (403 `accounts.errors.phone-required`) and an e-mail
+// address it proved (403 `accounts.errors.email-not-verified`), after
+// `requireUser`'s refusals. Every other operation of an account needs neither.
+export function requireDeclarant(ctx: Pick<Context, "viewer">) {
+  const viewer = requireUser(ctx);
+  if (viewer.phone === null) throw phoneRequired();
+  if (!viewer.emailVerified) throw emailNotVerified();
+  return viewer;
+}
+
+// The signed-in account that proved its e-mail address (403
+// `accounts.errors.email-not-verified`), after `requireUser`'s refusals: what
+// creating an organisation and inviting a member need, since both hand out
+// rights over other people.
+export function requireVerified(ctx: Pick<Context, "viewer">) {
+  const viewer = requireUser(ctx);
+  if (!viewer.emailVerified) throw emailNotVerified();
   return viewer;
 }
 

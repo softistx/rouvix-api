@@ -5,9 +5,15 @@ import { claimNotFound } from "../claims.errors";
 import { rejectOwnListing } from "../claims.guards";
 
 // The guard-then-services call of a claimant's operations: the signed-in
-// account, and the public listing it claims, which is not its own.
-export async function claimantOf(ctx: Context, listingId: string) {
-  const viewer = requireUser(ctx);
+// account (`requireUser`, or `requireDeclarant` for the operation that writes
+// the claim: a phone and a proved e-mail), and the public listing it claims,
+// which is not its own.
+export async function claimantOf(
+  ctx: Context,
+  listingId: string,
+  guard: typeof requireUser = requireUser,
+) {
+  const viewer = guard(ctx);
   const listing = await ctx.services.listings.publicById(
     listingIdOf(listingId),
   );

@@ -261,7 +261,7 @@ export class OrganisationsService {
         countryCode: viewer.countryCode,
       });
       await scoped(tx.db.members, _id).create({
-        phone: viewer.phone,
+        email: viewer.email.toLowerCase(),
         accountId: viewer.id,
         role: "ADMIN",
         status: "ACTIVE",

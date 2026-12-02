@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { fakeE164, fakePhone, signedIn } from "~/fixtures";
+import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
 
 // Through the REAL janus: the sessions are opened by janus's own
@@ -21,13 +21,14 @@ const CREATE_ORGANISATION_MUTATION = graphql(`
 `);
 
 const INVITE_MEMBER_MUTATION = graphql(`
-  mutation InviteMember($slug: String!, $phone: String!, $role: OrganisationRole!) {
-    inviteMember(slug: $slug, phone: $phone, role: $role) {
+  mutation InviteMember($slug: String!, $email: EmailAddress!, $role: OrganisationRole!) {
+    inviteMember(slug: $slug, email: $email, role: $role) {
       token
       member {
         id
         role
         status
+        emailMasked
         phoneMasked
       }
     }
@@ -100,7 +101,7 @@ async function invitedAs(
 ) {
   const person = await signedIn(kit, { phone });
   const invited = await kit.client(admin.token).query(INVITE_MEMBER_MUTATION, {
-    variables: { slug, phone: fakePhone(Number(phone.slice(-2))), role },
+    variables: { slug, email: fakeEmail(phone), role },
   });
   const token = invited.data?.inviteMember.token as string;
   const accepted = await kit
@@ -114,7 +115,7 @@ async function invitedAs(
 }
 
 describe("the slice's flow", () => {
-  test("create an organisation, invite an agent by phone, who is refused an admin mutation", async () => {
+  test("create an organisation, invite an agent by e-mail, who is refused an admin mutation", async () => {
     const admin = await organisationOf("mairie-douala", fakeE164(1));
     const agent = await invitedAs(admin, "mairie-douala", fakeE164(2), "AGENT");
 
@@ -123,7 +124,7 @@ describe("the slice's flow", () => {
       .query(INVITE_MEMBER_MUTATION, {
         variables: {
           slug: "mairie-douala",
-          phone: fakePhone(3),
+          email: fakeEmail(fakeE164(3)),
           role: "AGENT",
         },
       });
@@ -152,14 +153,14 @@ describe("the slice's flow", () => {
     expect(asAgent.data?.viewer?.organisations[0]?.role).toBe("AGENT");
   });
 
-  test("an invitation is for the invited phone only", async () => {
+  test("an invitation is for the invited, verified e-mail only", async () => {
     const admin = await organisationOf("mairie-douala", fakeE164(1));
     const invited = await kit
       .client(admin.token)
       .query(INVITE_MEMBER_MUTATION, {
         variables: {
           slug: "mairie-douala",
-          phone: fakePhone(2),
+          email: fakeEmail(fakeE164(2)),
           role: "AGENT",
         },
       });
@@ -173,5 +174,30 @@ describe("the slice's flow", () => {
       .client()
       .query(ACCEPT_MEMBERSHIP_MUTATION, { variables: { token } });
     expect(codeOf(anonymous)).toBe("auth.errors.unauthenticated");
+  });
+
+  test("an unproved e-mail creates no organisation and invites nobody", async () => {
+    const account = await accountOf(kit, fakeE164(7), "Unproved", false);
+    if (account === null) throw new Error("expected an account");
+    const session = await kit.auth.accounts.signInProven(account);
+    if (session.status !== "signedIn") throw new Error("expected a session");
+    const created = await kit
+      .client(session.token)
+      .query(CREATE_ORGANISATION_MUTATION, {
+        variables: { input: input("mairie-bafoussam") },
+      });
+    expect(codeOf(created)).toBe("accounts.errors.email-not-verified");
+    const admin = await organisationOf("mairie-douala", fakeE164(1));
+    const invited = await kit
+      .client(session.token)
+      .query(INVITE_MEMBER_MUTATION, {
+        variables: {
+          slug: "mairie-douala",
+          email: fakeEmail(fakeE164(2)),
+          role: "AGENT",
+        },
+      });
+    expect(codeOf(invited)).toBe("accounts.errors.email-not-verified");
+    expect(admin.token).not.toBe(session.token);
   });
 });

@@ -1,5 +1,5 @@
 import { graphqlClient } from "@softistx/alxia-graphql/testing";
-import { fixedClock } from "@softistx/janus";
+import { fixedClock, scryptHasher } from "@softistx/janus";
 import { createMemoryMailer } from "@softistx/mail";
 import { createApp } from "@/app";
 import { createAuth } from "@/auth/auth";
@@ -37,6 +37,8 @@ export function authApp(
   const auth = createAuth({
     db: mongo.db,
     clock,
+    // A cheap password hash: a spec signs up and in many times.
+    hasher: scryptHasher({ cost: 10 }),
     ...(options.janusCodeThrottle !== true && { codeThrottle: false as const }),
   });
   const app = createApp({

@@ -1,5 +1,5 @@
 import type { MediaBucket } from "@softistx/alxia-media";
-import type { Mailer } from "@softistx/mail";
+import type { Address, Mailer } from "@softistx/mail";
 import type { Viewer } from "../auth/access";
 import type { Auth } from "../auth/auth";
 import type { AppMongo } from "../config/db";
@@ -24,7 +24,7 @@ export interface ContextDeps {
   sms: SmsSender;
   mailer: Mailer;
   push: PushSender;
-  mail: { from: string; uiUrl: string };
+  mail: { from: Address; uiUrl: string };
   geocoder: Geocoder;
   media: MediaBucket;
   ocr: Ocr;

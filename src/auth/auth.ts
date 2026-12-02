@@ -1,8 +1,15 @@
-import { type Clock, janus, systemClock } from "@softistx/janus";
+import {
+  bunHasher,
+  type Clock,
+  janus,
+  type PasswordHasher,
+  systemClock,
+} from "@softistx/janus";
 import { defineModel, permissions } from "@softistx/janus/permissions";
 import { createMongoAdapter } from "@softistx/janus-mongo";
 import type { Db } from "mongodb";
 import { z } from "zod";
+import { PASSWORD_MIN_LENGTH } from "@/modules/accounts/accounts.utils";
 import { type Background, background } from "@/shared/background";
 
 export interface AuthOptions {
@@ -17,21 +24,36 @@ export interface AuthOptions {
   // counts nothing, for a spec that makes accounts through the same number.
   // Never set by the server.
   codeThrottle?: false;
+  // How passwords are hashed: argon2id through Bun by default; a spec gives a
+  // cheap one. Never set by the server.
+  hasher?: PasswordHasher;
 }
 
-// The account: janus's user, with the phone (E.164, normalised by the app
-// before it reaches janus) as its login field. A person has one account for
-// the platform and the organisations they belong to: it is global, never
-// owned by an organisation. `suspendedAt` is an ISO date or null (janus keeps
-// JSON): a suspended account still authenticates, so the API can tell it so,
-// and passes no guard (src/auth/guards.ts). The phone is janus's phone
-// identifier (`phone: { field: "phone", signUp: true }`): a code sent to it
-// signs the account in, and a number nobody holds signs up on its first code.
-// janus creates that account from the number alone, so every other field has
-// a default or is null until the first sign-in sets it: `name` (the display
-// name, asked once) and `countryCode` (from the number's dial code).
+// The account: janus's user, signed in by e-mail and password (owner,
+// 2026-12-01: no SMS yet). A person has one account for the platform and the
+// organisations they belong to: it is global, never owned by an organisation.
+// `suspendedAt` is an ISO date or null (janus keeps JSON): a suspended account
+// still authenticates, so the API can tell it so, and passes no guard
+// (src/auth/guards.ts). `email` is the login (janus needs a required string
+// for it) and its proof is janus's own `emailVerified`.
+//
+// `contactPhone` is the profile's phone, set through `updateProfile`: not
+// unique, not verified until SMS exists, and required only to declare or claim
+// (`accounts.errors.phone-required`). `phone` is janus's phone identifier
+// (`phone: { field: "phone" }`): unique, a code sent to it signs the account in
+// (the kept phone-code sign-in), but a number no account holds signs nobody up.
+// It is set on accounts created before the e-mail sign-up and by nothing else.
 export const Account = z.object({
-  phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
+  email: z.email(),
+  phone: z
+    .string()
+    .regex(/^\+[1-9]\d{7,14}$/)
+    .optional(),
+  contactPhone: z
+    .string()
+    .regex(/^\+[1-9]\d{7,14}$/)
+    .nullable()
+    .default(null),
   name: z.string().trim().min(1).max(120).nullable().default(null),
   locale: z.enum(["fr", "en"]).default("fr"),
   countryCode: z
@@ -42,14 +64,9 @@ export const Account = z.object({
   trustScore: z.number().int().min(0).max(100).default(50),
   finderBadge: z.boolean().default(false),
   suspendedAt: z.iso.datetime().nullable().default(null),
-  // The e-mail copies of the notices (spec §5.6) go to `email` only once
-  // `emailVerifiedAt` is set. The address's own proof (request, confirm) is the
-  // sign-in's (spec §5.1) and sets the two; changing the address clears the date.
-  email: z.email().nullable().default(null),
-  emailVerifiedAt: z.iso.datetime().nullable().default(null),
 });
 
-// Janus, wired for rouvix: one account type with no password, whose sessions are read from
+// Janus, wired for rouvix: one account type signed in by e-mail and password, whose sessions are read from
 // `Authorization: Bearer` (the BFF keeps the token in its own cookie). Its
 // permissions hold who is what, in janus's relations, over two kinds of
 // object: the one `platform` (admins, moderators) and one `organisation` per
@@ -60,7 +77,9 @@ export function createAuth(options: AuthOptions) {
   const store = createMongoAdapter(options.db);
   const accounts = janus({
     user: Account,
-    phone: { field: "phone", signUp: true },
+    password: { login: "email", minLength: PASSWORD_MIN_LENGTH },
+    hasher: options.hasher ?? bunHasher({ concurrency: 2 }),
+    phone: { field: "phone" },
     store: store.store,
     relations: store.relations,
     clock,

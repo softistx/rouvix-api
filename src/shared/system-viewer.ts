@@ -11,13 +11,14 @@ export function systemViewer(now: Now): Viewer {
     type: "user",
     name: null,
     phone: "",
+    provenPhone: null,
     locale: "fr",
     countryCode: "CM",
     trustScore: 0,
     finderBadge: false,
     suspendedAt: null,
-    email: null,
-    emailVerifiedAt: null,
+    email: "system@rouvix.invalid",
+    emailVerified: true,
     createdAt: now(),
   };
 }

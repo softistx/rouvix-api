@@ -2,9 +2,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { accountOf, fakeE164, fakePhone } from "~/fixtures";
+import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
-import { signInWithCode } from "~/sign-in";
 
 // Through the REAL janus: the sessions are opened by janus's own
 // `signInProven` (test/fixtures.ts), the guards read its relations.
@@ -22,13 +21,14 @@ const CREATE_ORGANISATION_MUTATION = graphql(`
 `);
 
 const INVITE_MEMBER_MUTATION = graphql(`
-  mutation InviteMember($slug: String!, $phone: String!, $role: OrganisationRole!) {
-    inviteMember(slug: $slug, phone: $phone, role: $role) {
+  mutation InviteMember($slug: String!, $email: EmailAddress!, $role: OrganisationRole!) {
+    inviteMember(slug: $slug, email: $email, role: $role) {
       token
       member {
         id
         role
         status
+        emailMasked
         phoneMasked
       }
     }
@@ -99,12 +99,9 @@ const input = (slug: string) => ({
   city: "Douala",
 });
 
-// An organisation `slug` made by its first admin, signed in with a code sent
-// to their phone, as in production.
+// An organisation `slug` made by its first admin, signed in.
 async function organisationOf(slug: string, phone: string) {
-  const admin = await signInWithCode(kit, phone, {
-    displayName: `Admin ${slug}`,
-  });
+  const admin = await signedIn(kit, { phone, name: `Admin ${slug}` });
   const made = await kit
     .client(admin.token)
     .query(CREATE_ORGANISATION_MUTATION, { variables: { input: input(slug) } });
@@ -112,16 +109,16 @@ async function organisationOf(slug: string, phone: string) {
   return admin;
 }
 
-// A person invited to `slug` by `admin`, who signs in with a code and accepts.
+// A person invited to `slug` by `admin`, who signs in and accepts.
 async function invitedAs(
   admin: { token: string },
   slug: string,
   phone: string,
   role: "AGENT" | "ADMIN",
 ) {
-  const person = await signInWithCode(kit, phone, { displayName: "Invited" });
+  const person = await signedIn(kit, { phone, name: "Invited" });
   const invited = await kit.client(admin.token).query(INVITE_MEMBER_MUTATION, {
-    variables: { slug, phone: fakePhone(Number(phone.slice(-2))), role },
+    variables: { slug, email: fakeEmail(phone), role },
   });
   const token = invited.data?.inviteMember.token as string;
   const accepted = await kit
@@ -160,7 +157,7 @@ describe("the last administrator", () => {
     expect(demoted.errors).toBeUndefined();
     // The demoted admin is an agent now: refused an admin operation.
     const refused = await as.query(INVITE_MEMBER_MUTATION, {
-      variables: { slug, phone: fakePhone(3), role: "AGENT" },
+      variables: { slug, email: fakeEmail(fakeE164(3)), role: "AGENT" },
     });
     expect(codeOf(refused)).toBe("auth.errors.forbidden");
     // The new admin is the last one now.
@@ -188,8 +185,8 @@ describe("the last administrator", () => {
   });
 });
 
-describe("phone numbers are masked", () => {
-  test("no member read returns a whole number, to an administrator either", async () => {
+describe("e-mail addresses and phone numbers are masked", () => {
+  test("no member read returns a whole address or number, to an administrator either", async () => {
     const admin = await organisationOf("mairie-douala", fakeE164(1));
     await invitedAs(admin, "mairie-douala", fakeE164(2), "AGENT");
     const raw = await kit.app.fetch(
@@ -202,16 +199,18 @@ describe("phone numbers are masked", () => {
         },
         body: JSON.stringify({
           query:
-            '{ organisationMembers(slug: "mairie-douala") { edges { node { phoneMasked role status } } } }',
+            '{ organisationMembers(slug: "mairie-douala") { edges { node { emailMasked phoneMasked role status } } } }',
         }),
       }),
     );
     const text = await raw.text();
-    expect(text).toContain("phoneMasked");
+    expect(text).toContain("emailMasked");
+    expect(text).not.toContain(fakeEmail(fakeE164(2)));
+    expect(text).not.toContain(fakeEmail(fakeE164(1)));
+    expect(text).toContain("@rouvix.test");
     expect(text).not.toContain("600000001");
     expect(text).not.toContain("600000002");
     expect(text).not.toContain("6 00 00 00");
-    expect(text).toContain("+237");
   });
 });
 

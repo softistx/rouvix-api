@@ -23,7 +23,7 @@ export async function registerOf(kit: AuthApp, slug: string, first = 1) {
   const { token } = await admin.services.members.invite(
     admin.viewer,
     organisation._id,
-    { phone: agent.viewer.phone, role: "AGENT" },
+    { email: agent.viewer.email, role: "AGENT" },
   );
   await agent.services.members.accept(agent.viewer, token);
   await mongo.db.organisations.raw.updateOne(

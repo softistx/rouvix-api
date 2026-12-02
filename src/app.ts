@@ -26,7 +26,7 @@ import { type BaseOptions, createBase } from "./http/context";
 import { graphqlOptions, type ReportUnexpected } from "./http/graphql-endpoint";
 import { mediaApp } from "./http/media";
 import { noStoreMiddleware } from "./http/no-store";
-import { serverMailer } from "./mail/mailer";
+import { mailerFromEnv } from "./mail/from-env";
 import { embeddingRanker } from "./modules/ai";
 import { ListingEmbeddings } from "./modules/listings";
 import { AuditLog } from "./modules/moderation";
@@ -85,7 +85,7 @@ export function createApp(options: AppOptions = {}) {
   const ocr = options.ocr ?? serverOcr();
   const redactor = options.redactor ?? serverRedactor();
   const vault = options.vault ?? serverIdVault();
-  const mailer = options.mailer ?? serverMailer(env.MAIL_URL);
+  const { mailer, from } = mailerFromEnv(env, options.mailer);
   const push = options.push ?? serverPush();
   const cataloguesReady = options.catalogues ?? cataloguesLoaded;
   const now = options.now ?? (() => new Date());
@@ -97,7 +97,7 @@ export function createApp(options: AppOptions = {}) {
     sms,
     mailer,
     push,
-    mail: { from: env.MAIL_FROM, uiUrl: env.UI_URL },
+    mail: { from, uiUrl: env.UI_URL },
     geocoder,
     media,
     ocr,

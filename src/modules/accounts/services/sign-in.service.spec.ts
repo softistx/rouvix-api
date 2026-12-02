@@ -29,7 +29,14 @@ beforeEach(async () => {
   build();
 });
 
+// Phone-code sign-in serves legacy accounts only (no sign-up by number), so
+// `ask` first makes the account that holds the number, as `accountOf` does.
 const ask = async (n: number, language: "fr" | "en" = "fr") => {
+  await accountOf(kit, fakeE164(n), undefined, false);
+  return askAnyone(n, language);
+};
+
+const askAnyone = async (n: number, language: "fr" | "en" = "fr") => {
   const sent = await signIn.request({
     phone: fakeE164(n),
     channel: "SMS",
@@ -85,7 +92,8 @@ describe("request", () => {
     expect(JSON.stringify(sent)).not.toContain(code as string);
   });
 
-  test("sends one SMS to the number, in the background, in the language asked", async () => {
+  test("sends one SMS to the number, in the background, in the account's language", async () => {
+    await accountOf(kit, fakeE164(1), undefined, false);
     const pending = signIn.request({
       phone: fakeE164(1),
       channel: "SMS",
@@ -98,11 +106,11 @@ describe("request", () => {
       to: fakeE164(1),
       countryCode: "CM",
     });
-    expect(kit.sms.sent[0]?.text).toContain("Never share it");
+    expect(kit.sms.sent[0]?.text).toContain("Ne le partagez jamais");
   });
 
   test("an account is texted in its own language", async () => {
-    const account = await accountOf(kit, fakeE164(1));
+    const account = await accountOf(kit, fakeE164(1), undefined, false);
     if (account === null) throw new Error("no account");
     await kit.auth.accounts.update(account, { locale: "en" });
     await ask(1, "fr");
@@ -110,15 +118,15 @@ describe("request", () => {
   });
 
   test("the same answer for a known, an unknown and a suspended number", async () => {
-    await accountOf(kit, fakeE164(1));
-    const suspended = await accountOf(kit, fakeE164(2));
+    await accountOf(kit, fakeE164(1), undefined, false);
+    const suspended = await accountOf(kit, fakeE164(2), undefined, false);
     if (suspended === null) throw new Error("no account");
     await kit.auth.accounts.update(suspended, {
       suspendedAt: "2026-11-25T10:00:00.000Z",
     });
     const shapes = [];
     for (const n of [1, 2, 3]) {
-      const sent = await ask(n);
+      const sent = await askAnyone(n);
       shapes.push({
         keys: Object.keys(sent).sort(),
         channel: sent.channel,
@@ -131,7 +139,7 @@ describe("request", () => {
   });
 
   test("a suspended number is sent nothing", async () => {
-    const account = await accountOf(kit, fakeE164(2));
+    const account = await accountOf(kit, fakeE164(2), undefined, false);
     if (account === null) throw new Error("no account");
     await kit.auth.accounts.update(account, {
       suspendedAt: "2026-11-25T10:00:00.000Z",
@@ -163,6 +171,7 @@ describe("request", () => {
       background: own,
       now: () => new Date(kit.clock.now()),
     });
+    await accountOf(kit, fakeE164(1), undefined, false);
     const sent = await service.request({
       phone: fakeE164(1),
       channel: "SMS",
@@ -184,41 +193,15 @@ describe("request", () => {
 });
 
 describe("confirm", () => {
-  test("signs a new number up: an open session, no name yet, the country from the number", async () => {
-    const sent = await ask(1);
-    const result = await confirm(1, sent, codeSentTo(kit, fakeE164(1)));
-    expect(result.status).toBe("DISPLAY_NAME_REQUIRED");
-    expect(result.token.length).toBeGreaterThan(20);
-    const account = await accountOf(kit, fakeE164(1));
-    expect(account).toMatchObject({
-      phone: fakeE164(1),
-      name: null,
-      countryCode: "CM",
-      locale: "fr",
-      phoneVerified: true,
-      trustScore: 50,
-      suspendedAt: null,
-    });
-  });
-
-  test("a new number that gives its name is signed in, named", async () => {
-    const sent = await ask(1, "en");
-    const result = await signIn.confirm({
-      phone: fakeE164(1),
-      code: codeSentTo(kit, fakeE164(1)) as string,
-      challenge: sent.challenge,
-      displayName: "  Aïcha ",
-      language: "en",
-    });
-    expect(result.status).toBe("SIGNED_IN");
-    expect(await accountOf(kit, fakeE164(1))).toMatchObject({
-      name: "Aïcha",
-      locale: "en",
-    });
+  test("a number nobody holds is sent no code and signs nobody up", async () => {
+    const sent = await askAnyone(1);
+    expect(sent.challenge).toStartWith("sms.");
+    expect(kit.sms.sent).toEqual([]);
+    expect(await kit.auth.accounts.count()).toBe(0);
   });
 
   test("an account that has a name is signed in, and keeps it", async () => {
-    await accountOf(kit, fakeE164(1), "Aïcha");
+    await accountOf(kit, fakeE164(1), "Aïcha", false);
     const sent = await ask(1);
     const result = await confirm(
       1,
@@ -227,7 +210,9 @@ describe("confirm", () => {
       "Other",
     );
     expect(result.status).toBe("SIGNED_IN");
-    expect(await accountOf(kit, fakeE164(1))).toMatchObject({ name: "Aïcha" });
+    expect(await accountOf(kit, fakeE164(1), undefined, false)).toMatchObject({
+      name: "Aïcha",
+    });
     expect(await kit.auth.accounts.count()).toBe(1);
   });
 
@@ -260,7 +245,7 @@ describe("confirm", () => {
     const sent = await ask(5);
     const result = await confirm(5, sent, codeSentTo(kit, fakeE164(5)));
     expect(result.status).toBe("SIGNED_IN");
-    expect(await accountOf(kit, fakeE164(5))).toMatchObject({
+    expect(await kit.auth.accounts.find(legacy.id)).toMatchObject({
       id: legacy.id,
       name: "Aïcha",
       trustScore: 70,
@@ -319,12 +304,12 @@ describe("confirm", () => {
     const code = codeSentTo(kit, fakeE164(1));
     const error = await refusal(confirm(2, sent, code));
     expect(error.extensions["code"]).toBe("accounts.errors.code-expired");
-    const account = await accountOf(kit, fakeE164(1));
+    const account = await accountOf(kit, fakeE164(1), undefined, false);
     expect(await kit.auth.accounts.sessions.list(account as never)).toEqual([]);
   });
 
   test("a suspended account cannot sign in: the session it got is revoked", async () => {
-    const account = await accountOf(kit, fakeE164(1), "Aïcha");
+    const account = await accountOf(kit, fakeE164(1), "Aïcha", false);
     if (account === null) throw new Error("no account");
     const sent = await ask(1);
     const code = codeSentTo(kit, fakeE164(1));

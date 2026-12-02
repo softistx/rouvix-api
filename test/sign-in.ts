@@ -1,7 +1,8 @@
 import { clientHeader } from "@/http/csrf";
 import type { AuthApp } from "~/auth";
+import { accountOf } from "~/fixtures";
 
-// The real sign-in, as the BFF drives it: ask for a code, read it from the fake
+// The real phone-code sign-in of a legacy account, as the BFF drives it: ask for a code, read it from the fake
 // SmsSender's outbox (the only place it ever appears), confirm it. Plain
 // documents over the app's own `fetch`, so any spec can call it; the typed
 // documents of the sign-in's own specs are in test/e2e/accounts.sign-in.e2e.spec.ts.
@@ -46,6 +47,9 @@ export async function signInWithCode(
   phone: string,
   options: { displayName?: string } = {},
 ) {
+  // Phone sign-up is gone: the account exists (a legacy account holding the
+  // number as its janus phone) before the code is asked.
+  await accountOf(kit, phone, options.displayName, false);
   const requested = await post<{
     requestSignInCode: { challenge: string };
   }>(kit, REQUEST, { phone: phone.replaceAll(" ", "") });
@@ -64,6 +68,9 @@ export async function signInWithCode(
     displayName: options.displayName ?? null,
   });
   const result = confirmed.data?.confirmSignInCode;
-  if (result === undefined) throw new Error("the sign-in was refused");
+  if (result === undefined)
+    throw new Error(
+      `the sign-in was refused: ${JSON.stringify(confirmed.errors)}`,
+    );
   return { ...result, challenge, code };
 }

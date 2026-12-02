@@ -81,7 +81,7 @@ describe("an organisation's register", () => {
     const { token } = await admin.services.members.invite(
       admin.viewer,
       organisation._id,
-      { phone: agent.viewer.phone, role: "AGENT" },
+      { email: agent.viewer.email, role: "AGENT" },
     );
     await agent.services.members.accept(agent.viewer, token);
     return { admin, agent, slug: organisation.slug };

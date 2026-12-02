@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { viewerOf } from "@/auth/access";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
-import { fakeE164, signedIn } from "~/fixtures";
+import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { refusal } from "~/refusals";
 import { AccountsService } from "./accounts.service";
 
@@ -18,16 +18,19 @@ beforeEach(async () => {
 describe("ensurePlatformAdmin", () => {
   test("makes the account and its role, and a second run changes nothing", async () => {
     const first = await accounts.ensurePlatformAdmin({
+      email: "owner@rouvix.test",
       phone: fakeE164(1),
       name: "Owner",
     });
     expect(first.created).toBe(true);
     expect(first.account).toMatchObject({
-      phone: fakeE164(1),
+      email: "owner@rouvix.test",
+      contactPhone: fakeE164(1),
       countryCode: "CM",
       suspendedAt: null,
     });
     const again = await accounts.ensurePlatformAdmin({
+      email: "owner@rouvix.test",
       phone: fakeE164(1),
       name: "Other name",
     });
@@ -39,7 +42,10 @@ describe("ensurePlatformAdmin", () => {
 
   test("takes the role of an account that already exists", async () => {
     const { account } = await signedIn(kit, { phone: fakeE164(2) });
-    await accounts.ensurePlatformAdmin({ phone: fakeE164(2), name: "Ignored" });
+    await accounts.ensurePlatformAdmin({
+      email: fakeEmail(fakeE164(2)),
+      name: "Ignored",
+    });
     expect(await accounts.roles(viewerOf(account))).toEqual([
       "USER",
       "MODERATOR",
@@ -49,10 +55,15 @@ describe("ensurePlatformAdmin", () => {
 
   test("a number of an unserved country needs --country, else is refused", async () => {
     const error = await refusal(
-      accounts.ensurePlatformAdmin({ phone: "+33600000078", name: "Admin" }),
+      accounts.ensurePlatformAdmin({
+        email: "fr@rouvix.test",
+        phone: "+33600000078",
+        name: "Admin",
+      }),
     );
     expect(error.extensions["code"]).toBe("accounts.errors.unknown-country");
     const made = await accounts.ensurePlatformAdmin({
+      email: "fr@rouvix.test",
       phone: "+33600000078",
       name: "Admin",
       countryCode: "FR",

@@ -1,6 +1,7 @@
-import { requireOrgAgent, requireUser } from "@/auth/guards";
+import { requireOrgAgent, requireUser, requireVerified } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { fromGeoJson } from "@/modules/config";
+import { maskEmail } from "@/shared/email";
 import { maskPhone } from "@/shared/phone";
 import { throttleVisitor } from "@/throttle";
 import { throttleOrganisation } from "../organisations.guards";
@@ -32,7 +33,7 @@ export const organisationResolvers: Resolvers = {
   },
   Mutation: {
     createOrganisation: async (_, { input }, ctx) => {
-      const viewer = requireUser(ctx);
+      const viewer = requireVerified(ctx);
       await throttleOrganisation(ctx, "organisation-write", viewer.id);
       return ctx.services.organisations.create(viewer, input);
     },
@@ -63,9 +64,10 @@ export const organisationResolvers: Resolvers = {
         safe,
       );
     },
-    inviteMember: async (_, { slug, phone, role }, ctx) => {
+    inviteMember: async (_, { slug, email, role }, ctx) => {
+      requireVerified(ctx);
       const { viewer, organisation, members } = await adminServices(ctx, slug);
-      return members.invite(viewer, organisation._id, { phone, role });
+      return members.invite(viewer, organisation._id, { email, role });
     },
     acceptMembership: async (_, { token }, ctx) => {
       const viewer = requireUser(ctx);
@@ -101,6 +103,9 @@ export const organisationResolvers: Resolvers = {
   },
   Member: {
     id: (member) => member._id.toHexString(),
-    phoneMasked: (member) => maskPhone(member.phone),
+    emailMasked: (member) =>
+      member.email === null ? null : maskEmail(member.email),
+    phoneMasked: (member) =>
+      member.phone === null ? null : maskPhone(member.phone),
   },
 };

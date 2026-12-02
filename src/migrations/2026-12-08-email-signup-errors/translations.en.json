@@ -1,0 +1,9 @@
+{
+  "accounts.errors.phone-required": "Add your phone number to your profile to declare an item or claim a listing.",
+  "accounts.errors.email-not-verified": "Confirm your e-mail address first (to declare an item, claim a listing, create an organisation or invite someone to one): open the link we e-mailed you, or ask for a new one.",
+  "accounts.errors.credentials-invalid": "The e-mail address or the password is wrong.",
+  "accounts.errors.password-too-short": "This password is too short: it needs at least {minLength} characters.",
+  "accounts.errors.link-invalid": "This link no longer works. Ask for a new one.",
+  "accounts.errors.email-missing": "This account has no e-mail address to confirm. Sign up with your e-mail address and a password.",
+  "organisations.errors.already-member": "This e-mail address is already a member of the organisation."
+}

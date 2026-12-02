@@ -2,6 +2,11 @@
 // country is configuration (spec §5.2), added here until that module exists.
 const DIAL_CODES: Readonly<Record<string, string>> = { "+237": "CM" };
 
+// The shortest password: janus's policy (`password.minLength`), the error
+// `passwordTooShort` and the `@constraint(minLength: …)` of the SDL's
+// passwords, which `accounts.schema.spec.ts` checks against it.
+export const PASSWORD_MIN_LENGTH = 8;
+
 // The ISO country of an E.164 number, or null when its dial code is unknown.
 export function countryOf(phone: string): string | null {
   const prefix = Object.keys(DIAL_CODES).find((code) => phone.startsWith(code));

@@ -152,10 +152,11 @@ describe("settings", () => {
   test("the defaults, then the fields saved, and the address verification state", async () => {
     const { account, token } = await signedIn(kit);
     const client = kit.client(token);
+    await kit.auth.accounts.setEmailVerified(account, false);
     const first = await client.query(SETTINGS_QUERY);
     expect(first.errors).toBeUndefined();
     expect(first.data?.viewer).toEqual({
-      account: { email: null, emailVerified: false },
+      account: { email: account.email, emailVerified: false },
       settings: {
         locale: "FR",
         notifyMatch: true,
@@ -179,8 +180,8 @@ describe("settings", () => {
     });
     await kit.auth.accounts.update(account.id, {
       email: "person@example.test",
-      emailVerifiedAt: new Date(kit.clock.now()).toISOString(),
     });
+    await kit.auth.accounts.setEmailVerified(account, true);
     const again = await client.query(SETTINGS_QUERY);
     expect(again.data?.viewer?.settings).toMatchObject({
       locale: "EN",

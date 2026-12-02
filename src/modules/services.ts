@@ -1,5 +1,5 @@
 import type { MediaBucket } from "@softistx/alxia-media";
-import type { Mailer } from "@softistx/mail";
+import type { Address, Mailer } from "@softistx/mail";
 import type { Viewer } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
 import type { AppMongo } from "@/config/db";
@@ -68,7 +68,7 @@ export interface ServiceDeps {
   // Web Push (spec §5.6), passed explicitly, and what an e-mail copy needs: the
   // address mails leave from and the UI's base URL its links start with.
   push: PushSender;
-  mail: { from: string; uiUrl: string };
+  mail: { from: Address; uiUrl: string };
 }
 
 const pause = (ms: number) =>

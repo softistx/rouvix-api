@@ -80,7 +80,10 @@ beforeEach(async () => {
 
 const phone = fakeE164(1);
 
-async function request(n = 1, channel: "SMS" | "EMAIL" = "SMS") {
+// Phone-code sign-in serves legacy accounts (no e-mail proved): the number's
+// holder is made first, unless `holder` is false.
+async function request(n = 1, channel: "SMS" | "EMAIL" = "SMS", holder = true) {
+  if (holder) await accountOf(kit, fakeE164(n), undefined, false);
   const result = await kit.client().query(REQUEST_CODE_MUTATION, {
     variables: { phone: fakeE164(n), channel },
   });
@@ -101,9 +104,8 @@ describe("requestSignInCode", () => {
   });
 
   test("is public, and answers a known and an unknown number alike", async () => {
-    await signedIn(kit, { phone: fakeE164(1) });
     const known = await request(1);
-    const unknown = await request(2);
+    const unknown = await request(2, "SMS", false);
     expect(known.errors).toBeUndefined();
     expect(unknown.errors).toBeUndefined();
     expect(Object.keys(unknown.data?.requestSignInCode ?? {}).sort()).toEqual(
@@ -115,7 +117,8 @@ describe("requestSignInCode", () => {
     expect(unknown.data?.requestSignInCode.challenge.length).toBe(
       known.data?.requestSignInCode.challenge.length as number,
     );
-    expect(kit.sms.sent).toHaveLength(2);
+    // Only the number an account holds is texted.
+    expect(kit.sms.sent).toHaveLength(1);
   });
 
   test("a suspended account gets the same answer and no SMS", async () => {
@@ -146,15 +149,14 @@ describe("requestSignInCode", () => {
 });
 
 describe("the whole sign-in", () => {
-  test("a new number: request, confirm, a session, no name yet, then updateProfile names it", async () => {
+  test("a legacy account: request, confirm, a session, no name yet, then updateProfile names it", async () => {
     const signed = await signInWithCode(kit, phone);
-    expect(signed.status).toBe("DISPLAY_NAME_REQUIRED");
+    expect(signed.status).toBe("SIGNED_IN");
     const client = kit.client(signed.token);
     const viewer = await client.query(VIEWER_QUERY);
     expect(viewer.data?.viewer).toMatchObject({
       roles: ["USER"],
       account: {
-        displayName: null,
         phone,
         countryCode: "CM",
         locale: "FR",
@@ -171,11 +173,10 @@ describe("the whole sign-in", () => {
     });
   });
 
-  test("a new number that gives its name is signed in at once", async () => {
-    const signed = await signInWithCode(kit, phone, { displayName: "Aïcha" });
-    expect(signed.status).toBe("SIGNED_IN");
-    const viewer = await kit.client(signed.token).query(VIEWER_QUERY);
-    expect(viewer.data?.viewer?.account.displayName).toBe("Aïcha");
+  test("a number nobody holds signs nobody up: nothing is sent, nothing is made", async () => {
+    await request(7, "SMS", false);
+    expect(kit.sms.sent).toEqual([]);
+    expect(await kit.auth.accounts.count()).toBe(0);
   });
 
   test("the same number signs in again as the same account, whatever name it sends", async () => {
@@ -256,7 +257,8 @@ describe("confirmSignInCode", () => {
   });
 
   test("a suspended account that holds a live code cannot use it", async () => {
-    const { account } = await signedIn(kit, { name: "Aïcha" });
+    const account = await accountOf(kit, phone, "Aïcha", false);
+    if (account === null) throw new Error("no account");
     const { challenge, code } = await asked();
     await kit.auth.accounts.update(account, {
       suspendedAt: "2026-11-25T10:00:00.000Z",
@@ -267,7 +269,7 @@ describe("confirmSignInCode", () => {
     // The first proof of a number ends every session the account had (janus:
     // the number may have been registered by somebody else), and the
     // suspended sign-in's own is revoked: none is left.
-    const fresh = await accountOf(kit, phone);
+    const fresh = await accountOf(kit, phone, undefined, false);
     expect(await kit.auth.accounts.sessions.list(fresh as never)).toEqual([]);
   });
 });

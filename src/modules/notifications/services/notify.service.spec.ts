@@ -15,11 +15,11 @@ beforeEach(async () => {
 
 async function recipient() {
   const me = await listingsAs(kit, 1);
-  const verify = (email = "person@example.test") =>
-    kit.auth.accounts.update(me.account.id, {
-      email,
-      emailVerifiedAt: new Date(kit.clock.now()).toISOString(),
-    });
+  await kit.auth.accounts.setEmailVerified(me.account, false);
+  const verify = async (email = "person@example.test") => {
+    await kit.auth.accounts.update(me.account.id, { email });
+    await kit.auth.accounts.setEmailVerified(me.account, true);
+  };
   const settings = (input: Parameters<typeof me.services.settings.update>[1]) =>
     me.services.settings.update(me.viewer, input);
   const subscribe = (n: number) =>

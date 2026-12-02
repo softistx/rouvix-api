@@ -60,11 +60,11 @@ export const slugReserved = (slug: string) =>
     { status: 400, params: { slug } },
   );
 
-// The phone is already invited or a member of the organisation.
+// The e-mail address is already invited or a member of the organisation.
 export const alreadyMember = () =>
   failOnFields(
     "organisations.errors.already-member",
-    [{ path: "phone", code: "organisations.errors.already-member" }],
+    [{ path: "email", code: "organisations.errors.already-member" }],
     { status: 409 },
   );
 
