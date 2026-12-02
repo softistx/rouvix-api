@@ -40,7 +40,7 @@ export function ocrHandler(recognise: Recognise) {
   let running: Promise<unknown> = Promise.resolve();
   let waiting = 0;
   return async (request: Request): Promise<Response> => {
-    const { pathname } = new URL(request.url);
+    const { pathname } = new URL(request.url, "http://localhost");
     if (request.method === "GET" && pathname === "/health") {
       return new Response("ok");
     }
