@@ -1,0 +1,12 @@
+{
+  "organisations.errors.verification-pending": "Une demande de vérification est déjà en cours d'examen : patientez la décision de la modération.",
+  "organisations.errors.already-verified": "Cette organisation est déjà vérifiée.",
+  "organisations.errors.not-verified": "Seule une organisation vérifiée peut se déclarer lieu sûr.",
+  "organisations.errors.no-location": "L'organisation doit d'abord renseigner son point sur la carte.",
+  "register.errors.entry-not-found": "Cet objet est introuvable dans le registre.",
+  "register.errors.invalid-status": "Cet objet ne peut plus subir ce changement (état actuel : {status}).",
+  "register.errors.stale-version": "Cet objet a été modifié en même temps. Réessayez.",
+  "register.errors.too-early": "Cet objet ne peut pas encore être détruit : le délai de conservation est de {days, plural, one {# jour} other {# jours}}.",
+  "register.errors.publish-limit": "Cette organisation non vérifiée garde déjà {max, plural, one {# objet} other {# objets}} en ligne : faites-la vérifier pour en publier davantage.",
+  "register.errors.handover-not-found": "Cette remise est introuvable pour cet objet."
+}

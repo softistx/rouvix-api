@@ -21,7 +21,12 @@ plugin's (`build-an-alxia-graphql-api`, `add-a-module`, its `conventions-reviewe
   another organisation gets `not-found`.
 - **ID documents never leave the VPS**: their photos go to the local OCR and blur only,
   never to Claude or any other remote service; a guard refuses the call and a spec
-  proves it. The original photo is private and deleted when the listing closes.
+  proves it. The original photo is private and deleted when the listing closes. The guard
+  is a heuristic: the local OCR cannot tell an ID photo with no readable text (blurred,
+  angled, a card seen from its back) from an object's, so `suggestFromPhoto` also requires
+  the author's own `categoryKey`, an active root that is no document's, before anything is
+  sent; the photo's pixels are then the author's word against ours, and the prompt (empty
+  fields, title `Document`) is the last backstop. That residual risk is accepted.
 - **Masked by default**: no resolver returns a full ID number, a holder's full name, a
   phone number or an original ID photo to anyone but the person entitled to it (see
   spec §8); a leak spec per module guards it.
@@ -29,3 +34,255 @@ plugin's (`build-an-alxia-graphql-api`, `add-a-module`, its `conventions-reviewe
   OCR and blur sit behind their ports. A gap is filed upstream and the slice waits.
 - **CI**: Actions are disabled during the CI freeze; the local green bar is the proof
   until the monitoring session enables CI.
+
+## Source layout
+
+`src/` has the entry points at its root (`server.ts`, `app.ts`, its spec) and a folder per
+concern: `config` (env, db, redis, sms, auth, ai), `http` (context, schema, csrf, limits),
+`auth` (`auth.ts` janus, `access.ts`, `guards.ts`), `tenancy` (`scoped()`, the directory),
+`i18n` (the `ErrorCode` inventory), `sms`, `mail`, `geocoder`, `push`, `describer`, `embedder`, `throttle`, `storage`, `ocr`
+(with the readers of OCR text: the zone, the ID-like check), `redactor` and `vault` (the ports'
+adapters), `shared`,
+`migrations` (with its `kit/`), `scripts` and `modules`. A module is `modules/<name>/`:
+flat for one entity, a folder per role (`graphql/`, `models/`, `services/`, `resolvers/`)
+for several, with `<name>.errors.ts` (+ spec), `.rules.ts`, `.utils.ts`, `.janus.ts` and an
+`index.ts` barrel. A spec sits beside its file; end to end is `test/e2e/`. A file stays
+under 250 lines (a domain service may pass it, then each method stays under 50) and a
+function under 80; in a spec, each `test(...)` callback does. No helper function at the top
+of a service, a resolver or a data-loader: it goes to the module's `utils`, `rules` or `errors`.
+
+## Auth, roles and tenancy
+
+- Janus holds the accounts (one `user` type, login field `phone`, E.164) and the relations:
+  `platform:main#admins|moderators`, `organisation:<id>#admins|agents`. Roles are relations,
+  never fields. `src/auth/access.ts` is the `Access` port (`janusAccess` in production,
+  `denyAll` by default at `createBase`); the guards in `src/auth/guards.ts` are the only code
+  that asks it, and each is called first in a resolver (through the module's `support.ts`).
+- A suspended account (`suspendedAt`) cannot sign in (`confirmSignInCode` revokes the session it opened); a
+  session opened before the suspension still reads `viewer`, which tells it, and passes no guard
+  (`requireUser`: `accounts.errors.suspended`, 403).
+- An organisation's guard answers `organisations.errors.organisation-not-found` (404) both for
+  an unknown slug and for one the viewer is no member of, then 403 for an agent calling an admin
+  operation. Organisation-owned collections declare `tenantField` first and are read and
+  written through `scoped()`; the `organisations` collection is the tenant itself.
+- The register (`src/modules/register`, collection `registerEntries`, tenant-owned) is private to
+  the organisation's agents: every resolver calls `requireOrgAgent` first, and another
+  organisation's entry is `register.errors.entry-not-found`. Entries are numbered per
+  organisation (the last number plus one, retried on the unique index). Every status change is
+  one conditional write on the status it leaves and appends its event, so two parallel calls
+  leave one winner. Publishing declares a FOUND listing (`listings.declare` with the
+  organisation's `orgId`, kept at its address); handing over confirms the entry's own handover
+  through `HandoversService.confirm`. The moderators' decision on a verification request is `OrganisationVerification`
+  (grant, reject, revoke; the last two drop the safe-place flag). Every register change
+  is noted in the audit log.
+- A phone number never leaves the API whole but to its holder (`Account.phone`, reachable
+  through `Viewer.account` only); everywhere else it is masked (`maskPhone`).
+  `accounts.schema.spec.ts` guards it.
+- The invitation token is `<organisationId>.<32 random bytes>`, only its sha256 is stored, 7
+  days; accepting it also needs the signed-in account's phone to be the invited one. No SMS
+  leaves for an invitation: the token is returned to the administrator.
+- **Sign-in** (`modules/accounts`): janus's phone identifier (`phone: { field: "phone", signUp: true }`,
+  no password). `requestSignInCode(phone, channel)` counts the address then the number (`sign-in-client`,
+  `sign-in-phone`; `confirmSignInCode` counts `sign-in-confirm`; `src/throttle/sign-in.ts`: fail CLOSED on the Throttle port, `throttle.errors.too-many`),
+  then `phoneCode.prepare` (janus counts the number and mints the challenge before looking anybody up) and
+  sends the SMS in the background through the `SmsSender` port: the same answer for a known, an unknown and
+  a suspended number, the code never returned nor logged in production (the log adapter is refused there).
+  The challenge, `channel.<janus challenge>`, travels in the answer and back in `confirmSignInCode`: it is
+  the BFF's to keep. `confirmSignInCode` signs a new number up (janus creates it from the number alone, so
+  `name` and `countryCode` are nullable until the first sign-in sets them) and answers
+  `DISPLAY_NAME_REQUIRED` when no name was given: the session is open, `updateProfile` names it. A suspended
+  account is sent no SMS and a sign-in that reaches it revokes its session (`accounts.errors.suspended`).
+  The e-mail channel (`EMAIL`, `requestEmailVerification`) waits for janus: its e-mail flows need a required
+  e-mail field and a phone-first account has none (`accounts.errors.channel-unavailable`). A phone type has no
+  lookup by number: `findOrCreateByPhone` (`accounts.janus.ts`) is the only place that needs one.
+- Specs sign in through the real flow (`signInWithCode`, `test/sign-in.ts`: the code is read from the fake
+  `SmsSender`) where the sign-in is the point; the others open a session with janus's `signInProven`
+  (`signedIn`, `test/fixtures.ts`) for speed.
+
+## Ports
+
+`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (SMTP through bumail: `MAIL_URL` with the login `rouvix@softistx.com`, `MAIL_FROM` the same address), `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
+and never defaulted but by `createApp`, from the environment (`SMS_PROVIDER`; the log adapter is
+refused in production unless `SMS_LOG_IN_PRODUCTION=accept-no-delivery`, temporary until #59). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and `fakePush`.
+
+## Errors and migrations
+
+- Each module's `<name>.errors.ts` declares `codes = defineCodes("<name>", [...])`; `auth` and
+  `validation` are in `src/i18n/codes.ts`, which unions them into `ErrorCode`. The messages are
+  data: a **new** migration with `upsertTranslations` and both languages' JSON (`fr` and `en`
+  with the same keys and arguments), its `down` deleting exactly the keys it created. A shipped
+  migration never changes. `src/i18n/coverage.spec.ts` requires a message per code and
+  language, and a row in CONTEXT.md's Error codes table.
+- `bun run db:sync` then `bun run db:migrate` are the deployment steps; the server refuses to
+  start on a pending migration and, outside production, applies them itself.
+
+## Checks
+
+`bun run verify` is the green bar: `generate`, `schema:print --check` (commit `schema.graphql`
+after any `.graphqls` change), `biome ci`, `bun check`, `bun test`. A GraphQL document in a spec
+is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the message.
+
+## Configuration data and geocoding
+
+- `countries`, `categories` and `safePlaces` (`src/modules/config`) are global platform data: no
+  `organisationId`, seeded by migrations (`kit/seed-documents.ts` inserts what is missing by `_id` and
+  never overwrites what the platform admin edited; its `down` deletes the ids it seeded), read by
+  every request and written by the platform admin (`requirePlatformAdmin`) through `setCountry`,
+  `setCategory` and the safe-place mutations. Reads are public; `includeInactive` and every write
+  are the admin's. A spec that writes them calls `resetConfig()` (`test/db.ts`).
+- The categories are a tree of two levels: `DOCUMENT` (`isDocument`) with the document types under
+  it (`CNI`, `PASSPORT`…), then the other roots. A country's `documentTypes` are keys of live
+  document categories.
+- Geocoding goes through the `Geocoder` port (`src/geocoder`): the Nominatim adapter keeps one
+  request a second (a queue, in this process), sends the application's own User-Agent
+  (`GEOCODER_USER_AGENT`, a contact in `deploy/.env`, never in this repository) and caches every
+  answer (Redis, memory without it). `geocode` and `reverseGeocode` need a signed-in account. A spec
+  uses `test/geocoder.ts` and never reaches a provider; a provider that fails is the 503
+  `config.errors.geocoding-unavailable`.
+- The seeded police stations are one central station per city at the city's centre: names and
+  points are approximate and the platform admin completes them. No real person's data is seeded.
+
+## Listings and photos
+
+- `listings` and `listingUploads` (`src/modules/listings`) are platform data owned by their
+  author (`authorId`); `orgId` puts a listing in an organisation's register (its agents edit it)
+  and is not a tenant field. Who edits is `requireListingEditor` (`src/auth/guards.ts`): the author
+  or an agent of `orgId`; anybody else, and an unknown or removed listing, is the one 404
+  `listings.errors.listing-not-found`.
+- **Masked by default**: `Query.listing` returns `PublicListing` only, for an open or claimed
+  listing. No author, no question or answer, no phone, no original photo. A place is blurred to
+  three decimals (about 110 m) unless the item is kept at a police station or an organisation. For
+  an ID document (`documentType` set) the free text and the attributes are withheld; it shows its
+  type, its country, the number masked but its first two characters (`maskedNumber`), the holder's
+  first name and last-name initial (`holderHint`) and its photos blurred whole (`blurredPhotoKeys`,
+  `/media/listing-blurred`). An object's photo the local OCR finds ID-like is shown blurred too. No
+  resolver returns `idFields` (sealed) or `idNumberHash`, to anyone; closing or removing the
+  listing deletes its ID photos, blurred copies and fields. `test/e2e/listings.id-leak.e2e.spec.ts`
+  and `listings.id-remote.e2e.spec.ts` hold it, and `RemotePhotoGuard` (`src/modules/ai`) is the
+  gate any call that would send a photo off the VPS goes through. `listings.schema.spec.ts` fixes what a visitor can reach and
+  `test/e2e/listings.leak.e2e.spec.ts` reads it as text.
+- Photos go through `@softistx/alxia-media` (`/media/listing-photos`, `src/http/media.ts`): the
+  only transport beside `/graphql`, over a private bucket (`S3_*`), a key never a URL, no presigned
+  URL. The upload is sniffed (jpeg, png, webp, 8 MB), decoded and re-encoded as one WebP of 1600 px at
+  most, which drops EXIF, GPS and XMP; the original is never stored. A listing carries only keys its
+  author uploaded (`listingUploads`), each once. `Photo.status` is settled after the write by the
+  background job (`PhotosService.settle`); a photo missing from the bucket is dropped.
+- Photo suggestions (`suggestFromPhoto`) are limited by the platform-wide `CLAUDE_DAILY_CAP` only: one
+  account can spend the day's budget (a per-account limit on the Throttle port is on the roadmap).
+- Specs use `test/bucket.ts` (an in-memory bucket) and drawn pictures (`test/images.ts`), never a
+  real photo or ID image.
+- Writes of a listing replace its content whole (a field given is the new value) under `version`,
+  as the config module's do, rather than patching: the author's form always holds the whole. A
+  declaration reports the content's issues together; an unknown country is the one early refusal.
+- An account may upload thirty photos an hour (counted per account, not yet on the Throttle port); an upload never
+  attached to a listing is not swept yet (a later slice). A photo that fails to settle is retried
+  three times by the job and left pending (any later update of the listing settles it again); the
+  removal of an ID document's photos at close is tried three times per photo and a failure is
+  logged, the orphan sweep taking what remains.
+- A found item may be kept at an organisation only in that organisation's register; `AT_POLICE` is
+  the author's word until a safe place is linked to the listing.
+
+## Search and the map
+
+- `searchListings` and `mapListings` are public: no guard, `throttleVisitor(ctx)` first (the
+  `throttle.errors.*` namespace is shared, like `auth` and `validation`).
+- They read the derived fields of `listings` (`searchText`, `cityKey`, `geo`), written with the
+  content by `storedFields` and never returned: an ID document's `searchText` is its type only, a
+  place label is never searched, and `geo` is the public point snapped to about 220 m. Never query
+  `place.point`. `search.schema.spec.ts` and `search.leak.e2e.spec.ts` guard this.
+- `search.ranking.ts` holds the `ListingRanker` port (the ranking role).
+
+## Notifications and settings
+
+- `notifications` (`src/modules/notifications`) holds an account's own `notifications` (a notice: its
+  kind and the listing it is about, never a title, a number or ID data), `accountSettings` (defaults
+  until the first `updateSettings`; the language is janus's) and `pushSubscriptions` (endpoint and keys,
+  secrets of the device: never returned). Every operation is the signed-in account's own.
+- The later slices tell an account something through `ctx.services.notifier.notify(accountId,
+  { kind: MATCH | MESSAGE | CLAIM, listingId? })`, and nothing else: the words, the preview and the path
+  are made inside. The notice is always recorded; the push and the e-mail copy go only when that event is
+  on, in the background, and never to a suspended account. A push carries no item detail unless
+  `pushPreviews` is on, and then only an object's own title (`previewOf`: never an ID document's, never
+  an object with a blurred copy, never a title with six digits in a row); the mail follows the same
+  rule and goes to a verified address only (`Account.email` and `emailVerifiedAt`, set by the sign-in).
+  `notifications.schema.spec.ts` and `notify.service.spec.ts` hold it.
+- Web Push has no production adapter: no in-house package signs and encrypts a push, and the API writes no
+  cryptography. `VAPID_*` set in production stops the process; unset, `subscribePush` answers
+  `notifications.errors.push-unavailable`. A push endpoint must be an https URL of a named host
+  (`isPushEndpoint`), ten browsers per account at most.
+
+## Moderation
+
+- One store, `reports` (`src/modules/moderation`): listings, accounts and organisations are reported
+  through `report`, messages through the chat (`conversations` hands its reports to the
+  `MessageReportSink` port, which writes `reports`; the old `messageReports` rows are copied by the
+  `reports-from-message-reports` migration and stay). One open report per (reporter, target); an
+  automatic report (a money request) has no reporter. The reporter and the reported ids are
+  moderator-only fields (`moderation.schema.spec.ts`).
+- Every decision (dismiss, remove a listing, suspend, restore, verification grant/reject/revoke) is one
+  conditional write filtered on the status it leaves; the losing call gets `report-not-open` or the
+  module's 409. Notices, trust events, safe-place drops and audit lines follow the main write through
+  `quietly` and are logged, never thrown.
+- A suspension is `suspendedAt` on the janus account (mirrored, reverted when the mirror fails); a
+  moderator or the platform admin is never suspended by a moderator (`Access.isStaff`).
+- The trust score (0 to 100) is rouvix's own: counters in `trustScores`, then `trustScoreOf`. The
+  `TrustEvents` port is passed to claims, handovers and reviews explicitly, never defaulted.
+- The audit log (`auditLog`) has `append` and reads only, no update or delete. It notes the
+  moderation actions, the platform admin's config changes, the register changes, and each read of a
+  claim selfie, an ID photo or an organisation document. The split: those three reads fail closed
+  (`AuditLog.recordRead`, the read is refused with 503 when the line cannot be written); the
+  moderation, config and register entries fail open (`record`, a failed write is logged and the
+  action goes ahead). Moderators and the platform admin read it; moderators are named through janus roles
+  (`addModerator`, `removeModerator`, `Access.setModerator`).
+
+## Documents
+
+- `receipts` and `receiptCounters` (`src/modules/documents`) are global platform data: a receipt belongs
+  to a listing and its author, never to an organisation.
+- `lossReceipt` shows the verification token once; only its sha256 is stored, and `verifyReceipt`
+  compares it with `sameHash`. A second call returns the same receipt with a null token.
+- `verifyReceipt` is public, counted on the client address first (`receipt-check`, fail closed), and
+  gives one answer for an unknown reference, a wrong token and a malformed input.
+- `posterData` is public for open or claimed listings and reads the masked public view: an ID
+  document's photo is its blurred copy.
+- Reference numbers (`RVX-<country>-<year>-<n>`) may have gaps: a lost race burns a number.
+
+## Retention jobs
+
+- `src/modules/retention` runs the jobs of spec section 7 on one `@softistx/redis` queue
+  (`retention`, its `schedules`): no third-party scheduler. `RetentionService.run(job)` maps a job to a
+  sweep, logs `rouvix-api: retention <job>: <count>` and rethrows a failure so the queue tries again
+  (`attempts: 2`). `createApp` starts the worker in `onStart` and closes it in `onStop`, only where
+  `REDIS_URL` is set (specs and a laptop without redis run no job). Schedules fire only while a worker
+  runs, and the queue runs one occurrence at a time across processes.
+- The sweeps belong to the module that owns the data (`ListingRetention`, `ClaimsRetention`,
+  `HandoversRetention`, `RegisterRetention`, `ConversationsRetention`, `TrustService.refreshStale`);
+  the jobs write only through them, as `SYSTEM_ACTOR`. Wiring is `service-parts/retention.ts`, not
+  `services()`. The clock is passed in, never defaulted.
+- Every job is idempotent and every state change is a conditional write on the state it leaves, so
+  two runs overlapping, or an author extending while the expiry runs, change a row once. A deletion
+  comes before the write that drops its key: a listing whose objects could not all be deleted
+  (`PhotosService.discard` answers the failure count) keeps its keys for the next run.
+- Jobs: `expiry-reminder` (7 days before; `extend` clears `expiryReminderAt`), `expiry` (hourly; 90
+  days, ID photos, blurred copies and fields go), `id-unclaimed` (a found ID document open after 30 days
+  flags `unclaimedId` with the 5 nearest safe places within 10 km and tells its author), `id-data`
+  (an ended listing still holding ID data), `selfies` (finished claims, ended listings, orphaned
+  uploads over a day), `destruction` (register entries past the organisation's `destructionDelayDays`
+  get `destructionProposedAt`; an agent destroys, never a job), `chats` (messages and chat photos 90
+  days after the close unless a report is open), `accepts` (an ACCEPTED claim whose listing is still
+  OPEN after a minute goes back to PENDING), `settle` (CONFIRMED handovers whose listing is still
+  CLAIMED are settled again, the claimant not told twice), `trust` (scores older than a day).
+- `expire` writes the state first (conditional on `status` and the `expiresAt` it read, so an extension
+  wins and nothing is deleted), then deletes the objects, then drops the keys and ID fields with a second
+  conditional write on `EXPIRED`; a failed delete leaves an `EXPIRED` listing for `id-data` to finish.
+- `accepts` reverts, then re-reads the listing and puts the acceptance back if it is now `CLAIMED`.
+  Residual window: an accept whose listing write lands after that re-read leaves a PENDING claim on a
+  CLAIMED listing, which `ClaimsService.settle` expires; no data is lost.
+- `ConversationsRetention.purge` pages the ended listings (`ListingsService.endedBefore`) and takes their chats, so chats
+  kept by a report never starve another; a failing bucket leaves that chat unmarked and the run goes on.
+- `OrganisationsService.destructionDelays` is the one cross-organisation read of the jobs: it lists
+  every organisation's id and `destructionDelayDays` (nothing else); entries are then touched through
+  `scoped()` one organisation at a time.
+- Left over: the `orgsOf` and `unverifiedPartners` caching of the same spec item is not done. A
+  `close` or `remove` of a listing still drops the references even if a bucket delete failed; only
+  the sweeps retry, so such an orphan is caught only while it is referenced.

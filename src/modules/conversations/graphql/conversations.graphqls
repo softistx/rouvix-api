@@ -1,0 +1,86 @@
+enum ConversationStatus {
+  "Both sides may write."
+  OPEN
+  "One side blocked it: neither side sends any more."
+  BLOCKED
+}
+
+"""
+The other side of a conversation, as far as the viewer may know it: a display
+name and whether it holds the finder badge. Never an id, a phone number or an
+organisation.
+"""
+type Participant {
+  displayName: String!
+  finderBadge: Boolean!
+}
+
+"""
+A message of a conversation. It names no sender: `mine` says whether the viewer
+wrote it. A photo is read through `/media/conversation-photos/<key>`, by the two
+sides only.
+"""
+type Message {
+  id: ID!
+  mine: Boolean!
+  text: String!
+  photoKey: String
+  "True on a message from the other side that asked for money: never pay, never send money."
+  scamWarning: Boolean!
+  createdAt: DateTime!
+}
+
+type MessageEdge {
+  node: Message!
+}
+
+type MessageConnection {
+  edges: [MessageEdge!]! @listSize(assumedSize: 50)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"""
+The chat of an accepted claim: the claimant and the finder, masked from one
+another. The scam notice is pinned above the messages.
+"""
+type Conversation {
+  id: ID!
+  listingId: ID!
+  other: Participant!
+  status: ConversationStatus!
+  "Whether the viewer is the side that blocked it."
+  blockedByMe: Boolean!
+  "The notice pinned in every conversation, in the viewer's language."
+  scamNotice: String!
+  lastMessageAt: DateTime
+  createdAt: DateTime!
+  "The latest first."
+  messages(
+    first: Int = 30 @constraint(min: 1, max: 50)
+    after: String
+  ): MessageConnection!
+}
+
+extend type Query {
+  "The viewer's conversations, the latest first, fifty at most. Needs a signed-in account."
+  myConversations: [Conversation!]! @listSize(assumedSize: 50)
+  "One conversation of the viewer; any other is `conversations.errors.not-participant`."
+  conversation(id: ID!): Conversation!
+}
+
+extend type Mutation {
+  """
+  Sends a message (a photo needs its key from `/media/conversation-photos`).
+  Counted per account (`throttle.errors.too-many`). Links and phone numbers in the first ten messages, or always from a low-trust account: `conversations.errors.blocked-content`. A blocked conversation: `conversations.errors.blocked`. A message that asks for money is delivered, flagged for the other side, and reported.
+  """
+  sendMessage(
+    conversationId: ID!
+    text: String! @constraint(maxLength: 1000)
+    photoKey: String @constraint(minLength: 36, maxLength: 36)
+  ): Message!
+  "Reports a message of the other side to the moderators; reporting twice is reporting once. True once recorded."
+  reportMessage(conversationId: ID!, messageId: ID!): Boolean!
+  "Blocks the conversation for both sides; blocking twice answers it as it is."
+  blockConversation(conversationId: ID!): Conversation!
+}

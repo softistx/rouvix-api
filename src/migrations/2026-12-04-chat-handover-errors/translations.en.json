@@ -1,0 +1,15 @@
+{
+  "conversations.errors.not-participant": "This conversation was not found.",
+  "conversations.errors.blocked-content": "Links and phone numbers are not allowed in this conversation. Keep talking here, stay on the platform.",
+  "conversations.errors.blocked": "This conversation is blocked: no more messages can be sent.",
+  "handovers.errors.code-invalid": "That code is not right. {remaining, plural, one {# try left} other {# tries left}} for this handover.",
+  "handovers.errors.code-attempts": "Too many tries: this handover takes no more codes.",
+  "handovers.errors.not-agreed": "The handover is not agreed, or it is already confirmed.",
+  "handovers.errors.not-proposed": "No handover proposal is waiting for your answer.",
+  "handovers.errors.already-agreed": "The place and time can no longer change: the handover is agreed.",
+  "handovers.errors.not-finder": "Only the person who found the item can do this.",
+  "handovers.errors.not-claimant": "Only the person claiming the item can do this.",
+  "handovers.errors.not-confirmed": "A review can be left once the handover is confirmed.",
+  "handovers.errors.review-closed": "The 14 days to leave a review are over.",
+  "handovers.errors.already-reviewed": "You already reviewed this handover."
+}

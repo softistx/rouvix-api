@@ -1,0 +1,12 @@
+{
+  "organisations.errors.verification-pending": "A verification request is already under review: wait for the moderators' decision.",
+  "organisations.errors.already-verified": "This organisation is already verified.",
+  "organisations.errors.not-verified": "Only a verified organisation can offer itself as a safe place.",
+  "organisations.errors.no-location": "The organisation must set its point on the map first.",
+  "register.errors.entry-not-found": "This item could not be found in the register.",
+  "register.errors.invalid-status": "This item can no longer take this change (current state: {status}).",
+  "register.errors.stale-version": "This item changed at the same time. Try again.",
+  "register.errors.too-early": "This item cannot be destroyed yet: the keeping delay is {days, plural, one {# day} other {# days}}.",
+  "register.errors.publish-limit": "This unverified organisation already has {max, plural, one {# item} other {# items}} online: get it verified to publish more.",
+  "register.errors.handover-not-found": "This handover could not be found for this item."
+}

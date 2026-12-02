@@ -1,0 +1,101 @@
+enum HandoverStatus {
+  "The finder proposed a place and a time; the claimant has not answered."
+  PROPOSED
+  "The claimant accepted and holds the code."
+  AGREED
+  "The finder confirmed the code: the item is handed over."
+  CONFIRMED
+}
+
+"A review one side left about the other after a handover."
+type Review {
+  id: ID!
+  "Whether the viewer wrote it."
+  mine: Boolean!
+  stars: Int!
+  thanks: String
+  createdAt: DateTime!
+}
+
+"""
+The handover of a conversation's item: a police place and a time, then a
+six-digit code the claimant reads out to the finder.
+"""
+type Handover {
+  id: ID!
+  status: HandoverStatus!
+  placeName: String!
+  placeCity: String!
+  at: DateTime!
+  agreedAt: DateTime
+  confirmedAt: DateTime
+  "The reviews written so far, at most one per side."
+  reviews: [Review!]! @listSize(assumedSize: 2)
+}
+
+"An accepted handover and its code, which is shown this once."
+type HandoverAcceptance {
+  handover: Handover!
+  "Six digits. Only a hash is kept: it is not shown again."
+  code: String!
+}
+
+extend type Conversation {
+  "The handover of this conversation, or null while none was proposed."
+  handover: Handover
+}
+
+extend type Query {
+  """
+  Police places near the conversation's item, nearest first (the finder's side
+  proposes one). `conversations.errors.not-participant` for any other account.
+  """
+  suggestSafePlaces(conversationId: ID!): [SafePlaceNear!]!
+    @listSize(assumedSize: 5)
+}
+
+extend type Mutation {
+  """
+  The finder proposes a place (one of `suggestSafePlaces`) and a time within
+  14 days; a proposal still waiting is replaced. `handovers.errors.not-finder`
+  403, `handovers.errors.already-agreed` 409, `conversations.errors.blocked` 409.
+  """
+  proposeHandover(
+    conversationId: ID!
+    safePlaceId: ID!
+    at: DateTime!
+  ): Handover!
+  """
+  The claimant accepts the proposal and receives the code, once.
+  `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409.
+  """
+  acceptHandover(conversationId: ID!): HandoverAcceptance!
+  """
+  The claimant lost the code: a new one is shown once and the old one stops
+  working, the tries start again. Only while the handover is agreed
+  (`handovers.errors.not-agreed` 409), by its claimant
+  (`handovers.errors.not-claimant` 403). Counted against the account's
+  `handover-write` budget (`throttle.errors.too-many` 429).
+  """
+  reissueHandoverCode(conversationId: ID!): HandoverAcceptance!
+  """
+  The finder confirms with the code read out by the claimant: five tries
+  (`handovers.errors.code-invalid` 403 with the tries left, then
+  `handovers.errors.code-attempts` 403). A good code closes the item as
+  recovered. `handovers.errors.not-agreed` 409.
+  """
+  confirmHandover(
+    conversationId: ID!
+    code: String! @constraint(maxLength: 12)
+  ): Handover!
+  """
+  One review per side, within 14 days of the confirmed handover
+  (`handovers.errors.review-closed` 409, `handovers.errors.already-reviewed` 409,
+  `handovers.errors.not-confirmed` 409).
+  """
+  reviewHandover(
+    conversationId: ID!
+    stars: Int! @constraint(min: 1, max: 5)
+    thanks: String @constraint(maxLength: 300)
+  ): Review!
+}

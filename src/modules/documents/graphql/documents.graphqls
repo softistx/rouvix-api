@@ -1,0 +1,90 @@
+"What a loss receipt declares, as its author stated it when it was issued."
+type ReceiptFacts {
+  countryCode: String!
+  categoryKey: String!
+  documentType: String
+  title: String!
+  description: String!
+  "The day it was lost."
+  date: Date!
+  placeLabel: String!
+  city: String
+  "An ID document's number as visitors see it, all but its first two characters masked; never the whole number."
+  maskedNumber: String
+  "An ID document's holder as visitors see them, first name and last-name initial."
+  holderHint: String
+}
+
+"""
+The loss receipt of a lost listing: a rouvix declaration, not an official
+document. Issued once per listing.
+"""
+type LossReceipt {
+  "`RVX-<country>-<year>-<n>`, for example `RVX-CM-2026-000123`."
+  reference: String!
+  issuedAt: DateTime!
+  facts: ReceiptFacts!
+  "The declaration the receipt prints, in the request's language: it is a rouvix declaration, not an official document."
+  declaration: String!
+  """
+  What `verifyReceipt` takes with the reference: shown once, when the receipt
+  is issued (only its hash is kept). Null on every later call.
+  """
+  verificationToken: String
+}
+
+"""
+What the public check of a receipt answers: valid or not, the day it was
+issued and the type of the item, nothing of its holder, number or place.
+"""
+type ReceiptCheck {
+  valid: Boolean!
+  issuedOn: Date
+  "The document type (`CNI`) or the category (`PHONE`)."
+  itemType: String
+}
+
+"""
+What the shareable poster of a listing is made of, from its public view only
+(an ID document's photo is its blurred copy, its text its type, masked number
+and holder hint).
+"""
+type PosterData {
+  listing: PublicListing!
+  "The poster's line: `Perdu · Téléphone noir · Douala`, in the request's language."
+  text: String!
+  "The first photo a visitor may see: `/media/listing-photos/<key>/full`, or `/media/listing-blurred/<key>` when `photoBlurred`; null with none."
+  photoKey: ID
+  photoBlurred: Boolean!
+  "The listing's public page, which the QR code points to."
+  url: String!
+  whatsappUrl: String!
+  facebookUrl: String!
+}
+
+extend type Query {
+  """
+  Whether `token` is the verification token of the receipt `reference`.
+  Public, counted per client address and refused with
+  `throttle.errors.too-many` (429) past its budget. An unknown reference and a
+  wrong token are the same answer.
+  """
+  verifyReceipt(reference: String!, token: String!): ReceiptCheck!
+  """
+  The poster of an open or claimed listing. Public: anybody may read what the
+  public page shows; any other listing is `listings.errors.listing-not-found`
+  (404).
+  """
+  posterData(listingId: ID!): PosterData!
+}
+
+extend type Mutation {
+  """
+  The loss receipt of the viewer's own lost listing, issued on the first call
+  and returned as it was on the next ones (its `verificationToken` is then
+  null). Needs the author, else `listings.errors.listing-not-found` (404);
+  `documents.errors.not-lost` for a found item,
+  `documents.errors.not-published` for a listing never published (409).
+  """
+  lossReceipt(listingId: ID!): LossReceipt!
+}

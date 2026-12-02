@@ -1,0 +1,2560 @@
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+"""
+Validates an argument or an input field when the request arrives, before the resolver runs. A value that breaks a constraint is refused with a BAD_USER_INPUT error whose extensions list each issue with its path and the constraint that refused it; null and omitted values are not checked. Each argument below is one constraint, and they combine on one field.
+"""
+directive @constraint(
+  """
+  The string must contain this text (case-sensitive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  contains: String
+  """
+  The string must end with this text (case-sensitive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  endsWith: String
+  """
+  The number must be strictly less than this value (the value itself is refused). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to Int and Float values.
+  """
+  exclusiveMax: Float
+  """
+  The number must be strictly greater than this value (the value itself is refused). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to Int and Float values.
+  """
+  exclusiveMin: Float
+  """
+  The string must match this named format: byte, date, date-time, email, ipv4, ipv6, uri or uuid, or a format the server registered. An unknown name fails at server startup. Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  format: String
+  """
+  The number must be less than or equal to this value (inclusive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to Int and Float values.
+  """
+  max: Float
+  """
+  The list must hold at most this many items (inclusive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to list values.
+  """
+  maxItems: Int
+  """
+  The string must be at most this many characters long (UTF-16 code units, inclusive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  maxLength: Int
+  """
+  The number must be greater than or equal to this value (inclusive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to Int and Float values.
+  """
+  min: Float
+  """
+  The list must hold at least this many items (inclusive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to list values.
+  """
+  minItems: Int
+  """
+  The string must be at least this many characters long (UTF-16 code units, inclusive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  minLength: Int
+  """
+  The number must be a whole multiple of this value (for example 5 accepts 0, 5 and 10). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to Int and Float values.
+  """
+  multipleOf: Float
+  """
+  The string must not contain this text (case-sensitive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  notContains: String
+  """
+  The string must match this regular expression (JavaScript syntax, not anchored unless it uses ^ and $). An invalid expression fails at server startup. Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  pattern: String
+  """
+  The string must start with this text (case-sensitive). Refused otherwise with a BAD_USER_INPUT error naming the constraint. Applies to String and ID values.
+  """
+  startsWith: String
+) on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
+
+"""
+The cost of a field, type, enum, scalar, argument or input field in the query cost limit, following the IBM GraphQL cost specification.
+"""
+directive @cost(
+  """
+  The cost it adds; it replaces the default object or scalar cost for what it marks, and on a field it is added once, not per list item.
+  """
+  weight: Int!
+) on ARGUMENT_DEFINITION | ENUM | FIELD_DEFINITION | INPUT_FIELD_DEFINITION | OBJECT | SCALAR
+
+"""
+How many items a list field returns, used to multiply its cost in the query cost limit, following the IBM GraphQL cost specification.
+"""
+directive @listSize(
+  """
+  The list size to assume when no slicing argument gives one; it defaults to the server limits.cost.defaultListSize (10 unless configured) and it also sizes the inner levels of a nested list.
+  """
+  assumedSize: Int
+  """
+  Whether a request must give a non-negative integer for at least one slicing argument, otherwise it is rejected; true by default.
+  """
+  requireOneSlicingArgument: Boolean = true
+  """
+  The fields of the returned object that hold the list (for example the edges of a connection), each sized like this field instead of once.
+  """
+  sizedFields: [String!]
+  """
+  The names of the arguments (a dotted path reaches into an input) whose non-negative integer value is the list size; the largest given one is used.
+  """
+  slicingArguments: [String!]
+) on FIELD_DEFINITION
+
+"""
+An account, as its holder sees it. Reachable through `Viewer.account` only, and
+so only ever the signed-in account's own: its phone number is returned to
+nobody else (spec §8; `accounts.schema.spec.ts` walks the schema for it).
+"""
+type Account {
+  """ISO 3166-1 alpha-2."""
+  countryCode: String!
+  createdAt: DateTime!
+  """
+  The name the account gave at its first sign-in; null while it has not (a new
+  account is told so by `SignInStatus.DISPLAY_NAME_REQUIRED`: `updateProfile`
+  names it).
+  """
+  displayName: String
+  """
+  The account's own e-mail address, once one is saved. Shown to its holder
+  only, like the phone; never public. The notices' e-mail copies go to it when
+  it is verified (spec §5.6).
+  """
+  email: EmailAddress
+  """Whether the address was proved (spec §5.1: the sign-in sets it)."""
+  emailVerified: Boolean!
+  finderBadge: Boolean!
+  id: ID!
+  locale: Language!
+  """The account's own number, E.164. Never public."""
+  phone: String!
+  """
+  When a moderator suspended the account; null when it is not. A suspended account passes no guard (`accounts.errors.suspended`).
+  """
+  suspendedAt: DateTime
+  """0 to 100; moderation weighs reports and claims with it."""
+  trustScore: Int!
+}
+
+"""The filter of a saved search, as it was given."""
+type AlertFilter {
+  categoryKey: String
+  city: String
+  dateFrom: Date
+  dateTo: Date
+  documentType: String
+  kind: ListingKind
+  near: AlertNear
+  text: String
+}
+
+enum AlertKind {
+  """
+  "A CNI found under my name": tells of a found ID document whose holder-name hash or number ending equals the one given. Nothing is public.
+  """
+  MY_DOCUMENT
+  """A public search saved: tells of each new listing it would find."""
+  SEARCH
+}
+
+"""A saved search's near: a point and a distance."""
+type AlertNear {
+  point: GeoPoint!
+  radiusM: Int!
+}
+
+"""One line of the append-only audit log."""
+type AuditEntry {
+  """What was done, e.g. `account.suspend`."""
+  action: String!
+  actorId: String!
+  createdAt: DateTime!
+  detail: String
+  id: ID!
+  targetId: String
+  targetType: String!
+}
+
+type AuditEntryConnection {
+  edges: [AuditEntryEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type AuditEntryEdge {
+  node: AuditEntry!
+}
+
+"""Standard base64 with padding, in its canonical spelling."""
+scalar Base64 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4648#section-4")
+
+"""URL-safe base64 without padding, in its canonical spelling."""
+scalar Base64URL @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4648#section-5")
+
+"""
+An integer of any size, as a decimal string (a safe-integer number is accepted as input).
+"""
+scalar BigInt
+
+type BoundingBox {
+  east: Longitude!
+  north: Latitude!
+  south: Latitude!
+  west: Longitude!
+}
+
+"""
+A box of the map; `west` is not east of `east`, `south` not north of `north`.
+"""
+input BoundingBoxInput {
+  east: Longitude!
+  north: Latitude!
+  south: Latitude!
+  west: Longitude!
+}
+
+"""An IPv4 block in CIDR notation, such as 10.0.0.0/8."""
+scalar CIDRv4 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4632")
+
+"""An IPv6 block in CIDR notation, such as 2001:db8::/32."""
+scalar CIDRv6 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4291")
+
+"""
+A category of item, in a tree of two levels. A document category
+(`isDocument`) has its photo processed on the platform's own servers only.
+"""
+type Category {
+  """An inactive category is out of the public lists."""
+  active: Boolean!
+  isDocument: Boolean!
+  key: String!
+  """The label in the request's language."""
+  label: String!
+  """The label in each language, for the admin's form."""
+  labels: LocalizedText!
+  """The position among its siblings."""
+  order: Int!
+  """The key of the root this category sits under; null for a root."""
+  parent: String
+}
+
+input CategoryInput {
+  active: Boolean! = true
+  isDocument: Boolean!
+  key: String! @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  labels: LocalizedTextInput!
+  order: Int! @constraint(min: 0, max: 10000)
+  parent: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+}
+
+"""
+A claim as its claimant reads it: its own answers and where it stands. No
+selfie key, no digits, nothing of the listing's private data.
+"""
+type Claim {
+  answers: [ClaimAnswer!]! @listSize(assumedSize: 3)
+  createdAt: DateTime!
+  decidedAt: DateTime
+  id: ID!
+  listingId: ID!
+  status: ClaimStatus!
+}
+
+"""One answer of a claim, with the finder's question it answers."""
+type ClaimAnswer {
+  answer: String!
+  prompt: String!
+}
+
+"""
+What a claim on a found listing asks of its claimant: one answer to each
+prompt and, for an ID document whose number's ending can be checked, that
+ending and a selfie. Never the finder's expected answers.
+"""
+type ClaimRequirements {
+  needsLast4: Boolean!
+  needsSelfie: Boolean!
+  prompts: [String!]! @listSize(assumedSize: 3)
+}
+
+"""
+A claim as the listing's finder (or an agent of its organisation) reads it:
+the claimant's answers, whether the ending matched, and the key of the selfie
+once it did (read through `/media/claim-selfies/<key>`, which notes each read).
+Nothing says who the claimant is.
+"""
+type ClaimReview {
+  answers: [ClaimAnswer!]! @listSize(assumedSize: 3)
+  createdAt: DateTime!
+  decidedAt: DateTime
+  """
+  ID documents: whether the number's ending matched; null when it was not checked.
+  """
+  digitsMatched: Boolean
+  id: ID!
+  """The selfie's media key, set only once the digits matched."""
+  selfieKey: String
+  status: ClaimStatus!
+}
+
+enum ClaimStatus {
+  """The finder accepted: the listing is `CLAIMED`."""
+  ACCEPTED
+  """The listing closed while it waited."""
+  EXPIRED
+  """Waiting for the finder."""
+  PENDING
+  """
+  The ending of an ID number did not match: counts toward the lock on that listing.
+  """
+  PROOF_FAILED
+  REJECTED
+  """The claimant took it back."""
+  WITHDRAWN
+}
+
+enum CloseReason {
+  GIVEN_UP
+  OTHER
+  RECOVERED
+}
+
+"""
+The chat of an accepted claim: the claimant and the finder, masked from one
+another. The scam notice is pinned above the messages.
+"""
+type Conversation {
+  """Whether the viewer is the side that blocked it."""
+  blockedByMe: Boolean!
+  createdAt: DateTime!
+  """The handover of this conversation, or null while none was proposed."""
+  handover: Handover
+  id: ID!
+  lastMessageAt: DateTime
+  listingId: ID!
+  """The latest first."""
+  messages(after: String, first: Int = 30 @constraint(min: 1, max: 50)): MessageConnection!
+  other: Participant!
+  """The notice pinned in every conversation, in the viewer's language."""
+  scamNotice: String!
+  status: ConversationStatus!
+}
+
+enum ConversationStatus {
+  """One side blocked it: neither side sends any more."""
+  BLOCKED
+  """Both sides may write."""
+  OPEN
+}
+
+"""A country the platform serves: configuration, not code."""
+type Country {
+  """An inactive country is out of the public lists."""
+  active: Boolean!
+  """ISO 3166-1 alpha-2, upper case."""
+  code: String!
+  """The international prefix, `+237`."""
+  dialCode: String!
+  """Keys of the document categories the country offers (CNI, PASSPORT…)."""
+  documentTypes: [String!]! @listSize(assumedSize: 30)
+  idNumberPatterns: [IdNumberPattern!]! @listSize(assumedSize: 30)
+  languages: [Language!]! @listSize(assumedSize: 2)
+  mapCenter: GeoPoint!
+  """The map's zoom level over the whole country, 1 to 18."""
+  mapZoom: Int!
+  """The name in the request's language."""
+  name: String!
+  """The name in each language, for the admin's form."""
+  names: LocalizedText!
+  """A regular expression an E.164 number of the country matches."""
+  phonePattern: String!
+}
+
+"""An ISO 3166-1 alpha-2 country code, such as FR."""
+scalar CountryCode @specifiedBy(url: "https://www.iso.org/iso-3166-country-codes.html")
+
+input CountryInput {
+  active: Boolean! = true
+  code: String! @constraint(pattern: "^[A-Z]{2}$")
+  dialCode: String! @constraint(pattern: "^\\+[1-9][0-9]{0,3}$")
+  documentTypes: [String!]! @constraint(maxItems: 30)
+  idNumberPatterns: [IdNumberPatternInput!]! @constraint(maxItems: 30)
+  languages: [Language!]! @constraint(minItems: 1, maxItems: 2)
+  mapCenter: GeoPointInput!
+  mapZoom: Int! @constraint(min: 1, max: 18)
+  names: LocalizedTextInput!
+  phonePattern: String! @constraint(minLength: 1, maxLength: 200)
+}
+
+input CreateAlertInput {
+  """`MY_DOCUMENT`: required, one of the country's document types."""
+  documentType: String @constraint(pattern: "^[A-Z][A-Z0-9_]*$")
+  """`SEARCH`: the search to save; it must narrow by at least one field."""
+  filter: ListingFilter
+  """
+  `MY_DOCUMENT`: the holder's name, surname and given names in any order and
+  case (two words at least). Only its hash is kept.
+  """
+  holderName: String @constraint(minLength: 1, maxLength: 120)
+  """
+  `MY_DOCUMENT`: the last four characters of the number. Only a hash and a sealed copy are kept.
+  """
+  idNumberLast4: String @constraint(minLength: 1, maxLength: 12)
+  kind: AlertKind!
+  """
+  `MY_DOCUMENT`: only tell of a document found within this distance of the point.
+  """
+  place: ListingNearInput
+}
+
+input CreateClaimInput {
+  """One answer per prompt, in the prompts' order."""
+  answers: [String!]! @constraint(maxItems: 3)
+  """
+  ID documents: the last four characters of the number. Compared as a hash, never kept.
+  """
+  idNumberLast4: String @constraint(minLength: 1, maxLength: 12)
+  listingId: ID!
+  """ID documents: the key of a selfie uploaded to `/media/claim-selfies`."""
+  selfieKey: String @constraint(minLength: 36, maxLength: 36)
+}
+
+input CreateOrganisationInput {
+  city: String! @constraint(minLength: 1, maxLength: 120)
+  kind: OrganisationKind!
+  name: String! @constraint(minLength: 2, maxLength: 120)
+  """
+  Lower case letters, digits and single dashes; names the organisation in `/:slug`.
+  """
+  slug: String! @constraint(minLength: 2, maxLength: 63, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$")
+}
+
+"""
+A cuid2: a lowercase letter, then lowercase letters and digits, 2 to 32 in all.
+"""
+scalar Cuid2 @specifiedBy(url: "https://github.com/paralleldrive/cuid2")
+
+"""An ISO 4217 currency code, such as EUR."""
+scalar Currency @specifiedBy(url: "https://www.iso.org/iso-4217-currency-codes.html")
+
+"""A calendar date, YYYY-MM-DD, with no time and no time zone."""
+scalar Date @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc3339#section-5.6")
+
+"""An instant: an RFC 3339 date-time with its offset."""
+scalar DateTime @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc3339")
+
+input DeclareListingInput {
+  content: ListingContentInput!
+  kind: ListingKind!
+  """
+  The slug of an organisation the author is an agent of: the listing joins its
+  register and its agents edit it. Needs an agent of it.
+  """
+  organisationSlug: String @constraint(minLength: 2, maxLength: 63)
+  """Publish at once; else a draft."""
+  publish: Boolean! = false
+}
+
+"""An ISO 8601 duration, such as P1DT2H or PT0.5S."""
+scalar Duration @specifiedBy(url: "https://www.iso.org/iso-8601-date-and-time-format.html")
+
+"""An email address."""
+scalar EmailAddress
+
+"""One emoji, such as 👍."""
+scalar Emoji @specifiedBy(url: "https://www.unicode.org/reports/tr51/")
+
+"""
+The API's error messages in one language, for a client that words refusals itself.
+A refusal carries `extensions.code` and `extensions.params`; the client finds the
+code in `messages`, and fills the message with the params (ICU: `{name}`,
+`{count, plural, one {…} other {…}}`). The params stay raw. Cache a catalogue per
+language by `version`.
+"""
+type ErrorCatalogue {
+  language: Language!
+  """
+  Every error code in code order, each in the language or, where it has no text, in French (the fallback).
+  """
+  messages: [ErrorMessage!]! @listSize(assumedSize: 100)
+  """
+  Changes whenever a text of the language's catalogue, or of French's which fills
+  it, changes (a deploy that adds or rewords one), and it is the same after a
+  restart. Selecting it alone reads no message.
+  """
+  version: String!
+}
+
+type ErrorMessage {
+  """`<module>.errors.<slug>`: the `extensions.code` the API answers."""
+  code: String!
+  """The ICU message, uninterpolated, that `extensions.params` fill."""
+  message: String!
+  """
+  The arguments the message names, each once per kind, in order of appearance: what a client has to supply, without parsing the ICU itself.
+  """
+  params: [ErrorParam!]! @listSize(assumedSize: 5)
+}
+
+"""One argument of an error message."""
+type ErrorParam {
+  kind: ErrorParamKind!
+  """The name `extensions.params` gives it."""
+  name: String!
+}
+
+"""How a message uses an argument."""
+enum ErrorParamKind {
+  """`{day, date, long}`."""
+  DATE
+  """`{count, number}`."""
+  NUMBER
+  """`{count, plural, one {…} other {…}}`: a number."""
+  PLURAL
+  """`{role, select, a {…} other {…}}`: one of the arms' keys, as text."""
+  SELECT
+  """`{name}`: inserted as it is."""
+  TEXT
+}
+
+"""A GUID: 8-4-4-4-12 hexadecimal digits, with no version check."""
+scalar GUID
+
+"""A point on the earth, in degrees."""
+type GeoPoint {
+  latitude: Latitude!
+  longitude: Longitude!
+}
+
+input GeoPointInput {
+  latitude: Latitude!
+  longitude: Longitude!
+}
+
+"""A place a provider found."""
+type GeocodeResult {
+  city: String
+  """ISO 3166-1 alpha-2, when the provider names a country."""
+  countryCode: String
+  """The provider's one-line name of the place."""
+  label: String!
+  point: GeoPoint!
+}
+
+"""A CSS hsl() color, such as hsl(120, 100%, 50%)."""
+scalar HSL @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#the-hsl-notation")
+
+"""A CSS hsla() color, such as hsla(120, 100%, 50%, 0.5)."""
+scalar HSLA @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#the-hsl-notation")
+
+"""
+The handover of a conversation's item: a police place and a time, then a
+six-digit code the claimant reads out to the finder.
+"""
+type Handover {
+  agreedAt: DateTime
+  at: DateTime!
+  confirmedAt: DateTime
+  id: ID!
+  placeCity: String!
+  placeName: String!
+  """The reviews written so far, at most one per side."""
+  reviews: [Review!]! @listSize(assumedSize: 2)
+  status: HandoverStatus!
+}
+
+"""An accepted handover and its code, which is shown this once."""
+type HandoverAcceptance {
+  """Six digits. Only a hash is kept: it is not shown again."""
+  code: String!
+  handover: Handover!
+}
+
+enum HandoverStatus {
+  """The claimant accepted and holds the code."""
+  AGREED
+  """The finder confirmed the code: the item is handed over."""
+  CONFIRMED
+  """The finder proposed a place and a time; the claimant has not answered."""
+  PROPOSED
+}
+
+"""A CSS hexadecimal color, such as #ff0000."""
+scalar HexColorCode @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#hex-notation")
+
+"""A non-empty string of hexadecimal digits."""
+scalar Hexadecimal
+
+"""A host name, such as api.example.com."""
+scalar Hostname @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc1123")
+
+"""
+An International Bank Account Number, electronic form, such as FR1420041010050500013M02606.
+"""
+scalar IBAN @specifiedBy(url: "https://www.iso.org/standard/81090.html")
+
+"""An IPv4 or IPv6 address."""
+scalar IP @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4291")
+
+"""An IPv4 address in dotted-quad form."""
+scalar IPv4 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc791")
+
+"""An IPv6 address."""
+scalar IPv6 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc4291")
+
+"""An ISBN-10 or ISBN-13, digits only, with its check digit verified."""
+scalar ISBN @specifiedBy(url: "https://www.isbn-international.org/content/isbn-users-manual/29")
+
+"""
+The regular expression an ID number of one document type matches in a country.
+"""
+type IdNumberPattern {
+  """The key of a document category the country offers."""
+  documentType: String!
+  """A JavaScript regular expression, anchored."""
+  pattern: String!
+}
+
+input IdNumberPatternInput {
+  documentType: String! @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  pattern: String! @constraint(minLength: 1, maxLength: 200)
+}
+
+"""An invitation as it is issued."""
+type InviteMemberPayload {
+  member: Member!
+  """
+  The invitation token, shown once (only its hash is kept): hand it to the
+  invited person, who gives it to `acceptMembership` signed in with the invited
+  phone. It is useless to any other account. A new invitation to the same phone
+  replaces it. Valid for 7 days.
+  """
+  token: String!
+}
+
+"""Any JSON value."""
+scalar JSON @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc8259")
+
+"""A JSON object."""
+scalar JSONObject @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc8259#section-4")
+
+"""
+A signed JSON Web Token in compact form. Its signature is not verified.
+"""
+scalar JWT @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc7519")
+
+"""A KSUID: 27 characters of base62."""
+scalar KSUID @specifiedBy(url: "https://github.com/segmentio/ksuid")
+
+"""Where a found item is kept now."""
+enum KeptAt {
+  """At an organisation: a public place, shown exactly."""
+  AT_ORGANISATION
+  """At a police station: a public place, shown exactly."""
+  AT_POLICE
+  """With the finder: its place is shown blurred."""
+  WITH_FINDER
+}
+
+"""The language of an account and of its messages."""
+enum Language {
+  EN
+  FR
+}
+
+"""A latitude in decimal degrees, from -90 to 90."""
+scalar Latitude
+
+"""
+A listing as its author (or its organisation's agents) sees it: everything, the
+exact point and the expected answers included.
+"""
+type Listing {
+  attributes: ListingAttributes!
+  categoryKey: String!
+  closedAt: DateTime
+  closedReason: CloseReason
+  countryCode: String!
+  createdAt: DateTime!
+  """The day it was lost or found."""
+  date: Date!
+  description: String!
+  documentType: String
+  expiresAt: DateTime
+  """How many times it was extended, three at most."""
+  extendedCount: Int!
+  """
+  An ID document's holder as visitors see them, first name and last-name initial (`Jean E.`); null when none was read.
+  """
+  holderHint: String
+  id: ID!
+  kind: ListingKind!
+  """
+  An ID document's number as visitors see it, all but its first two characters masked (`99••••••••`); null when none was read.
+  """
+  maskedNumber: String
+  """The slug of the organisation whose register holds it, if any."""
+  organisationSlug: String
+  photos: [Photo!]! @listSize(assumedSize: 5)
+  place: ListingPlace!
+  publishedAt: DateTime
+  questions: [ListingQuestion!]! @listSize(assumedSize: 3)
+  status: ListingStatus!
+  title: String!
+  updatedAt: DateTime!
+  """Passed back to `updateListing` to lock the write."""
+  version: Int!
+}
+
+"""What an item looks like, as its author words it."""
+type ListingAttributes {
+  brand: String
+  colours: [String!]! @listSize(assumedSize: 5)
+  marks: String
+}
+
+input ListingAttributesInput {
+  brand: String @constraint(minLength: 1, maxLength: 60)
+  colours: [String!]! @constraint(maxItems: 5)
+  marks: String @constraint(minLength: 1, maxLength: 300)
+}
+
+type ListingCategoryCount {
+  categoryKey: String!
+  count: Int!
+}
+
+type ListingConnection {
+  edges: [ListingEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"""
+What an author states of a listing: the same fields to declare it and to
+replace it (a field given is the new value).
+"""
+input ListingContentInput {
+  attributes: ListingAttributesInput!
+  """An active root category of `categories`."""
+  categoryKey: String! @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  """An active country of `countries`."""
+  countryCode: String! @constraint(pattern: "^[A-Z]{2}$")
+  """Not in the future."""
+  date: Date!
+  description: String @constraint(maxLength: 2000)
+  """
+  Required for a document category, one of the country's document types; refused otherwise.
+  """
+  documentType: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  """
+  Media keys of photos the author uploaded to `/media/listing-photos`, five at most, each on one listing.
+  """
+  photoKeys: [ID!]! @constraint(maxItems: 5)
+  place: ListingPlaceInput!
+  """A found item has one to three; a lost one none."""
+  questions: [ListingQuestionInput!]! @constraint(maxItems: 3)
+  title: String! @constraint(minLength: 3, maxLength: 120)
+}
+
+"""
+What the filter chips show: each count is taken over the filter without that
+chip's own field (kinds without `kind`, categories without `categoryKey`), so a
+chip says what choosing it would give.
+"""
+type ListingCounts {
+  categories: [ListingCategoryCount!]! @listSize(assumedSize: 40)
+  kinds: [ListingKindCount!]! @listSize(assumedSize: 2)
+}
+
+type ListingEdge {
+  node: Listing!
+}
+
+"""
+What `searchListings` and `mapListings` narrow the open listings by (spec
+§5.4). Only `OPEN` listings are ever searched, and only what the masked view
+shows is matched: an ID document is found by its type, never by its text.
+"""
+input ListingFilter {
+  """A root category."""
+  categoryKey: String @constraint(pattern: "^[A-Z][A-Z0-9_]*$")
+  """The town the author gave, case and accents ignored."""
+  city: String @constraint(minLength: 1, maxLength: 80)
+  """From this day on (the day lost or found), included."""
+  dateFrom: Date
+  """Up to this day, included; not before `dateFrom`."""
+  dateTo: Date
+  """A document type (`CNI`)."""
+  documentType: String @constraint(pattern: "^[A-Z][A-Z0-9_]*$")
+  kind: ListingKind
+  """Within a distance of a point ("around me")."""
+  near: ListingNearInput
+  """
+  Words of the title, description, brand, marks and colours, French and
+  English alike: case and accents are ignored and there is no stemming
+  ("sacs" does not find "sac"). `"a phrase"` and `-word` work.
+  """
+  text: String @constraint(minLength: 1, maxLength: 200)
+}
+
+"""Whether a declaration is of an item lost or found."""
+enum ListingKind {
+  """Declared by whoever found it (a person, or an organisation's agent)."""
+  FOUND
+  """Declared by its owner, who looks for it."""
+  LOST
+}
+
+type ListingKindCount {
+  count: Int!
+  kind: ListingKind!
+}
+
+"""
+What a box of the map shows: found listings as markers or clusters (500 at
+most together), lost listings as circles (500 at most, newest first).
+"""
+type ListingMap {
+  circles: [MapCircle!]! @listSize(assumedSize: 500)
+  clusters: [MapCluster!]! @listSize(assumedSize: 500)
+  markers: [MapMarker!]! @listSize(assumedSize: 500)
+  """More listings matched than were read: zoom in or narrow the filter."""
+  truncated: Boolean!
+}
+
+"""
+A point and a distance. The listings' own points are blurred, so a distance is good to about 250 m.
+"""
+input ListingNearInput {
+  point: GeoPointInput!
+  """100 m to 100 km."""
+  radiusM: Int! @constraint(min: 100, max: 100000)
+}
+
+enum ListingOrder {
+  """Newest day first."""
+  DATE
+  """
+  Nearest first among the 2 000 newest matches; needs `near`, else newest day first.
+  """
+  DISTANCE
+  """Best text match first; newest day first when there is no text."""
+  RELEVANCE
+}
+
+"""The place of the author's own listing, as they gave it."""
+type ListingPlace {
+  """The town, as the author gave it; null when none."""
+  city: String
+  """A found item's whereabouts; null for a lost one."""
+  keptAt: KeptAt
+  """Where it was lost or found, in words."""
+  label: String!
+  point: GeoPoint!
+  """A lost item's area in metres, 200 to 20000; null for a found one."""
+  radiusM: Int
+}
+
+input ListingPlaceInput {
+  """
+  The town, for the search's city filter ("Douala"). Public: a name, with no
+  digit, comma or other mark of an address.
+  """
+  city: String @constraint(minLength: 1, maxLength: 80, pattern: "^[^0-9,;:/@#]+$")
+  """Required for a found item. Refused for a lost one."""
+  keptAt: KeptAt
+  label: String! @constraint(minLength: 1, maxLength: 160)
+  point: GeoPointInput!
+  """
+  Required for a lost item: 200 to 20000 metres. Refused for a found one.
+  """
+  radiusM: Int @constraint(min: 200, max: 20000)
+}
+
+"""
+A question a claimant answers, with the answer the finder expects. The author's view only.
+"""
+type ListingQuestion {
+  answer: String!
+  prompt: String!
+}
+
+input ListingQuestionInput {
+  answer: String! @constraint(minLength: 1, maxLength: 100)
+  prompt: String! @constraint(minLength: 1, maxLength: 200)
+}
+
+"""Where a listing is in its life."""
+enum ListingStatus {
+  """An owner's claim was accepted."""
+  CLAIMED
+  """Closed by its author, with a reason."""
+  CLOSED
+  """Seen by its author only."""
+  DRAFT
+  """Its 90 days ran out."""
+  EXPIRED
+  """Public."""
+  OPEN
+  """Published, waiting for its photos to be processed: not public yet."""
+  PENDING
+  """Taken down: out of every read."""
+  REMOVED
+}
+
+"""A date and a time with no offset, such as 2024-03-10T10:15:30."""
+scalar LocalDateTime
+
+"""A time of day with no offset, such as 10:15 or 10:15:30."""
+scalar LocalTime
+
+"""A BCP 47 language tag in canonical form, such as fr-FR."""
+scalar Locale @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc5646")
+
+"""A text in each language the platform speaks."""
+type LocalizedText {
+  en: String!
+  fr: String!
+}
+
+input LocalizedTextInput {
+  en: String! @constraint(minLength: 1, maxLength: 120)
+  fr: String! @constraint(minLength: 1, maxLength: 120)
+}
+
+"""
+A signed 64-bit integer, as a decimal string (a safe-integer number is accepted as input).
+"""
+scalar Long
+
+"""A longitude in decimal degrees, from -180 to 180."""
+scalar Longitude
+
+"""
+The loss receipt of a lost listing: a rouvix declaration, not an official
+document. Issued once per listing.
+"""
+type LossReceipt {
+  """
+  The declaration the receipt prints, in the request's language: it is a rouvix declaration, not an official document.
+  """
+  declaration: String!
+  facts: ReceiptFacts!
+  issuedAt: DateTime!
+  """`RVX-<country>-<year>-<n>`, for example `RVX-CM-2026-000123`."""
+  reference: String!
+  """
+  What `verifyReceipt` takes with the reference: shown once, when the receipt
+  is issued (only its hash is kept). Null on every later call.
+  """
+  verificationToken: String
+}
+
+"""
+A MAC address: six hex pairs separated by colons (not the IEEE hyphen form).
+"""
+scalar MAC
+
+"""
+A lost listing's loss area: its centre is blurred, never the exact point.
+"""
+type MapCircle {
+  categoryKey: String!
+  center: GeoPoint!
+  documentType: String
+  """Read it with `listing(id:)`."""
+  id: ID!
+  radiusM: Int!
+}
+
+"""Several found listings close together at this zoom."""
+type MapCluster {
+  """Where its members lie: zoom to it."""
+  bounds: BoundingBox!
+  count: Int!
+  """The centre of its members."""
+  point: GeoPoint!
+}
+
+"""A found listing on the map, at its blurred point."""
+type MapMarker {
+  categoryKey: String!
+  documentType: String
+  """Read it with `listing(id:)`."""
+  id: ID!
+  point: GeoPoint!
+}
+
+"""
+A lost listing and a found one that scored past the threshold, as one side of
+it reads it. It holds the other listing's PUBLIC view only: no phone number, no
+exact point, no ID number, no holder name.
+"""
+type Match {
+  createdAt: DateTime!
+  id: ID!
+  """The other listing, masked as a visitor reads it."""
+  listing: PublicListing!
+  """The viewer's side's own listing."""
+  listingId: ID!
+  reasons: [MatchReason!]! @listSize(assumedSize: 6)
+  """0 to 1: 1 for the same ID document."""
+  score: Float!
+  status: MatchStatus!
+}
+
+"""What a match says about how the two listings fit."""
+enum MatchReason {
+  """Colours, brand, marks (an ID document: its masked number) agree."""
+  ATTRIBUTES
+  """Same category (and document type)."""
+  CATEGORY
+  """Found on or soon after the day of the loss."""
+  DATE
+  """
+  The same ID document: its keyed number hash is equal (the number itself is never shown).
+  """
+  ID_NUMBER
+  """The found point lies in or near the loss area."""
+  PLACE
+  """The texts read alike."""
+  TEXT
+}
+
+"""Where a match stands for the side that reads it."""
+enum MatchStatus {
+  """An owner's claim on it was accepted."""
+  CLAIMED
+  """The side dismissed it: the other side still sees it."""
+  DISMISSED
+  NEW
+  """The side opened it."""
+  SEEN
+}
+
+"""
+The matching threshold and the weights of the score's four parts (spec §6).
+They add up to 1.
+"""
+type MatchingSettings {
+  attributesWeight: Float!
+  dateWeight: Float!
+  distanceWeight: Float!
+  textWeight: Float!
+  """A pair scoring at least this much is a match: 0 (excluded) to 1."""
+  threshold: Float!
+}
+
+"""
+A member of an organisation, or a person invited to it. The phone number is
+masked (`+237••••••••01`): an administrator tells two invitations apart and
+learns nothing more; the whole number is its holder's, through `Viewer.account`.
+"""
+type Member {
+  createdAt: DateTime!
+  id: ID!
+  phoneMasked: String!
+  role: OrganisationRole!
+  status: MemberStatus!
+}
+
+type MemberConnection {
+  edges: [MemberEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MemberEdge {
+  node: Member!
+}
+
+"""Whether a member has accepted their invitation."""
+enum MemberStatus {
+  ACTIVE
+  INVITED
+}
+
+"""
+A message of a conversation. It names no sender: `mine` says whether the viewer
+wrote it. A photo is read through `/media/conversation-photos/<key>`, by the two
+sides only.
+"""
+type Message {
+  createdAt: DateTime!
+  id: ID!
+  mine: Boolean!
+  photoKey: String
+  """
+  True on a message from the other side that asked for money: never pay, never send money.
+  """
+  scamWarning: Boolean!
+  text: String!
+}
+
+type MessageConnection {
+  edges: [MessageEdge!]! @listSize(assumedSize: 50)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MessageEdge {
+  node: Message!
+}
+
+"""An account the platform named a moderator."""
+type Moderator {
+  id: ID!
+}
+
+type Mutation {
+  """
+  Accepts a waiting claim on a listing the viewer may edit: the listing becomes
+  `CLAIMED` and the claimant is told. `claims.errors.claim-not-found` for any
+  other claim, `claims.errors.not-pending`, `listings.errors.invalid-status`
+  when the listing is no longer open.
+  """
+  acceptClaim(id: ID!): ClaimReview!
+  """
+  The claimant accepts the proposal and receives the code, once.
+  `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409.
+  """
+  acceptHandover(conversationId: ID!): HandoverAcceptance!
+  """
+  Accepts the invitation `token` names, as the account whose phone was invited.
+  Needs a signed-in, unsuspended account; an unknown, expired or somebody else's
+  token is `organisations.errors.invitation-invalid` (404). Repeating it is harmless.
+  """
+  acceptMembership(token: String! @constraint(minLength: 40, maxLength: 128)): OrganisationMembership!
+  """Names an account a moderator. The platform admin only; idempotent."""
+  addModerator(accountId: ID!): Boolean!
+  """
+  Blocks the conversation for both sides; blocking twice answers it as it is.
+  """
+  blockConversation(conversationId: ID!): Conversation!
+  """
+  Closes a listing for a reason. An ID document's photos, their blurred copies
+  and what the OCR read of it are removed with it.
+  Needs the author or an agent; `listings.errors.invalid-status` (409).
+  """
+  closeListing(id: ID!, reason: CloseReason!): Listing!
+  """
+  The finder confirms with the code read out by the claimant: five tries
+  (`handovers.errors.code-invalid` 403 with the tries left, then
+  `handovers.errors.code-attempts` 403). A good code closes the item as
+  recovered. `handovers.errors.not-agreed` 409.
+  """
+  confirmHandover(code: String! @constraint(maxLength: 12), conversationId: ID!): Handover!
+  """
+  Checks the code (six digits, five attempts, ten minutes) against the
+  challenge `requestSignInCode` answered and opens the session; a number nobody
+  held is signed up. `displayName` names a new account, ignored for one that has
+  a name. Public, counted per address. Refusals: `accounts.errors.invalid-phone`
+  and `accounts.errors.unknown-country` (400, `phone`), `accounts.errors.code-invalid`
+  (401, `attemptsLeft`), `accounts.errors.code-expired` (400: ask a new code),
+  `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
+  """
+  confirmSignInCode(challenge: String! @constraint(minLength: 8, maxLength: 200), code: String! @constraint(pattern: "^[0-9]{6}$"), displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), phone: PhoneNumber!): SignInResult!
+  """
+  Saves an alert. Needs a signed-in, unsuspended account. Ten at most
+  (`alerts.errors.limit` 409, `limit` param). One `validation.errors.invalid-input`
+  lists a search that narrows by nothing (`input.filter` required), a
+  document alert with neither a holder name nor an ending (`input.holderName`
+  required), a holder name of one word, an ending that is not four characters.
+  """
+  createAlert(input: CreateAlertInput!): SavedAlert!
+  """
+  Claims a found item. Needs a signed-in, unsuspended account. Refusals, in
+  order: `claims.errors.own-listing` (403), `claims.errors.not-open` (409),
+  `claims.errors.locked` (403, three failed proofs on this listing),
+  `claims.errors.already-claimed` (409), `claims.errors.limit` (409, three open
+  claims), `claims.errors.daily-limit` (429, five a day), one
+  `validation.errors.invalid-input`, `claims.errors.proof-failed` (403, the
+  ending did not match, `remaining` param).
+  """
+  createClaim(input: CreateClaimInput!): Claim!
+  """
+  Makes an organisation, its creator becoming its administrator. Needs a signed-in,
+  unsuspended account. Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
+  """
+  createOrganisation(input: CreateOrganisationInput!): Organisation!
+  """
+  Adds a safe place. Needs the platform admin. A country that is unknown or
+  inactive is `config.errors.country-not-found` (400, on `countryCode`).
+  """
+  createSafePlace(input: SafePlaceInput!): SafePlace!
+  """
+  Declares a listing. Needs a signed-in, unsuspended account (an agent of
+  `organisationSlug`, else 404 `organisations.errors.organisation-not-found`).
+  Refusals: one `validation.errors.invalid-input` listing each field
+  (`listings.errors.category-invalid` on `categoryKey`,
+  `listings.errors.document-type-invalid` on `documentType`,
+  `listings.errors.photo-invalid` on `photoKeys.<i>`, the radius, the
+  whereabouts, the questions and the date), `config.errors.country-not-found`.
+  """
+  declareListing(input: DeclareListingInput!): Listing!
+  """
+  Archives the viewer's own alert and answers its id; another account's or an unknown id is `alerts.errors.alert-not-found` (404).
+  """
+  deleteAlert(id: ID!): ID!
+  """
+  Archives a safe place, returning its id. Needs the platform admin;
+  `config.errors.safe-place-not-found` (404) for an unknown one.
+  """
+  deleteSafePlace(id: ID!): ID!
+  """
+  Destroys a stored or published entry once the organisation's delay has passed
+  since receipt (`register.errors.too-early` 409, `days`); its listing is closed.
+  """
+  destroyRegisterEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """
+  Dismisses a match for the viewer's side only (the other side keeps it).
+  Needs the author or an agent of the listing on that side; any other viewer
+  and an unknown id are `matching.errors.match-not-found` (404), as is a match
+  whose other listing is no longer public.
+  """
+  dismissMatch(id: ID!): Match!
+  """Answers a report with no action. Moderators only."""
+  dismissReport(id: ID!, note: String @constraint(maxLength: 1000)): Report!
+  """
+  Adds 90 days to an open listing, three times at most
+  (`listings.errors.extension-limit` 409). Needs the author or an agent.
+  """
+  extendListing(id: ID!): Listing!
+  """
+  Grants the verified badge to an organisation that asked. Moderators only.
+  """
+  grantVerification(organisationId: ID!): Boolean!
+  """
+  Hands a published item over: confirms the agreed handover with the code its
+  owner reads out (`handovers.errors.*` for a wrong or locked code).
+  `register.errors.handover-not-found` (404) for a handover of another listing.
+  """
+  handOverRegisterEntry(code: String! @constraint(maxLength: 12), handoverId: ID!, id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """
+  Invites a phone number as `role`, or sends a new invitation to a phone already
+  invited. Needs an administrator (the refusals of `organisationMembers`); a
+  `phone` that is no number is `validation.errors.invalid-format` on `phone`, a
+  phone already a member `organisations.errors.already-member` (409). Sends no
+  SMS: the token is returned.
+  """
+  inviteMember(phone: String! @constraint(minLength: 8, maxLength: 24), role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): InviteMemberPayload!
+  """
+  The loss receipt of the viewer's own lost listing, issued on the first call
+  and returned as it was on the next ones (its `verificationToken` is then
+  null). Needs the author, else `listings.errors.listing-not-found` (404);
+  `documents.errors.not-lost` for a found item,
+  `documents.errors.not-published` for a listing never published (409).
+  """
+  lossReceipt(listingId: ID!): LossReceipt!
+  """
+  Marks a new match seen by the viewer's side; a dismissed one stays dismissed. Same guard and refusals as `dismissMatch`.
+  """
+  markMatchSeen(id: ID!): Match!
+  """
+  Marks notices read, all or none: an id that is no notice of the account's
+  (unknown, malformed or another account's) refuses the call,
+  `notifications.errors.notification-not-found` (404) with each such id in
+  `extensions.fields`. A notice already read keeps its date. Needs a signed-in,
+  unsuspended account.
+  """
+  markRead(ids: [ID!]! @constraint(minItems: 1, maxItems: 100)): [Notification!]! @listSize(assumedSize: 100)
+  """
+  The finder proposes a place (one of `suggestSafePlaces`) and a time within
+  14 days; a proposal still waiting is replaced. `handovers.errors.not-finder`
+  403, `handovers.errors.already-agreed` 409, `conversations.errors.blocked` 409.
+  """
+  proposeHandover(at: DateTime!, conversationId: ID!, safePlaceId: ID!): Handover!
+  """
+  Publishes a stored entry as a FOUND listing kept at the organisation.
+  `organisations.errors.no-location` (409) while the organisation has no map
+  point; `register.errors.invalid-status` (409) unless the entry is stored.
+  """
+  publishRegisterEntry(id: ID!, input: RegisterPublishInput!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """
+  Writes an item into the register under the next number. Needs an agent;
+  `validation.errors.invalid-input` lists each field (`foundAt` in the future,
+  `photoKeys.<i>` with `listings.errors.photo-invalid`).
+  """
+  receiveRegisterItem(input: RegisterIntakeInput!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """
+  The claimant lost the code: a new one is shown once and the old one stops
+  working, the tries start again. Only while the handover is agreed
+  (`handovers.errors.not-agreed` 409), by its claimant
+  (`handovers.errors.not-claimant` 403). Counted against the account's
+  `handover-write` budget (`throttle.errors.too-many` 429).
+  """
+  reissueHandoverCode(conversationId: ID!): HandoverAcceptance!
+  """
+  Rejects a waiting claim on a listing the viewer may edit, and tells the claimant.
+  """
+  rejectClaim(id: ID!): ClaimReview!
+  """
+  Refuses a verification request; its partner place goes. Moderators only.
+  """
+  rejectVerification(organisationId: ID!, reason: String @constraint(maxLength: 1000)): Boolean!
+  """
+  Takes a listing down for good, returning its id. Needs the author or an agent.
+  """
+  removeListing(id: ID!): ID!
+  """
+  Removes a member or withdraws an invitation, returning the member's id. Needs an
+  administrator; the refusals of `setMemberRole`, `last-admin` for the last
+  administrator being removed.
+  """
+  removeMember(memberId: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): ID!
+  """Removes a moderator. The platform admin only; idempotent."""
+  removeModerator(accountId: ID!): Boolean!
+  """
+  Removes the reported listing and actions the open reports on it; its author
+  is told. Moderators only.
+  """
+  removeReportedListing(note: String @constraint(maxLength: 1000), reportId: ID!): Report!
+  """
+  Reports a listing, an account or an organisation (a message goes through
+  its own conversation, or here with its id). One open report per reporter and
+  target; a second is the first. Never the reporter's own.
+  """
+  report(reason: String! @constraint(minLength: 1, maxLength: 500), target: ReportTarget!, targetId: String!): Boolean!
+  """
+  Reports a message of the other side to the moderators; reporting twice is reporting once. True once recorded.
+  """
+  reportMessage(conversationId: ID!, messageId: ID!): Boolean!
+  """
+  Asks for a sign-in code: sign-in and sign-up are one flow (spec §5.1). Public,
+  and counted per address and per number, failing closed (`throttle.errors.too-many`,
+  429). The same answer whoever holds the number; the code goes by SMS in the
+  background. Refusals: `accounts.errors.invalid-phone` and `accounts.errors.unknown-country`
+  (400, `phone`),
+  `accounts.errors.channel-unavailable` (400, `channel`).
+  """
+  requestSignInCode(channel: SignInChannel!, phone: PhoneNumber!): SignInCodeSent!
+  """
+  Asks the platform for the verified badge with one to five private documents
+  (keys uploaded to `/media/organisation-documents`). Needs an administrator;
+  the status becomes `REQUESTED`. Refusals: `organisations.errors.verification-pending`
+  and `organisations.errors.already-verified` (409), `validation.errors.invalid-input`
+  on `documents.<i>`; throttled.
+  """
+  requestVerification(documents: [String!]! @constraint(minItems: 1, maxItems: 5), slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """Lifts a suspension. Moderators only."""
+  restoreAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
+  """
+  One review per side, within 14 days of the confirmed handover
+  (`handovers.errors.review-closed` 409, `handovers.errors.already-reviewed` 409,
+  `handovers.errors.not-confirmed` 409).
+  """
+  reviewHandover(conversationId: ID!, stars: Int! @constraint(min: 1, max: 5), thanks: String @constraint(maxLength: 300)): Review!
+  """Takes the badge back; its partner place goes. Moderators only."""
+  revokeVerification(organisationId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
+  """
+  Sends a message (a photo needs its key from `/media/conversation-photos`).
+  Counted per account (`throttle.errors.too-many`). Links and phone numbers in the first ten messages, or always from a low-trust account: `conversations.errors.blocked-content`. A blocked conversation: `conversations.errors.blocked`. A message that asks for money is delivered, flagged for the other side, and reported.
+  """
+  sendMessage(conversationId: ID!, photoKey: String @constraint(minLength: 36, maxLength: 36), text: String! @constraint(maxLength: 1000)): Message!
+  """
+  Makes or replaces a category (stated whole). Needs the platform admin. A parent
+  that is unknown, not a root, the category itself, or of another document-ness
+  is `config.errors.category-parent-invalid` on `parent`.
+  """
+  setCategory(input: CategoryInput!): Category!
+  """
+  Makes or replaces a country (stated whole). Needs the platform admin (401,
+  403 `accounts.errors.suspended`, 403 `auth.errors.forbidden`). A document
+  type that is no live document category is `config.errors.document-type-unknown`
+  and a pattern that is no regular expression `validation.errors.invalid-format`,
+  each on its path of one `validation.errors.invalid-input`.
+  """
+  setCountry(input: CountryInput!): Country!
+  """
+  Gives a member a role. Needs an administrator; `organisations.errors.member-not-found`
+  (404) for a member of no such organisation, `organisations.errors.last-admin` (409)
+  for the last administrator being demoted.
+  """
+  setMemberRole(memberId: ID!, role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): Member!
+  """
+  Offers the organisation as a safe place for handovers, or withdraws it. Needs
+  an administrator; `organisations.errors.not-verified` and
+  `organisations.errors.no-location` (409) when turning it on.
+  """
+  setSafePlace(safe: Boolean!, slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """
+  Ends the session the request signed in with; false when it has none. Needs
+  no guard beyond a session.
+  """
+  signOut: Boolean!
+  """
+  Subscribes the browser to Web Push; an endpoint belongs to one account (the
+  last to subscribe), and ten browsers at most are kept per account. 503
+  `notifications.errors.push-unavailable` when the server has no push adapter.
+  """
+  subscribePush(input: PushSubscriptionInput!): Boolean!
+  """
+  A suggestion for the photo of an object (category, title, description,
+  colours, brand, marks). Needs a signed-in, unsuspended account.
+  Refusals: `ai.errors.document-photo` (422: a document category, an ID
+  photo's key, or a photo the server's own OCR finds ID-like; nothing is sent
+  to Claude; a document `categoryKey` too), `ai.errors.unavailable`
+  (503: the local check could not run), `ai.errors.suggestion-unavailable`
+  (503: Claude is down, has no key or the day's cap is reached: the declare
+  form goes on without a suggestion), `ai.errors.photo-not-found` (404: no such upload of
+  the viewer's), `listings.errors.category-invalid` (400, on `categoryKey`),
+  `config.errors.country-not-found` (400: `countryCode` is not
+  a country the platform serves).
+  """
+  suggestFromPhoto(input: SuggestFromPhotoInput!): ObjectSuggestion!
+  """
+  Suspends an account: it passes no guard until restored, and is told. With
+  `reportId`, that report is actioned by it. Moderators only; never another
+  moderator or the platform admin.
+  """
+  suspendAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500), reportId: ID): Boolean!
+  """Passes a stored or published entry on; its listing is closed."""
+  transferRegisterEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63), to: TransferTarget!): RegisterEntry!
+  """
+  Forgets the account's subscription for `endpoint`: true when there was one.
+  """
+  unsubscribePush(endpoint: String!): Boolean!
+  """
+  Replaces a draft, pending or open listing's content under `version`
+  (`listings.errors.stale-version` 409 when someone wrote first). `publish`
+  takes a draft public. Needs the author or an agent of its organisation;
+  `listings.errors.invalid-status` (409) for a listing past editing.
+  """
+  updateListing(id: ID!, input: ListingContentInput!, publish: Boolean! = false, version: Int!): Listing!
+  """
+  Replaces the threshold and weights. Needs the platform admin. A weight or the
+  threshold out of range, or weights not adding up to 1, is
+  `validation.errors.invalid-input` (`input.threshold`, `input.weights`).
+  """
+  updateMatchingSettings(input: UpdateMatchingSettingsInput!): MatchingSettings!
+  """
+  Changes the public profile under `version` (`organisations.errors.stale-version`
+  409 when someone wrote first). Needs an administrator (the refusals of
+  `organisationMembers`); throttled (429 `throttle.errors.too-many`).
+  Clearing the point of a safe place is `organisations.errors.no-location` (409).
+  """
+  updateOrganisation(input: UpdateOrganisationInput!, slug: String! @constraint(minLength: 2, maxLength: 63), version: Int!): Organisation!
+  """
+  Changes the signed-in account's own profile. Needs a signed-in, unsuspended
+  account.
+  """
+  updateProfile(input: UpdateProfileInput!): Account!
+  """
+  Edits a stored or published entry under `version`
+  (`register.errors.stale-version` 409). A published entry changes only
+  `receivedFrom` and `storage`: another field is `register.errors.invalid-status`
+  (409). `register.errors.entry-not-found` (404).
+  """
+  updateRegisterEntry(id: ID!, input: RegisterEditInput!, slug: String! @constraint(minLength: 2, maxLength: 63), version: Int!): RegisterEntry!
+  """
+  Replaces a safe place's fields (stated whole). Needs the platform admin; the
+  refusals of `createSafePlace`, `config.errors.safe-place-not-found` (404), and,
+  with `version`, `config.errors.stale-version` (409) when someone wrote first.
+  """
+  updateSafePlace(id: ID!, input: SafePlaceInput!, version: Int): SafePlace!
+  """Saves the settings given (and the language) and returns them all."""
+  updateSettings(input: UpdateSettingsInput!): Settings!
+  """
+  Takes the viewer's waiting claim back; another account's or an unknown id is `claims.errors.claim-not-found` (404), a decided one `claims.errors.not-pending` (409).
+  """
+  withdrawClaim(id: ID!): Claim!
+}
+
+"""A Nano ID: 21 characters of A-Z, a-z, 0-9, _ and -."""
+scalar NanoID @specifiedBy(url: "https://github.com/ai/nanoid")
+
+"""A finite number below 0."""
+scalar NegativeFloat
+
+"""An integer from -2147483648 to -1."""
+scalar NegativeInt
+
+"""A string that is not empty and not only white space."""
+scalar NonEmptyString
+
+"""A finite number, 0 or above."""
+scalar NonNegativeFloat
+
+"""An integer from 0 to 2147483647."""
+scalar NonNegativeInt
+
+"""A finite number, 0 or below."""
+scalar NonPositiveFloat
+
+"""An integer from -2147483648 to 0."""
+scalar NonPositiveInt
+
+"""
+An in-app notice, the account's own. It names the event and the listing it is
+about and nothing more: the client words it from its kind and reads the listing
+through its own guards. No phone number, no ID data, no title.
+"""
+type Notification {
+  createdAt: DateTime!
+  id: ID!
+  kind: NotificationKind!
+  """The listing the notice is about, when it is about one."""
+  listingId: ID
+  """When the account read it; null while unread."""
+  readAt: DateTime
+}
+
+type NotificationConnection {
+  edges: [NotificationEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+  """How many notices of the account are unread."""
+  unreadCount: Int!
+}
+
+type NotificationEdge {
+  node: Notification!
+}
+
+"""
+What a notice is about (spec §5.6): the events an account chooses among.
+"""
+enum NotificationKind {
+  """A public listing satisfies one of the account's saved alerts."""
+  ALERT
+  """A claim concerns one of its listings, or one it made."""
+  CLAIM
+  """
+  One of the account's listings is about to expire (seven days before): always on.
+  """
+  EXPIRY
+  """
+  A found ID document nobody claimed in 30 days: its finder is shown the nearest safe places. Always on.
+  """
+  ID_UNCLAIMED
+  """An item may match one of the account's listings."""
+  MATCH
+  """A new message in one of its conversations."""
+  MESSAGE
+  """
+  A moderator's decision about the account or one of its listings: always on.
+  """
+  MODERATION
+}
+
+"""A MongoDB ObjectId: 24 hexadecimal digits."""
+scalar ObjectID @specifiedBy(url: "https://www.mongodb.com/docs/manual/reference/method/ObjectId/")
+
+"""
+What Claude proposed from the photo of an object, to show the author in the
+declare form, which they accept or edit: nothing is published from it.
+UNTRUSTED text, as the model wrote it: shown and edited as plain text, never as
+markup, a link or an instruction. The server bounds it to what a listing
+stores, removes markup, links and control characters, and keeps `categoryKey`
+only when it is an active root category that is not a document one.
+"""
+type ObjectSuggestion {
+  """
+  Colours (five at most), brand and marks, as `ListingAttributes` states them.
+  """
+  attributes: ListingAttributes!
+  """An active, non-document root category; null when none fits."""
+  categoryKey: String
+  """Up to 600 characters."""
+  description: String!
+  """The version of the prompt that produced it."""
+  promptVersion: Int!
+  """The version of the answer's schema."""
+  schemaVersion: Int!
+  """
+  Up to 120 characters; may be empty when the model found nothing to say.
+  """
+  title: String!
+}
+
+"""
+An organisation, the tenant of its members and, later, of its register. Its
+`slug` names it in the UI at `/:slug`.
+"""
+type Organisation {
+  """The street address, as the public page shows it."""
+  address: String
+  city: String!
+  contactEmail: String
+  contactPhone: String
+  """ISO 3166-1 alpha-2."""
+  countryCode: String!
+  createdAt: DateTime!
+  """How long a stored item is kept before the register may destroy it."""
+  destructionDelayDays: Int!
+  """Opening hours, free text."""
+  hours: String
+  id: ID!
+  """Whether the organisation offers itself as a safe place for handovers."""
+  isSafePlace: Boolean!
+  kind: OrganisationKind!
+  name: String!
+  """Where the register is; a safe place needs it."""
+  point: GeoPoint
+  slug: String!
+  verificationStatus: VerificationStatus!
+  """When the platform granted the verified badge; null while unverified."""
+  verifiedAt: DateTime
+  """Passed back to `updateOrganisation` to lock the write."""
+  version: Int!
+}
+
+type OrganisationItemConnection {
+  edges: [OrganisationItemEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type OrganisationItemEdge {
+  node: PublicListing!
+}
+
+"""
+What an organisation is: it sets its kind in its public page and the way it is found.
+"""
+enum OrganisationKind {
+  HOTEL
+  OTHER
+  POLICE
+  SCHOOL
+  STATION
+  TOWN_HALL
+}
+
+"""The viewer's place in one organisation."""
+type OrganisationMembership {
+  organisation: Organisation!
+  role: OrganisationRole!
+}
+
+"""The role of a member inside one organisation."""
+enum OrganisationRole {
+  """An agent's rights, plus members, the public page and settings."""
+  ADMIN
+  """Works the register: intake, storage, handover, destruction."""
+  AGENT
+}
+
+"""
+Where a page of a list ends. Paging is forward only: `endCursor` is the
+`after` of the next page; to go back, a client keeps the cursors it has
+visited. `startCursor` is the `after` this page was asked with, and
+`hasPreviousPage` says whether it was given.
+"""
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+"""
+The other side of a conversation, as far as the viewer may know it: a display
+name and whether it holds the finder badge. Never an id, a phone number or an
+organisation.
+"""
+type Participant {
+  displayName: String!
+  finderBadge: Boolean!
+}
+
+"""A phone number in E.164 form, such as +33612345678."""
+scalar PhoneNumber @specifiedBy(url: "https://www.itu.int/rec/T-REC-E.164")
+
+"""A photo of the author's own listing: its media keys, never a URL."""
+type Photo {
+  """
+  The strongly blurred copy visitors see instead, at
+  `/media/listing-blurred/<key>`: set for an ID document's photo and for any
+  photo the server's OCR found ID-like; null for a photo shown as it is.
+  """
+  blurredKey: ID
+  """
+  Read the bytes at `/media/listing-photos/<key>/full`: the author and the organisation's agents only for an ID document's photo.
+  """
+  key: ID!
+  status: PhotoStatus!
+}
+
+enum PhotoStatus {
+  """
+  Not processed yet: the server's own OCR reads it, and blurs it when it is (or looks like) an ID document's.
+  """
+  PENDING
+  """
+  Processed: served by `/media/listing-photos/<key>/full` to the author, and to visitors through its blurred copy when it has one.
+  """
+  READY
+}
+
+"""
+The roles an account holds over the platform. Every account is a `USER`; a
+platform admin is a `MODERATOR` too. A role in an organisation is an
+`OrganisationRole`, held through a membership.
+"""
+enum PlatformRole {
+  """
+  Named by the platform admin: reports, organisation verification, suspensions.
+  """
+  MODERATOR
+  """
+  The owner of the platform: a moderator's rights plus moderators and settings.
+  """
+  PLATFORM_ADMIN
+  """A signed-in account: declares, claims, chats, reports."""
+  USER
+}
+
+"""A TCP or UDP port number, from 0 to 65535."""
+scalar Port
+
+"""A finite number above 0."""
+scalar PositiveFloat
+
+"""An integer from 1 to 2147483647."""
+scalar PositiveInt
+
+"""
+What the shareable poster of a listing is made of, from its public view only
+(an ID document's photo is its blurred copy, its text its type, masked number
+and holder hint).
+"""
+type PosterData {
+  facebookUrl: String!
+  listing: PublicListing!
+  photoBlurred: Boolean!
+  """
+  The first photo a visitor may see: `/media/listing-photos/<key>/full`, or `/media/listing-blurred/<key>` when `photoBlurred`; null with none.
+  """
+  photoKey: ID
+  """
+  The poster's line: `Perdu · Téléphone noir · Douala`, in the request's language.
+  """
+  text: String!
+  """The listing's public page, which the QR code points to."""
+  url: String!
+  whatsappUrl: String!
+}
+
+"""
+A listing as a visitor sees it, masked: no author, no exact private point, no
+question or answer, no phone number, no original photo. For an ID document
+(`documentType` set) there is no free text (`title`, `description` and
+`attributes` are null, `photoKeys` empty): its type, its country, the masked
+number, the holder hint and its photos blurred whole (`blurredPhotoKeys`).
+"""
+type PublicListing {
+  attributes: ListingAttributes
+  """
+  The photos shown blurred whole (an ID document's, or any the server's OCR found ID-like), at `/media/listing-blurred/<key>`.
+  """
+  blurredPhotoKeys: [ID!]! @listSize(assumedSize: 5)
+  categoryKey: String!
+  countryCode: String!
+  date: Date!
+  description: String
+  documentType: String
+  expiresAt: DateTime
+  """
+  An ID document's holder, first name and last-name initial (`Jean E.`); null when none was read or for an object.
+  """
+  holderHint: String
+  id: ID!
+  kind: ListingKind!
+  """
+  An ID document's number, all but its first two characters masked (`99••••••••`); null when none was read or for an object.
+  """
+  maskedNumber: String
+  organisationSlug: String
+  """
+  The processed photos shown as they are, at `/media/listing-photos/<key>/full`: never an ID document's nor an ID-like one.
+  """
+  photoKeys: [ID!]! @listSize(assumedSize: 5)
+  place: PublicPlace!
+  publishedAt: DateTime
+  status: ListingStatus!
+  title: String
+}
+
+"""
+A page of the search. A query reaches its first 500 results at most
+(`hasNextPage` is false past them) whatever `totalCount` says.
+"""
+type PublicListingConnection {
+  counts: ListingCounts!
+  edges: [PublicListingEdge!]! @listSize(assumedSize: 50)
+  pageInfo: PageInfo!
+  """Every open listing the filter matches."""
+  totalCount: Int!
+}
+
+type PublicListingEdge {
+  """Metres from `near`, null without one."""
+  distanceM: Int
+  node: PublicListing!
+}
+
+"""
+An organisation as anybody reads it: only its public fields. No member, no
+contact, no verification document, no counter of its register.
+"""
+type PublicOrganisation {
+  address: String
+  city: String!
+  hours: String
+  """Whether it is a safe place for handovers."""
+  isSafePlace: Boolean!
+  """The found items its register holds open, newest first."""
+  items(after: String, first: Int = 20 @constraint(min: 1, max: 100)): OrganisationItemConnection!
+  kind: OrganisationKind!
+  name: String!
+  point: GeoPoint
+  slug: String!
+  """Whether the platform granted the verified badge."""
+  verified: Boolean!
+}
+
+"""
+The place as a visitor sees it: a point blurred to about 110 m unless the item is kept in a public place.
+"""
+type PublicPlace {
+  """
+  The town the author gave, the filter `ListingFilter.city` matches; null when none.
+  """
+  city: String
+  keptAt: KeptAt
+  """
+  Where, in the author's words; null for an item kept with its finder, whose words could name their home, and for an ID document.
+  """
+  label: String
+  point: GeoPoint!
+  radiusM: Int
+}
+
+"""
+What a browser's `PushManager.subscribe` gives: the push service's endpoint and
+the two keys that encrypt a payload for it. Secrets of the device: never returned.
+"""
+input PushSubscriptionInput {
+  """The browser's auth secret, base64url."""
+  auth: String! @constraint(minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$")
+  """An https URL of a push service."""
+  endpoint: String! @constraint(minLength: 12, maxLength: 2048)
+  """The browser's P-256 key, base64url."""
+  p256dh: String! @constraint(minLength: 20, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$")
+}
+
+type Query {
+  """
+  The audit log, the newest first. Moderators and the platform admin only.
+  """
+  auditLog(after: String, first: Int = 20 @constraint(min: 1, max: 100)): AuditEntryConnection!
+  """
+  The categories of item in tree order (a root, then its children). Public.
+  `includeInactive` needs the platform admin, as for `countries`.
+  """
+  categories(includeInactive: Boolean = false): [Category!]! @listSize(assumedSize: 40)
+  """
+  What a claim on this listing asks. Needs a signed-in account; `claims.errors.own-listing`, `claims.errors.not-open`.
+  """
+  claimRequirements(listingId: ID!): ClaimRequirements!
+  """
+  One conversation of the viewer; any other is `conversations.errors.not-participant`.
+  """
+  conversation(id: ID!): Conversation!
+  """
+  The countries the platform serves, by code. Public. `includeInactive` needs the
+  platform admin (401, `accounts.errors.suspended` 403, `auth.errors.forbidden` 403).
+  """
+  countries(includeInactive: Boolean = false): [Country!]! @listSize(assumedSize: 20)
+  """One country by code, or null for an unknown or inactive one. Public."""
+  country(code: String! @constraint(pattern: "^[A-Z]{2}$")): Country
+  """
+  Every API error message in a language (the request's language when none is
+  given: `Accept-Language`, then `lang`, then the cookie, else French). Public:
+  sign-in screens need it, so no viewer is asked for.
+  """
+  errorCatalogue(language: Language): ErrorCatalogue!
+  """
+  The `version` of `errorCatalogue(language)`, a cheap read to revalidate a
+  cached catalogue. Public.
+  """
+  errorCatalogueVersion(language: Language): String!
+  """
+  Places matching a text, through the geocoding provider (cached, one request
+  a second). Needs a signed-in, unsuspended account (the public provider is
+  spared the anonymous traffic). `config.errors.geocoding-unavailable` (503)
+  when the provider does not answer.
+  """
+  geocode(countryCode: String @constraint(pattern: "^[A-Z]{2}$"), first: Int = 5 @constraint(min: 1, max: 10), query: String! @constraint(minLength: 2, maxLength: 200)): [GeocodeResult!]! @listSize(assumedSize: 10)
+  """
+  A listing a visitor may read, masked. Public. An unknown, draft, pending,
+  closed, expired or removed listing is `listings.errors.listing-not-found` (404).
+  """
+  listing(id: ID!): PublicListing!
+  """
+  The claims on a listing the viewer may edit (its author, or an agent of its organisation); any other listing is `listings.errors.listing-not-found`.
+  """
+  listingClaims(listingId: ID!): [ClaimReview!]! @listSize(assumedSize: 100)
+  """
+  The open listings of a box, ready to draw: found ones as markers, clustered
+  on the server for the zoom (`zoom` 0 to 22, worked out from the box when
+  absent), lost ones as circles. Public; counted against the caller's address.
+  An empty box (south above north, west east of east) is
+  `validation.errors.invalid-input`.
+  """
+  mapListings(bbox: BoundingBoxInput!, filter: ListingFilter, zoom: Int @constraint(min: 0, max: 22)): ListingMap!
+  """
+  The matches of a listing its side has not dismissed, best first, 50 at most,
+  whose other listing is still public. Needs the author or an agent of its
+  organisation; anybody else, an unknown id and a removed listing are
+  `listings.errors.listing-not-found` (404).
+  """
+  matchesFor(listingId: ID!): [Match!]! @listSize(assumedSize: 50)
+  """
+  The threshold and weights in force. Needs the platform admin (403 `auth.errors.forbidden`).
+  """
+  matchingSettings: MatchingSettings!
+  """The accounts named moderators. The platform admin only."""
+  moderators: [Moderator!]!
+  """
+  The viewer's saved alerts, newest first, ten at most. Needs a signed-in, unsuspended account.
+  """
+  myAlerts: [SavedAlert!]! @listSize(assumedSize: 10)
+  """The viewer's own claims, newest first, fifty at most."""
+  myClaims: [Claim!]! @listSize(assumedSize: 50)
+  """
+  The viewer's conversations, the latest first, fifty at most. Needs a signed-in account.
+  """
+  myConversations: [Conversation!]! @listSize(assumedSize: 50)
+  """
+  A listing as its author or its organisation's agents see it. Needs a
+  signed-in, unsuspended account; anybody else, and an unknown id, is
+  `listings.errors.listing-not-found` (404).
+  """
+  myListing(id: ID!): Listing!
+  """
+  The viewer's own listings, newest first, removed ones left out. Needs a
+  signed-in, unsuspended account.
+  """
+  myListings(after: String, first: Int = 20 @constraint(min: 1, max: 100)): ListingConnection!
+  """
+  The signed-in account's notices, newest first. Needs a signed-in,
+  unsuspended account.
+  """
+  notifications(after: String, first: Int = 20 @constraint(min: 1, max: 100)): NotificationConnection!
+  """
+  An organisation the viewer works in. Needs an agent or an administrator of it:
+  401 without a viewer, 403 `accounts.errors.suspended`, and 404
+  `organisations.errors.organisation-not-found` for an unknown slug and for an
+  organisation the viewer is no member of alike.
+  """
+  organisation(slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """
+  The public page of an organisation. Public, counted per address: an unknown
+  slug is `organisations.errors.organisation-not-found` (404).
+  """
+  organisationBySlug(slug: String! @constraint(minLength: 2, maxLength: 63)): PublicOrganisation!
+  """
+  The members and pending invitations of an organisation, oldest first. Needs an
+  administrator of it (403 `auth.errors.forbidden` for an agent; the 401, 403 and
+  404 of `organisation`).
+  """
+  organisationMembers(after: String, first: Int = 20 @constraint(min: 1, max: 100), slug: String! @constraint(minLength: 2, maxLength: 63)): MemberConnection!
+  """
+  The poster of an open or claimed listing. Public: anybody may read what the
+  public page shows; any other listing is `listings.errors.listing-not-found`
+  (404).
+  """
+  posterData(listingId: ID!): PosterData!
+  """
+  The register of an organisation, newest entry first, one status when given.
+  Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
+  `organisations.errors.organisation-not-found` for an unknown slug and for an
+  organisation the viewer is no member of alike.
+  """
+  registerEntries(after: String, first: Int = 20 @constraint(min: 1, max: 100), slug: String! @constraint(minLength: 2, maxLength: 63), status: RegisterStatus): RegisterEntryConnection!
+  """
+  One entry of the register. The refusals of `registerEntries`, and 404
+  `register.errors.entry-not-found` for an unknown id and for another
+  organisation's entry alike.
+  """
+  registerEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
+  """The reports in `status`, the oldest first while open. Moderators only."""
+  reports(after: String, first: Int = 20 @constraint(min: 1, max: 100), status: ReportStatus = OPEN): ReportConnection!
+  """
+  The place at a point, or null where the provider knows none. The same
+  guard and refusal as `geocode`.
+  """
+  reverseGeocode(point: GeoPointInput!): GeocodeResult
+  """The safe places, by city, optionally of one country or city. Public."""
+  safePlaces(after: String, city: String @constraint(minLength: 1, maxLength: 120), countryCode: String @constraint(pattern: "^[A-Z]{2}$"), first: Int = 20 @constraint(min: 1, max: 100)): SafePlaceConnection!
+  """The safe places within a radius of a point, nearest first. Public."""
+  safePlacesNear(countryCode: String @constraint(pattern: "^[A-Z]{2}$"), first: Int = 10 @constraint(min: 1, max: 50), point: GeoPointInput!, radiusM: Int = 5000 @constraint(min: 100, max: 100000)): [SafePlaceNear!]! @listSize(assumedSize: 50)
+  """
+  The open listings a filter matches, in the masked view. Public; counted
+  against the caller's address (`throttle.errors.too-many`, 429). Refusals: one
+  `validation.errors.invalid-input` for a `dateTo` before `dateFrom` and for a
+  cursor (`after`) that is not one this query gave.
+  """
+  searchListings(after: String, filter: ListingFilter, first: Int = 20 @constraint(min: 1, max: 50), orderBy: ListingOrder = DATE): PublicListingConnection!
+  """
+  Police places near the conversation's item, nearest first (the finder's side
+  proposes one). `conversations.errors.not-participant` for any other account.
+  """
+  suggestSafePlaces(conversationId: ID!): [SafePlaceNear!]! @listSize(assumedSize: 5)
+  """The organisations waiting for the verified badge. Moderators only."""
+  verificationRequests(after: String, first: Int = 20 @constraint(min: 1, max: 100)): VerificationRequestConnection!
+  """
+  Whether `token` is the verification token of the receipt `reference`.
+  Public, counted per client address and refused with
+  `throttle.errors.too-many` (429) past its budget. An unknown reference and a
+  wrong token are the same answer.
+  """
+  verifyReceipt(reference: String!, token: String!): ReceiptCheck!
+  """
+  The signed-in account and its roles and organisations; null for an anonymous
+  request. A suspended account is still answered, with `suspendedAt` set, so
+  the client can tell it. Needs no guard: it reads the caller's own account.
+  """
+  viewer: Viewer
+}
+
+"""A CSS rgb() color, such as rgb(255, 0, 0)."""
+scalar RGB @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
+
+"""A CSS rgba() color, such as rgba(255, 0, 0, 0.5)."""
+scalar RGBA @specifiedBy(url: "https://www.w3.org/TR/css-color-4/#rgb-functions")
+
+"""
+What the public check of a receipt answers: valid or not, the day it was
+issued and the type of the item, nothing of its holder, number or place.
+"""
+type ReceiptCheck {
+  issuedOn: Date
+  """The document type (`CNI`) or the category (`PHONE`)."""
+  itemType: String
+  valid: Boolean!
+}
+
+"""
+What a loss receipt declares, as its author stated it when it was issued.
+"""
+type ReceiptFacts {
+  categoryKey: String!
+  city: String
+  countryCode: String!
+  """The day it was lost."""
+  date: Date!
+  description: String!
+  documentType: String
+  """
+  An ID document's holder as visitors see them, first name and last-name initial.
+  """
+  holderHint: String
+  """
+  An ID document's number as visitors see it, all but its first two characters masked; never the whole number.
+  """
+  maskedNumber: String
+  placeLabel: String!
+  title: String!
+}
+
+"""What an agent changes of an entry; a field given is the new value."""
+input RegisterEditInput {
+  categoryKey: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  description: String @constraint(maxLength: 2000)
+  foundAt: Date
+  photoKeys: [ID!] @constraint(maxItems: 5)
+  receivedFrom: String @constraint(minLength: 1, maxLength: 200)
+  storage: RegisterStorageInput
+  title: String @constraint(minLength: 3, maxLength: 120)
+}
+
+"""
+An item an organisation received, numbered in its register. Private to the
+organisation's agents: no other organisation, and no visitor, reads it.
+"""
+type RegisterEntry {
+  categoryKey: String!
+  description: String
+  """
+  When the item passed the organisation's destruction delay and was proposed for destruction; null before. Only a proposal: an agent destroys it.
+  """
+  destructionProposedAt: DateTime
+  events: [RegisterEvent!]! @listSize(assumedSize: 50)
+  """The day it was found."""
+  foundAt: Date!
+  id: ID!
+  """The FOUND listing the entry was published as."""
+  listingId: ID
+  """The entry's number in the register, from 1, in order of receipt."""
+  number: Int!
+  photoKeys: [ID!]! @listSize(assumedSize: 5)
+  receivedAt: DateTime!
+  """Who brought the item, as the agent wrote it."""
+  receivedFrom: String
+  status: RegisterStatus!
+  storage: RegisterStorage!
+  title: String!
+  transferredTo: TransferTarget
+  """Passed back to `updateRegisterEntry` to lock the write."""
+  version: Int!
+}
+
+type RegisterEntryConnection {
+  edges: [RegisterEntryEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type RegisterEntryEdge {
+  node: RegisterEntry!
+}
+
+"""One line of the history of an entry: who did what, when."""
+type RegisterEvent {
+  at: DateTime!
+  """The account of the agent: private to the organisation's agents."""
+  by: ID!
+  detail: String
+  type: RegisterEventType!
+}
+
+enum RegisterEventType {
+  DESTROYED
+  EDITED
+  HANDED_OVER
+  PUBLISHED
+  RECEIVED
+  TRANSFERRED
+}
+
+"""What an agent states when an item is received."""
+input RegisterIntakeInput {
+  """An active root category of `categories`."""
+  categoryKey: String! @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  description: String @constraint(maxLength: 2000)
+  """Not in the future."""
+  foundAt: Date!
+  """
+  Media keys of photos the agent uploaded to `/media/listing-photos`, five at most.
+  """
+  photoKeys: [ID!]! @constraint(maxItems: 5)
+  receivedFrom: String @constraint(minLength: 1, maxLength: 200)
+  storage: RegisterStorageInput
+  title: String! @constraint(minLength: 3, maxLength: 120)
+}
+
+"""What publishing adds to an entry to make it a listing."""
+input RegisterPublishInput {
+  attributes: ListingAttributesInput!
+  documentType: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  photoKeys: [ID!] @constraint(maxItems: 5)
+  """One to three questions only the owner can answer."""
+  questions: [ListingQuestionInput!]! @constraint(minItems: 1, maxItems: 3)
+}
+
+enum RegisterStatus {
+  """Destroyed after the organisation's delay."""
+  DESTROYED
+  """Given to its owner, with the handover code."""
+  HANDED_OVER
+  """Published as a FOUND listing."""
+  PUBLISHED
+  """Received and kept; not published."""
+  STORED
+  """Passed on to the police or to the issuing authority."""
+  TRANSFERRED
+}
+
+type RegisterStorage {
+  box: String
+  shelf: String
+}
+
+input RegisterStorageInput {
+  box: String @constraint(minLength: 1, maxLength: 60)
+  shelf: String @constraint(minLength: 1, maxLength: 60)
+}
+
+"""
+A report as the moderators read it. Nothing outside the moderators' own
+queries returns one: the reported person never learns who reported them.
+"""
+type Report {
+  """Opened by the rules (a message that asks for money), with no reporter."""
+  auto: Boolean!
+  createdAt: DateTime!
+  handledAt: DateTime
+  id: ID!
+  note: String
+  reason: String!
+  """The account the report is about, when there is one."""
+  reportedId: String
+  """The account that reported; null for a report the rules opened."""
+  reporterId: String
+  status: ReportStatus!
+  target: ReportTarget!
+  """The id of the reported listing, message, account or organisation."""
+  targetId: String!
+}
+
+type ReportConnection {
+  edges: [ReportEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ReportEdge {
+  node: Report!
+}
+
+"""
+Where a report stands: waiting for a moderator, answered with an action, or
+answered with none.
+"""
+enum ReportStatus {
+  ACTIONED
+  DISMISSED
+  OPEN
+}
+
+"""What a report names."""
+enum ReportTarget {
+  ACCOUNT
+  LISTING
+  MESSAGE
+  ORGANISATION
+}
+
+"""A review one side left about the other after a handover."""
+type Review {
+  createdAt: DateTime!
+  id: ID!
+  """Whether the viewer wrote it."""
+  mine: Boolean!
+  stars: Int!
+  thanks: String
+}
+
+"""A SHA-256 digest: 64 hexadecimal digits."""
+scalar SHA256 @specifiedBy(url: "https://csrc.nist.gov/pubs/fips/180-4/upd1/final")
+
+"""A SHA-512 digest: 128 hexadecimal digits."""
+scalar SHA512 @specifiedBy(url: "https://csrc.nist.gov/pubs/fips/180-4/upd1/final")
+
+"""An integer from -9007199254740991 to 9007199254740991."""
+scalar SafeInt
+
+"""
+A place to hand an item over: a police station, or a partner organisation.
+"""
+type SafePlace {
+  city: String!
+  """ISO 3166-1 alpha-2."""
+  countryCode: String!
+  """Opening hours, free text; null when unknown."""
+  hours: String
+  id: ID!
+  kind: SafePlaceKind!
+  location: GeoPoint!
+  name: String!
+  """Passed back to `updateSafePlace` to lock the write."""
+  version: Int!
+}
+
+type SafePlaceConnection {
+  edges: [SafePlaceEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type SafePlaceEdge {
+  node: SafePlace!
+}
+
+input SafePlaceInput {
+  city: String! @constraint(minLength: 1, maxLength: 120)
+  countryCode: String! @constraint(pattern: "^[A-Z]{2}$")
+  hours: String @constraint(minLength: 1, maxLength: 200)
+  kind: SafePlaceKind!
+  location: GeoPointInput!
+  name: String! @constraint(minLength: 1, maxLength: 160)
+}
+
+"""Who keeps a safe place."""
+enum SafePlaceKind {
+  PARTNER_ORG
+  POLICE
+}
+
+"""A safe place and how far it is from the point asked."""
+type SafePlaceNear {
+  """The great-circle distance in metres."""
+  distanceM: Int!
+  place: SafePlace!
+}
+
+"""
+An account's saved alert, its own. A document alert holds no plain text: the
+holder's name is hashed and the number's last characters hashed and sealed, so
+only whether each was given can be said.
+"""
+type SavedAlert {
+  createdAt: DateTime!
+  """`MY_DOCUMENT` only: the document type (`CNI`)."""
+  documentType: String
+  """`SEARCH` only."""
+  filter: AlertFilter
+  """`MY_DOCUMENT`: a holder name was given (it is not kept, nor returned)."""
+  hasHolderName: Boolean!
+  """
+  `MY_DOCUMENT`: the number's last four characters were given (not returned).
+  """
+  hasIdNumberLast4: Boolean!
+  id: ID!
+  kind: AlertKind!
+  """
+  `MY_DOCUMENT`: the area the document must be found in, when one was given.
+  """
+  place: AlertNear
+}
+
+"""A Semantic Versioning 2.0.0 version, such as 1.0.0-rc.1."""
+scalar SemVer @specifiedBy(url: "https://semver.org/spec/v2.0.0.html")
+
+"""
+The account's notification settings (spec §5.6). An account that never saved
+holds the defaults: every event on, no e-mail copies, no previews.
+"""
+type Settings {
+  """
+  A copy of each notice that is on, by e-mail, once the address is verified.
+  """
+  emailCopies: Boolean!
+  """The account's language, which also words its pushes and e-mails."""
+  locale: Language!
+  """... for a saved alert that a listing satisfies."""
+  notifyAlert: Boolean!
+  """... for a claim."""
+  notifyClaim: Boolean!
+  """A push and an e-mail copy for a possible match."""
+  notifyMatch: Boolean!
+  """... for a new message."""
+  notifyMessage: Boolean!
+  """
+  Item detail (an object's title) in a push or a mail; off, they name the kind of event only.
+  """
+  pushPreviews: Boolean!
+}
+
+"""How a sign-in code reaches its holder (spec §5.1)."""
+enum SignInChannel {
+  """
+  An e-mail to the account's verified address. Not served yet: it waits for
+  janus (`accounts.errors.channel-unavailable`, 400).
+  """
+  EMAIL
+  """A text message to the phone number."""
+  SMS
+}
+
+"""
+What `requestSignInCode` answers, the same for a number an account holds, one
+nobody holds and a suspended account's. The code itself is never returned.
+"""
+type SignInCodeSent {
+  """
+  The secret the code is checked against, opaque: keep it with the visitor
+  (the BFF's own cookie, never a URL, never a log) and send it back with the
+  code. A new request makes the previous challenge useless.
+  """
+  challenge: String!
+  channel: SignInChannel!
+  """When the code stops working, 10 minutes after the request."""
+  expiresAt: DateTime!
+  """
+  Seconds before a new code should be asked (a hint: the limits are the server's).
+  """
+  resendAfter: Int!
+}
+
+"""
+The session a sign-in opened. The BFF keeps `token` in its own cookie and sends
+it as `Authorization: Bearer` after.
+"""
+type SignInResult {
+  """When the session ends, unless the account keeps using it (it renews)."""
+  expiresAt: DateTime!
+  status: SignInStatus!
+  """The session's bearer token, shown once."""
+  token: String!
+}
+
+"""What `confirmSignInCode` opened."""
+enum SignInStatus {
+  """
+  The session is open but the account has no display name yet (a first
+  sign-in that gave none): call `updateProfile` with one. The code is spent: a
+  second `confirmSignInCode` with it is `accounts.errors.code-expired`.
+  """
+  DISPLAY_NAME_REQUIRED
+  """The session is open and the account is named."""
+  SIGNED_IN
+}
+
+"""
+The direction of a sort. ASC is the order the sorted field documents as its
+own; DESC is its exact reverse, ties included.
+"""
+enum SortDirection {
+  """The documented order."""
+  ASC
+  """The reverse of the documented order."""
+  DESC
+}
+
+input SuggestFromPhotoInput {
+  """
+  The category the author chose before asking: an active root category that is
+  no document's. A document one is `ai.errors.document-photo`; an unknown,
+  inactive or non-root key is `listings.errors.category-invalid` on
+  `categoryKey`; nothing is read or sent either way.
+  """
+  categoryKey: String! @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+  """The country the item is declared in, for the local ID-like check."""
+  countryCode: String! @constraint(pattern: "^[A-Z]{2}$")
+  """
+  The media key of a photo the viewer uploaded to `/media/listing-photos`.
+  """
+  photoKey: ID!
+}
+
+"""A time of day with its offset, such as 10:15:30Z (RFC 3339 full-time)."""
+scalar Time @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc3339#section-5.6")
+
+"""An IANA time zone name, such as Europe/Paris."""
+scalar TimeZone @specifiedBy(url: "https://www.iana.org/time-zones")
+
+"""
+An instant, as an integer number of milliseconds since 1970-01-01T00:00:00Z.
+"""
+scalar Timestamp
+
+enum TransferTarget {
+  ISSUER
+  POLICE
+}
+
+"""A ULID: 26 characters of Crockford base32."""
+scalar ULID @specifiedBy(url: "https://github.com/ulid/spec")
+
+"""An absolute http or https URL."""
+scalar URL @specifiedBy(url: "https://url.spec.whatwg.org/")
+
+"""A UUID in its 8-4-4-4-12 hexadecimal form."""
+scalar UUID @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
+
+"""A version 4 (random) UUID."""
+scalar UUIDv4 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
+
+"""A version 7 (time-ordered) UUID."""
+scalar UUIDv7 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
+
+input UpdateMatchingSettingsInput {
+  attributesWeight: Float! @constraint(min: 0, max: 1)
+  dateWeight: Float! @constraint(min: 0, max: 1)
+  distanceWeight: Float! @constraint(min: 0, max: 1)
+  textWeight: Float! @constraint(min: 0, max: 1)
+  threshold: Float! @constraint(min: 0.01, max: 1)
+}
+
+"""
+What an administrator states of the public profile; a field given is the new value, null clears it.
+"""
+input UpdateOrganisationInput {
+  address: String @constraint(minLength: 1, maxLength: 200)
+  city: String @constraint(minLength: 1, maxLength: 120)
+  contactEmail: String @constraint(minLength: 3, maxLength: 120)
+  contactPhone: String @constraint(minLength: 1, maxLength: 30)
+  destructionDelayDays: Int @constraint(min: 30, max: 730)
+  hours: String @constraint(minLength: 1, maxLength: 400)
+  name: String @constraint(minLength: 2, maxLength: 120)
+  point: GeoPointInput
+}
+
+"""What `updateProfile` changes: a field left out stays as it is."""
+input UpdateProfileInput {
+  """Not blank, 60 characters at most."""
+  displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S")
+  locale: Language
+}
+
+"""The fields given are saved, the others stay."""
+input UpdateSettingsInput {
+  emailCopies: Boolean
+  locale: Language
+  notifyAlert: Boolean
+  notifyClaim: Boolean
+  notifyMatch: Boolean
+  notifyMessage: Boolean
+  pushPreviews: Boolean
+}
+
+"""A UTC offset from -12:00 to +14:00, such as +05:30."""
+scalar UtcOffset
+
+"""
+An organisation that asked for the verified badge, as the moderators see it.
+"""
+type VerificationRequest {
+  """The keys of the documents it attached, read through `/media`."""
+  documentKeys: [String!]!
+  id: ID!
+  name: String!
+  requestedAt: DateTime
+  slug: String!
+}
+
+type VerificationRequestConnection {
+  edges: [VerificationRequestEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type VerificationRequestEdge {
+  node: VerificationRequest!
+}
+
+"""
+Where an organisation stands on the verified badge: none asked yet, asked and
+waiting for a moderator, granted, or refused (it may ask again).
+"""
+enum VerificationStatus {
+  NONE
+  REJECTED
+  REQUESTED
+  VERIFIED
+}
+
+"""The signed-in caller: their account, and what they hold."""
+type Viewer {
+  account: Account!
+  """The organisations the viewer works in, with their role in each."""
+  organisations: [OrganisationMembership!]! @listSize(assumedSize: 20)
+  """The platform roles, `USER` first."""
+  roles: [PlatformRole!]! @listSize(assumedSize: 3)
+  """When the request's session ends, after any renewal."""
+  sessionExpiresAt: DateTime
+  """The account's notification settings."""
+  settings: Settings!
+}
+
+"""No value: always null."""
+scalar Void
+
+"""An xid: 20 characters of lowercase base32hex."""
+scalar XID @specifiedBy(url: "https://github.com/rs/xid")

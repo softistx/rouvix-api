@@ -1,0 +1,11 @@
+{
+  "claims.errors.own-listing": "Vous ne pouvez pas réclamer votre propre annonce.",
+  "claims.errors.limit": "Vous pouvez avoir {limit, plural, one {# réclamation} other {# réclamations}} en attente au maximum. Retirez-en une pour en faire une autre.",
+  "claims.errors.daily-limit": "Trop de réclamations aujourd'hui : réessayez dans {minutes, plural, one {# minute} other {# minutes}}.",
+  "claims.errors.locked": "Trop de vérifications échouées : vous ne pouvez plus réclamer cet objet.",
+  "claims.errors.proof-failed": "Les caractères ne correspondent pas. {remaining, plural, one {# essai restant} other {# essais restants}} sur cet objet.",
+  "claims.errors.not-open": "Cet objet ne peut plus être réclamé.",
+  "claims.errors.already-claimed": "Vous avez déjà une réclamation sur cet objet.",
+  "claims.errors.claim-not-found": "Cette réclamation n'existe pas.",
+  "claims.errors.not-pending": "Cette réclamation a déjà été traitée."
+}

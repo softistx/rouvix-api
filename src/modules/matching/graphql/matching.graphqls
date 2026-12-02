@@ -1,0 +1,95 @@
+"What a match says about how the two listings fit."
+enum MatchReason {
+  "The same ID document: its keyed number hash is equal (the number itself is never shown)."
+  ID_NUMBER
+  "Same category (and document type)."
+  CATEGORY
+  "The found point lies in or near the loss area."
+  PLACE
+  "Found on or soon after the day of the loss."
+  DATE
+  "The texts read alike."
+  TEXT
+  "Colours, brand, marks (an ID document: its masked number) agree."
+  ATTRIBUTES
+}
+
+"Where a match stands for the side that reads it."
+enum MatchStatus {
+  NEW
+  "The side opened it."
+  SEEN
+  "The side dismissed it: the other side still sees it."
+  DISMISSED
+  "An owner's claim on it was accepted."
+  CLAIMED
+}
+
+"""
+A lost listing and a found one that scored past the threshold, as one side of
+it reads it. It holds the other listing's PUBLIC view only: no phone number, no
+exact point, no ID number, no holder name.
+"""
+type Match {
+  id: ID!
+  "The viewer's side's own listing."
+  listingId: ID!
+  "0 to 1: 1 for the same ID document."
+  score: Float!
+  reasons: [MatchReason!]! @listSize(assumedSize: 6)
+  status: MatchStatus!
+  "The other listing, masked as a visitor reads it."
+  listing: PublicListing!
+  createdAt: DateTime!
+}
+
+"""
+The matching threshold and the weights of the score's four parts (spec §6).
+They add up to 1.
+"""
+type MatchingSettings {
+  "A pair scoring at least this much is a match: 0 (excluded) to 1."
+  threshold: Float!
+  textWeight: Float!
+  distanceWeight: Float!
+  dateWeight: Float!
+  attributesWeight: Float!
+}
+
+input UpdateMatchingSettingsInput {
+  threshold: Float! @constraint(min: 0.01, max: 1)
+  textWeight: Float! @constraint(min: 0, max: 1)
+  distanceWeight: Float! @constraint(min: 0, max: 1)
+  dateWeight: Float! @constraint(min: 0, max: 1)
+  attributesWeight: Float! @constraint(min: 0, max: 1)
+}
+
+extend type Query {
+  """
+  The matches of a listing its side has not dismissed, best first, 50 at most,
+  whose other listing is still public. Needs the author or an agent of its
+  organisation; anybody else, an unknown id and a removed listing are
+  `listings.errors.listing-not-found` (404).
+  """
+  matchesFor(listingId: ID!): [Match!]! @listSize(assumedSize: 50)
+  "The threshold and weights in force. Needs the platform admin (403 `auth.errors.forbidden`)."
+  matchingSettings: MatchingSettings!
+}
+
+extend type Mutation {
+  """
+  Dismisses a match for the viewer's side only (the other side keeps it).
+  Needs the author or an agent of the listing on that side; any other viewer
+  and an unknown id are `matching.errors.match-not-found` (404), as is a match
+  whose other listing is no longer public.
+  """
+  dismissMatch(id: ID!): Match!
+  "Marks a new match seen by the viewer's side; a dismissed one stays dismissed. Same guard and refusals as `dismissMatch`."
+  markMatchSeen(id: ID!): Match!
+  """
+  Replaces the threshold and weights. Needs the platform admin. A weight or the
+  threshold out of range, or weights not adding up to 1, is
+  `validation.errors.invalid-input` (`input.threshold`, `input.weights`).
+  """
+  updateMatchingSettings(input: UpdateMatchingSettingsInput!): MatchingSettings!
+}

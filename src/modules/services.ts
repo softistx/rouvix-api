@@ -1,0 +1,159 @@
+import type { MediaBucket } from "@softistx/alxia-media";
+import type { Mailer } from "@softistx/mail";
+import type { Viewer } from "@/auth/access";
+import type { Auth } from "@/auth/auth";
+import type { AppMongo } from "@/config/db";
+import type { ObjectDescriber } from "@/describer";
+import type { Embedder } from "@/embedder";
+import type { Geocoder } from "@/geocoder";
+import type { Ocr } from "@/ocr";
+import type { PushSender } from "@/push";
+import type { ImageRedactor } from "@/redactor";
+import type { Background } from "@/shared/background";
+import type { Now } from "@/shared/dates";
+import type { SmsSender } from "@/sms";
+import type { IdVault } from "@/vault";
+import {
+  CategoriesService,
+  CountriesService,
+  SafePlacesService,
+} from "./config";
+import type { AuditLog } from "./moderation";
+import type { ListingRanker } from "./search";
+import {
+  accountServices,
+  chatServices,
+  claimsServices,
+  documentServices,
+  listingServices,
+  matchingServices,
+  moderationServices,
+  notificationsServices,
+  photoServices,
+  registerServices,
+  searchServices,
+  suggestionServices,
+} from "./service-parts";
+
+export interface ServiceDeps {
+  // The database, as the request's viewer writes it (stamped as the actor).
+  mongo: AppMongo;
+  auth: Pick<Auth, "accounts" | "permissions">;
+  now: Now;
+  // The one audit log of the process (the media routes write it too).
+  audit: AuditLog;
+  // The ports the sign-in sends its code through and the notifications' mail
+  // goes by, passed explicitly and never defaulted: the SMS provider and the
+  // mailer.
+  sms: SmsSender;
+  mailer: Mailer;
+  // The geocoding provider, passed explicitly and never defaulted.
+  geocoder: Geocoder;
+  // The private bucket the photos live in, and where the photo job runs from.
+  media: MediaBucket;
+  // The ID document pipeline's three, local all (spec §4.2): the OCR sidecar,
+  // the in-process blur and the vault of the ID fields.
+  ocr: Ocr;
+  redactor: ImageRedactor;
+  vault: IdVault;
+  background: Pick<Background, "run">;
+  // The AI ports, passed explicitly: Claude's object describer (spec §4.3,
+  // reached through the remote photo guard only) and the local embedder, and
+  // the day's cap of Claude calls (spec §5.5).
+  describer: ObjectDescriber;
+  embedder: Embedder;
+  claudeDailyCap: number;
+  // How a text search puts its matches in order, passed explicitly.
+  ranker: ListingRanker;
+  // Web Push (spec §5.6), passed explicitly, and what an e-mail copy needs: the
+  // address mails leave from and the UI's base URL its links start with.
+  push: PushSender;
+  mail: { from: string; uiUrl: string };
+}
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// The services of one request, wired to each other and to their ports.
+// Nothing built here outlives the request.
+export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
+  const { viewer, ...rest } = deps;
+  const mongo = viewer ? rest.mongo.as(viewer.id) : rest.mongo;
+  const countries = new CountriesService(mongo);
+  const categories = new CategoriesService(mongo);
+  const photos = photoServices(mongo, rest, countries, pause);
+  const listings = listingServices(
+    mongo,
+    rest,
+    {
+      countries,
+      categories,
+      photos,
+      claims: () => claims,
+      matching: () => matching,
+    },
+    pause,
+  );
+  const notifications = notificationsServices(mongo, rest, (id) =>
+    listings.find(id.toHexString()),
+  );
+  const safePlaces = new SafePlacesService(mongo, countries);
+  const accounts = accountServices(mongo, rest, { safePlaces, listings });
+  const moderation = moderationServices(mongo, rest, {
+    listings,
+    accounts: accounts.accounts,
+    organisations: accounts.organisations,
+    safePlaces,
+    notifier: notifications.notifier,
+  });
+  const chat = chatServices(mongo, rest, {
+    safePlaces,
+    organisations: accounts.organisations,
+    listings,
+    matches: () => matching.matches,
+    register: () => register,
+    notifier: notifications.notifier,
+    reports: moderation.reports,
+    trust: moderation.trust,
+  });
+  const register = registerServices(mongo, rest, { listings, ...chat });
+  const claims = claimsServices(
+    mongo,
+    rest,
+    listings,
+    notifications.notifier,
+    chat.conversations,
+    moderation.trust,
+  );
+  const matching = matchingServices(
+    mongo,
+    rest,
+    listings,
+    notifications.notifier,
+  );
+  const suggestions = suggestionServices(mongo, rest, {
+    countries,
+    categories,
+    photos,
+    listings,
+  });
+  return {
+    ...notifications,
+    ...matching,
+    ...chat,
+    ...moderation,
+    ...suggestions,
+    claims,
+    register,
+    countries,
+    categories,
+    photos,
+    listings,
+    ...searchServices(mongo, rest),
+    ...documentServices(mongo, rest),
+    safePlaces,
+    ...accounts,
+  };
+}
+
+export type Services = ReturnType<typeof services>;
