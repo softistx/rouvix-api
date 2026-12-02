@@ -4,7 +4,7 @@ import { mongo } from "@/config/db";
 import { scoped } from "@/tenancy";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
-import { fakeE164, phoneOf, signedIn } from "~/fixtures";
+import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { refusal } from "~/refusals";
 import { OrganisationRelations } from "../organisations.janus";
 import { MembersService } from "./members.service";
@@ -67,7 +67,7 @@ describe("setRole and remove", () => {
     const organisation = await organisationOf("mairie", admin);
     const [own] = await scoped(mongo.db.members, organisation._id).findMany({});
     await members.invite(admin, organisation._id, {
-      phone: fakeE164(2),
+      email: fakeEmail(fakeE164(2)),
       role: "ADMIN",
     });
     const lastAdmin = "organisations.errors.last-admin";
@@ -84,11 +84,11 @@ describe("setRole and remove", () => {
     ).toBe(lastAdmin);
   });
 
-  test("an invitation withdrawn is archived, out of the list, and its phone can be invited again", async () => {
+  test("an invitation withdrawn is archived, out of the list, and its address can be invited again", async () => {
     const admin = await viewerAt(1);
     const organisation = await organisationOf("mairie", admin);
     const { member } = await members.invite(admin, organisation._id, {
-      phone: fakeE164(2),
+      email: fakeEmail(fakeE164(2)),
       role: "AGENT",
     });
     expect(await members.remove(organisation._id, String(member.id))).toBe(
@@ -100,7 +100,7 @@ describe("setRole and remove", () => {
     });
     expect(list.totalCount).toBe(1);
     const again = await members.invite(admin, organisation._id, {
-      phone: fakeE164(2),
+      email: fakeEmail(fakeE164(2)),
       role: "AGENT",
     });
     expect(again.member.status).toBe("INVITED");
@@ -110,7 +110,7 @@ describe("setRole and remove", () => {
     const [admin, guest] = [await viewerAt(1), await viewerAt(2)];
     const organisation = await organisationOf("mairie", admin);
     const { token } = await members.invite(admin, organisation._id, {
-      phone: phoneOf(guest),
+      email: guest.email,
       role: "AGENT",
     });
     const { member } = await members.accept(guest, token);
@@ -135,7 +135,7 @@ describe("list", () => {
     const organisation = await organisationOf("mairie", admin);
     for (const n of [2, 3, 4]) {
       await members.invite(admin, organisation._id, {
-        phone: fakeE164(n),
+        email: fakeEmail(fakeE164(n)),
         role: "AGENT",
       });
     }

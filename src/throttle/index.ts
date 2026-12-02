@@ -4,8 +4,10 @@ export {
   emailKey,
   phoneKey,
   throttleCredentials,
+  throttleReset,
   throttleSignInConfirm,
   throttleSignInRequest,
+  throttleSignUp,
   throttleToken,
 } from "./sign-in";
 export {

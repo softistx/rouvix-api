@@ -3,7 +3,6 @@ import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import type { Now } from "@/shared/dates";
-import { invalidInput } from "@/shared/errors";
 import { toConnection } from "@/shared/pagination";
 import { scoped } from "@/tenancy";
 import type { MemberRole, members } from "../models";
@@ -15,7 +14,7 @@ import {
   memberNotFound,
 } from "../organisations.errors";
 import type { OrganisationRelations } from "../organisations.janus";
-import { holdsAdmin, phoneOf } from "../organisations.rules";
+import { holdsAdmin, mayTake } from "../organisations.rules";
 import {
   hashToken,
   newInvitation,
@@ -24,7 +23,7 @@ import {
 
 export type MemberDocument = ReadDocumentOf<typeof members>;
 
-// The members of an organisation and the people invited to it, by phone. Every
+// The members of an organisation and the people invited to it, by e-mail. Every
 // read and write goes through `scoped()`, so another organisation's member is
 // found by nobody. Writes serialise on the organisation's document (touched
 // first, in the transaction), so two at once cannot both leave it without an
@@ -65,21 +64,20 @@ export class MembersService {
     return toConnection(page.after, items, total);
   }
 
-  // Invites `phone` with `role`, or sends a new invitation to a phone already
+  // Invites `email` with `role`, or sends a new invitation to an address already
   // invited (the former token stops working). The token is returned once; no
-  // SMS leaves here, the sign-in slice carries the notice.
+  // mail leaves here, the notice slice carries it.
   async invite(
     viewer: Viewer,
     organisationId: ObjectId,
-    input: { phone: string; role: MemberRole },
+    input: { email: string; role: MemberRole },
   ) {
-    const parsed = phoneOf(input.phone);
-    if ("issue" in parsed) throw invalidInput([parsed.issue]);
+    const email = input.email.trim().toLowerCase();
     return locked(() =>
       this.mongo.transaction(async (tx) => {
         await this.touch(tx, organisationId);
         const members = this.of(tx, organisationId);
-        const held = await members.findFirst({ phone: parsed.phone });
+        const held = await members.findFirst({ email });
         if (held?.status === "ACTIVE") throw alreadyMember();
         const invitation = newInvitation(organisationId, this.now());
         const fields = {
@@ -90,7 +88,7 @@ export class MembersService {
         const member = held
           ? await members.update(held._id, fields)
           : await members.create({
-              phone: parsed.phone,
+              email,
               status: "INVITED",
               invitedBy: viewer.id,
               ...fields,
@@ -101,7 +99,8 @@ export class MembersService {
   }
 
   // The viewer takes the invitation `token` names: it must be live, and its
-  // phone the viewer's own. Repeating it is harmless.
+  // e-mail the viewer's own, proved (or its legacy phone the one janus proved
+  // for them). Repeating it is harmless.
   async accept(viewer: Viewer, token: string) {
     const organisationId = organisationOfToken(token);
     if (organisationId === null) throw invitationInvalid();
@@ -116,7 +115,7 @@ export class MembersService {
         });
         if (
           !invited ||
-          invited.phone !== viewer.phone ||
+          !mayTake(invited, viewer) ||
           (invited.accountId !== null && invited.accountId !== viewer.id) ||
           (invited.status === "INVITED" &&
             (invited.expiresAt === null || invited.expiresAt < this.now()))

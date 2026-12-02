@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { fakeE164, fakePhone, signedIn } from "~/fixtures";
+import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
 
 // Through the REAL janus: the sessions are opened by janus's own
@@ -21,13 +21,14 @@ const CREATE_ORGANISATION_MUTATION = graphql(`
 `);
 
 const INVITE_MEMBER_MUTATION = graphql(`
-  mutation InviteMember($slug: String!, $phone: String!, $role: OrganisationRole!) {
-    inviteMember(slug: $slug, phone: $phone, role: $role) {
+  mutation InviteMember($slug: String!, $email: EmailAddress!, $role: OrganisationRole!) {
+    inviteMember(slug: $slug, email: $email, role: $role) {
       token
       member {
         id
         role
         status
+        emailMasked
         phoneMasked
       }
     }
@@ -106,7 +107,7 @@ describe("another organisation gets not-found", () => {
       .query(INVITE_MEMBER_MUTATION, {
         variables: {
           slug: "mairie-douala",
-          phone: fakePhone(2),
+          email: fakeEmail(fakeE164(2)),
           role: "AGENT",
         },
       });
@@ -128,7 +129,11 @@ describe("another organisation gets not-found", () => {
     });
     expect(codeOf(list)).toBe(notFound);
     const invite = await as.query(INVITE_MEMBER_MUTATION, {
-      variables: { slug: "mairie-douala", phone: fakePhone(3), role: "AGENT" },
+      variables: {
+        slug: "mairie-douala",
+        email: fakeEmail(fakeE164(3)),
+        role: "AGENT",
+      },
     });
     expect(codeOf(invite)).toBe(notFound);
     const role = await as.query(SET_MEMBER_ROLE_MUTATION, {
@@ -145,7 +150,7 @@ describe("another organisation gets not-found", () => {
       .query(INVITE_MEMBER_MUTATION, {
         variables: {
           slug: "mairie-douala",
-          phone: fakePhone(2),
+          email: fakeEmail(fakeE164(2)),
           role: "AGENT",
         },
       });

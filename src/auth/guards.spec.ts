@@ -11,6 +11,7 @@ import {
   requireOrgAgent,
   requirePlatformAdmin,
   requireUser,
+  requireVerified,
   requireViewer,
 } from "./guards";
 
@@ -20,6 +21,7 @@ const viewer = (suspendedAt: Date | null = null): Viewer => ({
   type: "user",
   name: "Test",
   phone: "+237600000001",
+  provenPhone: null,
   locale: "fr",
   countryCode: "CM",
   trustScore: 50,
@@ -100,6 +102,21 @@ describe("requireDeclarant", () => {
   test("a viewer with both passes", () => {
     const who = viewer();
     expect(requireDeclarant({ viewer: who })).toBe(who);
+  });
+});
+
+describe("requireVerified", () => {
+  const attempt = (who: Viewer | null) =>
+    Promise.resolve().then(() => requireVerified({ viewer: who }));
+
+  test("needs a proved address, with no phone asked", async () => {
+    expect(await codeOf(attempt(null))).toBe("auth.errors.unauthenticated");
+    const unproved = { ...viewer(), phone: null, emailVerified: false };
+    expect(await codeOf(attempt(unproved))).toBe(
+      "accounts.errors.email-not-verified",
+    );
+    const noPhone = { ...viewer(), phone: null };
+    expect(await attempt(noPhone)).toBe(noPhone);
   });
 });
 

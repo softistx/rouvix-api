@@ -2,6 +2,7 @@ import { trustProxy } from "@softistx/alxia";
 import { defineEnv } from "@softistx/alxia-env";
 import { z } from "zod";
 import { isPrivateServiceUrl } from "@/ocr/private-url";
+import { assertMailTransport } from "./mail";
 
 // A range or an address trustProxy accepts: it throws on any other.
 const isRange = (range: string) => {
@@ -245,15 +246,7 @@ if (vapidMissing.length > 0 && vapidMissing.length < vapid.length) {
   );
 }
 
-if (
-  production &&
-  parsed.BUMAIL_KEY_FILE === undefined &&
-  parsed.MAIL_URL === undefined
-) {
-  throw new Error(
-    "No mail transport in production: set BUMAIL_KEY_FILE (the bumail Mail API key file) or MAIL_URL (an SMTP server).",
-  );
-}
+assertMailTransport(parsed, production);
 
 // Temporary, until rouvix-api#59 (Africa's Talking account).
 if (

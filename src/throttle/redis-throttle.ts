@@ -71,6 +71,37 @@ export const limits = {
     per: 900_000,
     burst: 5,
   }),
+  // The sign-up and the reset request have budgets of their own, apart from the
+  // sign-in's: both mail a link, so an address meets 5 per 15 minutes, 3 at
+  // once, and a client address 30 per 15 minutes, 10 at once.
+  "sign-up-client": defineRateLimit({
+    name: "sign-up-client",
+    key: (p: { key: string }) => p.key,
+    limit: 30,
+    per: 900_000,
+    burst: 10,
+  }),
+  "sign-up-email": defineRateLimit({
+    name: "sign-up-email",
+    key: (p: { key: string }) => p.key,
+    limit: 5,
+    per: 900_000,
+    burst: 3,
+  }),
+  "reset-client": defineRateLimit({
+    name: "reset-client",
+    key: (p: { key: string }) => p.key,
+    limit: 30,
+    per: 900_000,
+    burst: 10,
+  }),
+  "reset-email": defineRateLimit({
+    name: "reset-email",
+    key: (p: { key: string }) => p.key,
+    limit: 5,
+    per: 900_000,
+    burst: 3,
+  }),
   // The links one address redeems (verify an e-mail, reset a password): 30 per
   // 15 minutes, 10 at once. The tokens are long and random: the bound is load.
   "token-client": defineRateLimit({
@@ -166,6 +197,10 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "sign-in-confirm-phone",
   "credentials-client",
   "credentials-email",
+  "sign-up-client",
+  "sign-up-email",
+  "reset-client",
+  "reset-email",
   "token-client",
   "alert-write",
   "claim-write",
@@ -236,6 +271,10 @@ export function boundCounters(
     ),
     "credentials-client": bindRateLimit(client, limits["credentials-client"]),
     "credentials-email": bindRateLimit(client, limits["credentials-email"]),
+    "sign-up-client": bindRateLimit(client, limits["sign-up-client"]),
+    "sign-up-email": bindRateLimit(client, limits["sign-up-email"]),
+    "reset-client": bindRateLimit(client, limits["reset-client"]),
+    "reset-email": bindRateLimit(client, limits["reset-email"]),
     "token-client": bindRateLimit(client, limits["token-client"]),
     "alert-write": bindRateLimit(client, limits["alert-write"]),
     "claim-write": bindRateLimit(client, limits["claim-write"]),

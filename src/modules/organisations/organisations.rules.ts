@@ -12,6 +12,27 @@ export function phoneOf(
     : { phone };
 }
 
+// Whether `viewer` may take the invitation `invited`: its e-mail is the
+// viewer's own address and the viewer proved it, or, for an invitation issued
+// to a phone, that number is the one janus proved for the viewer. A profile
+// phone (`contactPhone`) is a claim and never counts.
+export function mayTake(
+  invited: { email: string | null; phone: string | null },
+  viewer: {
+    email: string;
+    emailVerified: boolean;
+    provenPhone: string | null;
+  },
+): boolean {
+  if (invited.email !== null) {
+    return (
+      viewer.emailVerified &&
+      invited.email.toLowerCase() === viewer.email.toLowerCase()
+    );
+  }
+  return invited.phone !== null && invited.phone === viewer.provenPhone;
+}
+
 // The words an organisation's slug may not be: the top-level routes of
 // rouvix-ui (an organisation is reached at `/:slug`, so a slug equal to one of
 // them would shadow the page), the API's own paths, and words that would read

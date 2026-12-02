@@ -636,8 +636,8 @@ type InviteMemberPayload {
   """
   The invitation token, shown once (only its hash is kept): hand it to the
   invited person, who gives it to `acceptMembership` signed in with the invited
-  phone. It is useless to any other account. A new invitation to the same phone
-  replaces it. Valid for 7 days.
+  address, verified. It is useless to any other account. A new invitation to the
+  same address replaces it. Valid for 7 days.
   """
   token: String!
 }
@@ -1057,12 +1057,14 @@ type MatchingSettings {
 }
 
 """
-A member of an organisation, or a person invited to it. The phone number is
-masked (`+237••••••••01`): an administrator tells two invitations apart and
-learns nothing more; the whole number is its holder's, through `Viewer.account`.
+A member of an organisation, or a person invited to it. The e-mail address
+(`m••••@example.com`) and a legacy invitation's phone number (`+237••••••••01`)
+are masked: an administrator tells two invitations apart and learns nothing
+more; the whole values are their holder's, through `Viewer.account`.
 """
 type Member {
   createdAt: DateTime!
+  emailMasked: String
   id: ID!
   phoneMasked: String
   role: OrganisationRole!
@@ -1131,8 +1133,9 @@ type Mutation {
   """
   acceptHandover(conversationId: ID!): HandoverAcceptance!
   """
-  Accepts the invitation `token` names, as the account whose phone was invited.
-  Needs a signed-in, unsuspended account; an unknown, expired or somebody else's
+  Accepts the invitation `token` names, as the account whose e-mail was invited
+  and verified (a legacy invitation to a phone: the account whose phone janus
+  proved; a profile phone never counts). Needs a signed-in, unsuspended account; an unknown, expired or somebody else's
   token is `organisations.errors.invitation-invalid` (404). Repeating it is harmless.
   """
   acceptMembership(token: String! @constraint(minLength: 40, maxLength: 128)): OrganisationMembership!
@@ -1185,7 +1188,7 @@ type Mutation {
   createClaim(input: CreateClaimInput!): Claim!
   """
   Makes an organisation, its creator becoming its administrator. Needs a signed-in,
-  unsuspended account. Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
+  unsuspended account with a verified e-mail (`accounts.errors.email-not-verified`, 403). Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
   """
   createOrganisation(input: CreateOrganisationInput!): Organisation!
   """
@@ -1242,13 +1245,14 @@ type Mutation {
   """
   handOverRegisterEntry(code: String! @constraint(maxLength: 12), handoverId: ID!, id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
   """
-  Invites a phone number as `role`, or sends a new invitation to a phone already
-  invited. Needs an administrator (the refusals of `organisationMembers`); a
-  `phone` that is no number is `validation.errors.invalid-format` on `phone`, a
-  phone already a member `organisations.errors.already-member` (409). Sends no
-  SMS: the token is returned.
+  Invites an e-mail address as `role`, or sends a new invitation to an address
+  already invited. Needs an administrator with a verified e-mail
+  (`accounts.errors.email-not-verified`, 403) and the refusals of
+  `organisationMembers`; an address already a member is
+  `organisations.errors.already-member` (409). Sends no mail: the token is
+  returned.
   """
-  inviteMember(phone: String! @constraint(minLength: 8, maxLength: 24), role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): InviteMemberPayload!
+  inviteMember(email: EmailAddress!, role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): InviteMemberPayload!
   """
   The loss receipt of the viewer's own lost listing, issued on the first call
   and returned as it was on the next ones (its `verificationToken` is then
@@ -1332,12 +1336,14 @@ type Mutation {
   reportMessage(conversationId: ID!, messageId: ID!): Boolean!
   """
   Mails the signed-in account a new link to prove its address; `true` (and no
-  mail) when it is proved already. Refusals: `throttle.errors.too-many` (429).
+  mail) when it is proved already. Refusals: `accounts.errors.email-missing`
+  (400: an account with no e-mail address), `throttle.errors.too-many` (429).
   """
   requestEmailVerification: Boolean!
   """
   Mails a link to replace the password when an account holds the address; the
-  same `true` when none does. Public, counted per address and per e-mail.
+  same `true` when none does. Public, counted per address and per e-mail
+  (budgets of its own, apart from the sign-in's).
   Refusals: `throttle.errors.too-many` (429).
   """
   requestPasswordReset(email: EmailAddress!): Boolean!
@@ -1424,8 +1430,8 @@ type Mutation {
   Creates an account from an e-mail address and a password, and mails the link
   that proves the address. Opens no session: `signInWithPassword` does. The
   answer is `true` whether the address is new or an account holds it (its holder
-  is mailed that somebody tried). Public, counted per address and per e-mail,
-  failing closed. Refusals: `accounts.errors.password-too-short` (400,
+  is mailed that somebody tried). Public, counted per address and per e-mail
+  (budgets of its own), failing closed. Refusals: `accounts.errors.password-too-short` (400,
   `password`), `throttle.errors.too-many` (429).
   """
   signUpWithEmail(displayName: String! @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), email: EmailAddress!, password: String! @constraint(minLength: 8, maxLength: 128)): Boolean!
@@ -1504,9 +1510,13 @@ type Mutation {
   """
   Proves the address the link (`/verify-email?token=`) was mailed to. Public,
   counted per address; call it from a POST, never from the GET of the link.
+  The link is the address's first proof: what somebody set on the account
+  before (password, second factor) is dropped and every session ends, so a
+  squatter of the address is shut out. `passwordResetRequired` is then `true`:
+  the page sends the person to `requestPasswordReset` to set a password.
   Refusals: `accounts.errors.link-invalid` (400, `token`).
   """
-  verifyEmail(token: String! @constraint(minLength: 8, maxLength: 200)): Boolean!
+  verifyEmail(token: String! @constraint(minLength: 8, maxLength: 200)): VerifyEmailResult!
   """
   Takes the viewer's waiting claim back; another account's or an unknown id is `claims.errors.claim-not-found` (404), a decided one `claims.errors.not-pending` (409).
   """
@@ -2596,6 +2606,17 @@ enum VerificationStatus {
   REJECTED
   REQUESTED
   VERIFIED
+}
+
+"""What `verifyEmail` did."""
+type VerifyEmailResult {
+  """
+  The account holds no password now: the link was the address's first proof,
+  which drops what was set before it. Send the person to `requestPasswordReset`.
+  """
+  passwordResetRequired: Boolean!
+  """The address is proved."""
+  verified: Boolean!
 }
 
 """The signed-in caller: their account, and what they hold."""

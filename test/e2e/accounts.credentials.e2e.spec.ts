@@ -34,7 +34,10 @@ const REQUEST_VERIFICATION_MUTATION = graphql(`
 
 const VERIFY_MUTATION = graphql(`
   mutation VerifyEmailMutation($token: String!) {
-    verifyEmail(token: $token)
+    verifyEmail(token: $token) {
+      verified
+      passwordResetRequired
+    }
   }
 `);
 
@@ -114,6 +117,27 @@ async function signIn(address = email, secret = password) {
   });
 }
 
+// Proving a never-proved address drops the password and every session (the
+// first-proof rule), so the owner sets a password through a reset, then signs in.
+async function proveAndRecover(address = email, secret = password) {
+  const verified = await kit.client().query(VERIFY_MUTATION, {
+    variables: { token: tokenOf("/verify-email") },
+  });
+  expect(verified.data?.verifyEmail).toEqual({
+    verified: true,
+    passwordResetRequired: true,
+  });
+  await kit
+    .client()
+    .query(REQUEST_RESET_MUTATION, { variables: { email: address } });
+  await kit.auth.background.settled();
+  await kit.client().query(RESET_MUTATION, {
+    variables: { token: tokenOf("/reset-password"), password: secret },
+  });
+  return (await signIn(address, secret)).data?.signInWithPassword
+    .token as string;
+}
+
 describe("signUpWithEmail and signInWithPassword", () => {
   test("makes the account, mails the link, opens no session, then signs in", async () => {
     const made = await signUp();
@@ -179,13 +203,8 @@ describe("signUpWithEmail and signInWithPassword", () => {
 describe("e-mail verification", () => {
   test("the mailed link proves the address, and is spent once", async () => {
     await signUp();
-    const signed = await signIn();
-    const token = signed.data?.signInWithPassword.token as string;
     const link = tokenOf("/verify-email");
-    const verified = await kit
-      .client()
-      .query(VERIFY_MUTATION, { variables: { token: link } });
-    expect(verified.errors).toBeUndefined();
+    const token = await proveAndRecover();
     const viewer = await kit.client(token).query(VIEWER_QUERY);
     expect(viewer.data?.viewer?.account.emailVerified).toBe(true);
     const again = await kit
@@ -196,18 +215,17 @@ describe("e-mail verification", () => {
 
   test("a new link is mailed to the signed-in account, none once proved", async () => {
     await signUp();
-    const token = (await signIn()).data?.signInWithPassword.token as string;
+    const first = (await signIn()).data?.signInWithPassword.token as string;
     const before = kit.mailer.sent.length;
-    const asked = await kit.client(token).query(REQUEST_VERIFICATION_MUTATION);
+    const asked = await kit.client(first).query(REQUEST_VERIFICATION_MUTATION);
     await kit.auth.background.settled();
     expect(asked.data?.requestEmailVerification).toBe(true);
     expect(kit.mailer.sent).toHaveLength(before + 1);
-    await kit.client().query(VERIFY_MUTATION, {
-      variables: { token: tokenOf("/verify-email") },
-    });
+    const token = await proveAndRecover();
+    const sent = kit.mailer.sent.length;
     await kit.client(token).query(REQUEST_VERIFICATION_MUTATION);
     await kit.auth.background.settled();
-    expect(kit.mailer.sent).toHaveLength(before + 1);
+    expect(kit.mailer.sent).toHaveLength(sent);
     expect(
       codeOf(await kit.client().query(REQUEST_VERIFICATION_MUTATION)),
     ).toBe("auth.errors.unauthenticated");
@@ -296,10 +314,10 @@ describe("the phone is a profile field that declaring needs", () => {
     });
     expect(saved.data?.updateProfile.phone).toBe(fakeE164(5));
     expect(codeOf(await declare())).toBe("accounts.errors.email-not-verified");
-    await kit.client().query(VERIFY_MUTATION, {
-      variables: { token: tokenOf("/verify-email") },
-    });
-    const declared = await declare();
+    const proved = await proveAndRecover(fakeEmail(fakeE164(5)));
+    const declared = await kit
+      .client(proved)
+      .query(DECLARE_LISTING_MUTATION, { variables: { input } });
     expect(declared.errors).toBeUndefined();
     expect(declared.data?.declareListing.status).toBeDefined();
   });

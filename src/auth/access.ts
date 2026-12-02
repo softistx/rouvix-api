@@ -13,6 +13,10 @@ export interface Viewer {
   // The profile's phone (or the legacy sign-in number), null until given: it
   // is required only to declare or claim.
   phone: string | null;
+  // The number janus proved by a code sent to it (a legacy phone-code
+  // account), null otherwise. `phone` above is a display value, a claim the
+  // holder typed: no security check reads it, only this one.
+  provenPhone: string | null;
   locale: "fr" | "en";
   countryCode: string;
   trustScore: number;
@@ -132,6 +136,7 @@ export const viewerOf = (
   type: user.type,
   name: user.name,
   phone: user.contactPhone ?? user.phone ?? null,
+  provenPhone: user.phone ?? null,
   locale: user.locale,
   // Set by the first sign-in; the number's own country meanwhile.
   countryCode:

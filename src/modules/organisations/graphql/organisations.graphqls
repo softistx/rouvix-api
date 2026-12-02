@@ -119,12 +119,14 @@ type OrganisationMembership {
 }
 
 """
-A member of an organisation, or a person invited to it. The phone number is
-masked (`+237••••••••01`): an administrator tells two invitations apart and
-learns nothing more; the whole number is its holder's, through `Viewer.account`.
+A member of an organisation, or a person invited to it. The e-mail address
+(`m••••@example.com`) and a legacy invitation's phone number (`+237••••••••01`)
+are masked: an administrator tells two invitations apart and learns nothing
+more; the whole values are their holder's, through `Viewer.account`.
 """
 type Member {
   id: ID!
+  emailMasked: String
   phoneMasked: String
   role: OrganisationRole!
   status: MemberStatus!
@@ -160,8 +162,8 @@ type InviteMemberPayload {
   """
   The invitation token, shown once (only its hash is kept): hand it to the
   invited person, who gives it to `acceptMembership` signed in with the invited
-  phone. It is useless to any other account. A new invitation to the same phone
-  replaces it. Valid for 7 days.
+  address, verified. It is useless to any other account. A new invitation to the
+  same address replaces it. Valid for 7 days.
   """
   token: String!
 }
@@ -203,24 +205,26 @@ extend type Query {
 type Mutation {
   """
   Makes an organisation, its creator becoming its administrator. Needs a signed-in,
-  unsuspended account. Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
+  unsuspended account with a verified e-mail (`accounts.errors.email-not-verified`, 403). Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
   """
   createOrganisation(input: CreateOrganisationInput!): Organisation!
   """
-  Invites a phone number as `role`, or sends a new invitation to a phone already
-  invited. Needs an administrator (the refusals of `organisationMembers`); a
-  `phone` that is no number is `validation.errors.invalid-format` on `phone`, a
-  phone already a member `organisations.errors.already-member` (409). Sends no
-  SMS: the token is returned.
+  Invites an e-mail address as `role`, or sends a new invitation to an address
+  already invited. Needs an administrator with a verified e-mail
+  (`accounts.errors.email-not-verified`, 403) and the refusals of
+  `organisationMembers`; an address already a member is
+  `organisations.errors.already-member` (409). Sends no mail: the token is
+  returned.
   """
   inviteMember(
     slug: String! @constraint(minLength: 2, maxLength: 63)
-    phone: String! @constraint(minLength: 8, maxLength: 24)
+    email: EmailAddress!
     role: OrganisationRole!
   ): InviteMemberPayload!
   """
-  Accepts the invitation `token` names, as the account whose phone was invited.
-  Needs a signed-in, unsuspended account; an unknown, expired or somebody else's
+  Accepts the invitation `token` names, as the account whose e-mail was invited
+  and verified (a legacy invitation to a phone: the account whose phone janus
+  proved; a profile phone never counts). Needs a signed-in, unsuspended account; an unknown, expired or somebody else's
   token is `organisations.errors.invitation-invalid` (404). Repeating it is harmless.
   """
   acceptMembership(

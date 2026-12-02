@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { viewerOf } from "@/auth/access";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
+import { accountOf, fakeE164 } from "~/fixtures";
 import { refusal } from "~/refusals";
 import { CredentialsService } from "./credentials.service";
 
@@ -113,6 +114,31 @@ describe("verification and reset", () => {
     await credentials.requestVerification(viewerOf(proved));
     await kit.auth.background.settled();
     expect(kit.mailer.sent).toHaveLength(2);
+  });
+
+  test("requestVerification of an account with no e-mail is email-missing, not credentials-invalid", async () => {
+    const phoneOnly = await accountOf(kit, fakeE164(3), "Phone", false);
+    if (phoneOnly === null) throw new Error("expected the account");
+    const bare = { ...viewerOf(phoneOnly), email: "" };
+    const error = await refusal(credentials.requestVerification(bare));
+    expect(error.extensions["code"]).toBe("accounts.errors.email-missing");
+    expect(kit.mailer.sent).toEqual([]);
+  });
+
+  test("verifyEmail is a first proof: the squatter's password is dropped and a reset is required", async () => {
+    await signUp();
+    const link = /verify-email\?token=([\w-]+)/.exec(
+      kit.mailer.sent[0]?.text ?? "",
+    )?.[1];
+    if (link === undefined) throw new Error("no verify link");
+    expect(await credentials.verifyEmail(link)).toEqual({
+      verified: true,
+      passwordResetRequired: true,
+    });
+    const error = await refusal(credentials.signIn({ email, password }));
+    expect(error.extensions["code"]).toBe(
+      "accounts.errors.credentials-invalid",
+    );
   });
 
   test("requestReset mails a known address only, and the link replaces the password", async () => {

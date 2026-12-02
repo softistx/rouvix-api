@@ -13,6 +13,7 @@ import {
   codeInvalid,
   codes,
   credentialsInvalid,
+  emailMissing,
   emailNotVerified,
   fromCredentials,
   fromJanus,
@@ -35,6 +36,7 @@ describe("codes", () => {
       "accounts.errors.code-expired",
       "accounts.errors.phone-required",
       "accounts.errors.email-not-verified",
+      "accounts.errors.email-missing",
       "accounts.errors.credentials-invalid",
       "accounts.errors.password-too-short",
       "accounts.errors.link-invalid",
@@ -144,6 +146,14 @@ describe("the e-mail and password refusals", () => {
     expect(emailNotVerified().extensions).toMatchObject({
       code: "accounts.errors.email-not-verified",
       http: { status: 403 },
+    });
+  });
+
+  test("an account with no e-mail has nowhere to mail a link: 400 on `email`", () => {
+    expect(emailMissing().extensions).toMatchObject({
+      code: "accounts.errors.email-missing",
+      field: "email",
+      http: { status: 400 },
     });
   });
 

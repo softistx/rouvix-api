@@ -4,8 +4,10 @@ import {
   emailKey,
   phoneKey,
   throttleCredentials,
+  throttleReset,
   throttleSignInConfirm,
   throttleSignInRequest,
+  throttleSignUp,
   throttleToken,
 } from "./sign-in";
 import type { Throttle } from "./throttle";
@@ -134,6 +136,25 @@ describe("throttleCredentials", () => {
         ),
       );
       expect(error.extensions["code"]).toBe("throttle.errors.too-many");
+    }
+  });
+});
+
+describe("throttleSignUp and throttleReset", () => {
+  test("count scopes of their own, never the sign-in's", async () => {
+    for (const [take, client, email] of [
+      [throttleSignUp, "sign-up-client", "sign-up-email"],
+      [throttleReset, "reset-client", "reset-email"],
+    ] as const) {
+      const { taken, throttle } = recording();
+      await take({ ip: "203.0.113.7", throttle }, "ada@rouvix.test");
+      expect(taken).toEqual([
+        [client, "203.0.113.7"],
+        [email, emailKey("ada@rouvix.test")],
+      ]);
+      // A spent sign-in budget does not stop them.
+      const spent = recording("credentials-email");
+      await take({ ip: "203.0.113.7", throttle: spent.throttle }, "ada@x.test");
     }
   });
 });

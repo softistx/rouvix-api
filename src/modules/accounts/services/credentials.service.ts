@@ -3,6 +3,7 @@ import type { Auth } from "@/auth/auth";
 import type { Background } from "@/shared/background";
 import {
   credentialsInvalid,
+  emailMissing,
   fromCredentials,
   suspended,
 } from "../accounts.errors";
@@ -92,6 +93,7 @@ export class CredentialsService {
   // Mails a new verification link to the viewer's own address; nothing for a
   // proved one. Janus counts per account.
   async requestVerification(viewer: Viewer): Promise<true> {
+    if (!viewer.email) throw emailMissing();
     if (viewer.emailVerified) return true;
     const prepared = await this.auth.accounts.verifyEmail
       .prepare(viewer.email)
@@ -112,14 +114,21 @@ export class CredentialsService {
     return true;
   }
 
-  // Redeems the verification link: the address is proved.
-  async verifyEmail(token: string): Promise<true> {
-    await this.auth.accounts.verifyEmail
-      .confirm(token)
+  // Redeems the verification link: the address is proved. The link is the
+  // address's FIRST proof (`firstProof`): whoever signed up with an address
+  // before its owner followed the link loses what they set (password, second
+  // factor, every session), so squatting an address gives nothing. The owner,
+  // who signed up with their own address, loses the password too and is told so
+  // (`passwordResetRequired`): they set one through the reset link.
+  async verifyEmail(
+    token: string,
+  ): Promise<{ verified: true; passwordResetRequired: boolean }> {
+    const user = await this.auth.accounts.verifyEmail
+      .confirm(token, { firstProof: true })
       .catch((error: unknown) => {
         throw fromCredentials(error);
       });
-    return true;
+    return { verified: true, passwordResetRequired: !user.hasPassword };
   }
 
   // Mails a reset link when an account holds the address; the same answer

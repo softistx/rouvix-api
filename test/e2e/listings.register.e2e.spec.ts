@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase, resetConfig } from "~/db";
-import { phoneOf, signedIn } from "~/fixtures";
+import { signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
 import { listingsAs, lostContent } from "~/listings";
 
@@ -81,7 +81,7 @@ describe("an organisation's register", () => {
     const { token } = await admin.services.members.invite(
       admin.viewer,
       organisation._id,
-      { phone: phoneOf(agent.viewer), role: "AGENT" },
+      { email: agent.viewer.email, role: "AGENT" },
     );
     await agent.services.members.accept(agent.viewer, token);
     return { admin, agent, slug: organisation.slug };

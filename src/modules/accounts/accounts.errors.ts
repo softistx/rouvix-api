@@ -10,6 +10,7 @@ import {
 import { defineCodes } from "@/i18n/define-codes";
 import { fail } from "@/shared/errors";
 import { tooMany } from "@/throttle/throttle.errors";
+import { PASSWORD_MIN_LENGTH } from "./accounts.utils";
 
 // The codes the module answers with (`accounts.errors.<slug>`): the inventory
 // `ErrorCode` (src/i18n/codes.ts) gathers. Their messages are translations in
@@ -23,6 +24,7 @@ export const codes = defineCodes("accounts", [
   "code-expired",
   "phone-required",
   "email-not-verified",
+  "email-missing",
   "credentials-invalid",
   "password-too-short",
   "link-invalid",
@@ -77,6 +79,12 @@ export const phoneRequired = () =>
 export const emailNotVerified = () =>
   fail("accounts.errors.email-not-verified", { status: 403 });
 
+// A verification link asked for an account that holds no e-mail address (a
+// legacy phone-code account): there is nowhere to mail it. It signs up again
+// by e-mail, which `requestEmailVerification` cannot do for it.
+export const emailMissing = () =>
+  fail("accounts.errors.email-missing", { status: 400, field: "email" });
+
 // One answer for an unknown address, an account with no password and a wrong
 // password, so nothing tells which accounts exist.
 export const credentialsInvalid = () =>
@@ -108,7 +116,8 @@ export function fromCredentials(error: unknown): unknown {
     return error;
   }
   if (error instanceof CredentialError) {
-    if (error.code === "PASSWORD_TOO_SHORT") return passwordTooShort(8);
+    if (error.code === "PASSWORD_TOO_SHORT")
+      return passwordTooShort(PASSWORD_MIN_LENGTH);
     if (error.retryAfter !== undefined) return tooMany(error.retryAfter);
     return credentialsInvalid();
   }

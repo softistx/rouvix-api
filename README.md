@@ -14,7 +14,7 @@ the UI generates its client from.
 
 - janus accounts identified by e-mail and password (phone is an optional profile field), organisations as janus tenants, roles and guards
   (`src/auth`), the `viewer` query;
-- organisations: `createOrganisation`, `inviteMember` (by phone), `acceptMembership`,
+- organisations: `createOrganisation`, `inviteMember` (by verified e-mail), `acceptMembership`,
   `setMemberRole`, `removeMember`, the last administrator protected;
 - e-mail sign-up and sign-in: `signUpWithEmail`, `signInWithPassword`, `verifyEmail`,
   `requestEmailVerification`, `requestPasswordReset`, `resetPassword` (links mailed through bumail);

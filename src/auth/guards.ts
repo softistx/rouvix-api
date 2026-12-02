@@ -1,6 +1,10 @@
 import type { ObjectId } from "mongodb";
 import type { Access, Viewer } from "@/auth/access";
 import type { Context } from "@/http/context";
+import {
+  emailNotVerified,
+  phoneRequired,
+} from "@/modules/accounts/accounts.errors";
 import { fail } from "@/shared/errors";
 
 type GuardContext = Pick<Context, "viewer" | "access" | "organisations">;
@@ -28,15 +32,18 @@ export function requireUser(ctx: Pick<Context, "viewer">) {
 // `requireUser`'s refusals. Every other operation of an account needs neither.
 export function requireDeclarant(ctx: Pick<Context, "viewer">) {
   const viewer = requireUser(ctx);
-  if (viewer.phone === null) {
-    throw fail("accounts.errors.phone-required", {
-      status: 403,
-      field: "phone",
-    });
-  }
-  if (!viewer.emailVerified) {
-    throw fail("accounts.errors.email-not-verified", { status: 403 });
-  }
+  if (viewer.phone === null) throw phoneRequired();
+  if (!viewer.emailVerified) throw emailNotVerified();
+  return viewer;
+}
+
+// The signed-in account that proved its e-mail address (403
+// `accounts.errors.email-not-verified`), after `requireUser`'s refusals: what
+// creating an organisation and inviting a member need, since both hand out
+// rights over other people.
+export function requireVerified(ctx: Pick<Context, "viewer">) {
+  const viewer = requireUser(ctx);
+  if (!viewer.emailVerified) throw emailNotVerified();
   return viewer;
 }
 

@@ -9,6 +9,7 @@ import { defineModel, permissions } from "@softistx/janus/permissions";
 import { createMongoAdapter } from "@softistx/janus-mongo";
 import type { Db } from "mongodb";
 import { z } from "zod";
+import { PASSWORD_MIN_LENGTH } from "@/modules/accounts/accounts.utils";
 import { type Background, background } from "@/shared/background";
 
 export interface AuthOptions {
@@ -76,7 +77,7 @@ export function createAuth(options: AuthOptions) {
   const store = createMongoAdapter(options.db);
   const accounts = janus({
     user: Account,
-    password: { login: "email" },
+    password: { login: "email", minLength: PASSWORD_MIN_LENGTH },
     hasher: options.hasher ?? bunHasher({ concurrency: 2 }),
     phone: { field: "phone" },
     store: store.store,

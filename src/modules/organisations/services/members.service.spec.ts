@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { type Viewer, viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
+import { findOrCreateByEmail } from "@/modules/accounts/accounts.janus";
+import { scoped } from "@/tenancy";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
-import { fakeE164, phoneOf, signedIn } from "~/fixtures";
+import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { issuesOf, refusal } from "~/refusals";
 import { OrganisationRelations } from "../organisations.janus";
+import { newInvitation } from "../organisations.utils";
 import { MembersService } from "./members.service";
 import { OrganisationsService } from "./organisations.service";
 
@@ -35,6 +38,10 @@ beforeEach(async () => {
 const viewerAt = async (n: number): Promise<Viewer> =>
   viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account);
 
+// A viewer whose e-mail address was never proved.
+const unverifiedAt = async (n: number): Promise<Viewer> =>
+  viewerOf((await accountOf(kit, fakeE164(n), "Unproved", false)) as never);
+
 async function organisationOf(slug: string, admin: Viewer) {
   return organisations.create(admin, {
     name: `Mairie ${slug}`,
@@ -45,15 +52,16 @@ async function organisationOf(slug: string, admin: Viewer) {
 }
 
 describe("invite", () => {
-  test("keeps the phone as E.164 and only the hash of the token", async () => {
+  test("keeps the e-mail in lower case and only the hash of the token", async () => {
     const admin = await viewerAt(1);
     const organisation = await organisationOf("mairie", admin);
     const { member, token } = await members.invite(admin, organisation._id, {
-      phone: "+237 6 00 00 00 02",
+      email: ` ${fakeEmail(fakeE164(2)).toUpperCase()} `,
       role: "AGENT",
     });
     expect(member).toMatchObject({
-      phone: fakeE164(2),
+      email: fakeEmail(fakeE164(2)),
+      phone: null,
       status: "INVITED",
       accountId: null,
       role: "AGENT",
@@ -62,30 +70,16 @@ describe("invite", () => {
     expect(member.tokenHash).toHaveLength(64);
   });
 
-  test("a phone that is no number is refused on `phone`", async () => {
-    const admin = await viewerAt(1);
-    const organisation = await organisationOf("mairie", admin);
-    const issues = await issuesOf(
-      members.invite(admin, organisation._id, {
-        phone: "12 34",
-        role: "AGENT",
-      }),
-    );
-    expect(issues).toMatchObject([
-      { path: "phone", code: "validation.errors.invalid-format" },
-    ]);
-  });
-
-  test("a second invitation to the same phone replaces the first token", async () => {
+  test("a second invitation to the same address replaces the first token", async () => {
     const admin = await viewerAt(1);
     const guest = await viewerAt(2);
     const organisation = await organisationOf("mairie", admin);
     const first = await members.invite(admin, organisation._id, {
-      phone: fakeE164(2),
+      email: fakeEmail(fakeE164(2)),
       role: "AGENT",
     });
     const second = await members.invite(admin, organisation._id, {
-      phone: fakeE164(2),
+      email: fakeEmail(fakeE164(2)),
       role: "ADMIN",
     });
     expect(second.member.id).toBe(first.member.id);
@@ -99,17 +93,17 @@ describe("invite", () => {
     );
   });
 
-  test("an active member's phone is refused as already a member", async () => {
+  test("an active member's address is refused as already a member", async () => {
     const admin = await viewerAt(1);
     const organisation = await organisationOf("mairie", admin);
     const issues = await issuesOf(
       members.invite(admin, organisation._id, {
-        phone: fakeE164(1),
+        email: admin.email,
         role: "AGENT",
       }),
     );
     expect(issues).toMatchObject([
-      { path: "phone", code: "organisations.errors.already-member" },
+      { path: "email", code: "organisations.errors.already-member" },
     ]);
   });
 });
@@ -118,7 +112,7 @@ describe("accept", () => {
   async function invited(admin: Viewer, guest: Viewer, slug = "mairie") {
     const organisation = await organisationOf(slug, admin);
     const { token, member } = await members.invite(admin, organisation._id, {
-      phone: phoneOf(guest),
+      email: guest.email,
       role: "AGENT",
     });
     return { organisation, token, member };
@@ -177,6 +171,68 @@ describe("accept", () => {
     const error = await refusal(members.accept(stranger, token));
     expect(error.extensions["code"]).toBe(
       "organisations.errors.invitation-invalid",
+    );
+  });
+
+  test("an unverified e-mail is refused, a verified one accepted, whatever the case", async () => {
+    const admin = await viewerAt(1);
+    const organisation = await organisationOf("mairie", admin);
+    const guest = await unverifiedAt(2);
+    const { token } = await members.invite(admin, organisation._id, {
+      email: guest.email.toUpperCase(),
+      role: "AGENT",
+    });
+    const refused = await refusal(members.accept(guest, token));
+    expect(refused.extensions["code"]).toBe(
+      "organisations.errors.invitation-invalid",
+    );
+    const proved = { ...guest, emailVerified: true };
+    expect((await members.accept(proved, token)).member.status).toBe("ACTIVE");
+  });
+
+  test("a profile phone equal to a legacy invitation's number never counts, the proved one does", async () => {
+    const admin = await viewerAt(1);
+    const organisation = await organisationOf("mairie", admin);
+    const number = fakeE164(5);
+    const invitation = newInvitation(
+      organisation._id,
+      new Date(kit.clock.now()),
+    );
+    await scoped(mongo.db.members, organisation._id).create({
+      phone: number,
+      status: "INVITED",
+      role: "AGENT",
+      invitedBy: admin.id,
+      tokenHash: invitation.tokenHash,
+      expiresAt: invitation.expiresAt,
+    });
+    // A verified account that only typed the number on its profile.
+    const typed = await findOrCreateByEmail(kit.auth.accounts, {
+      email: "typed@rouvix.test",
+      contactPhone: number,
+      name: "Typed",
+      locale: "fr",
+      countryCode: "CM",
+      trustScore: 0,
+      finderBadge: false,
+      suspendedAt: null,
+    });
+    const squatter = viewerOf(
+      await kit.auth.accounts.setEmailVerified(typed?.account as never, true),
+    );
+    expect(squatter.phone).toBe(number);
+    expect(squatter.provenPhone).toBeNull();
+    const refused = await refusal(members.accept(squatter, invitation.token));
+    expect(refused.extensions["code"]).toBe(
+      "organisations.errors.invitation-invalid",
+    );
+    // The account janus proved the number for takes it.
+    const holder = viewerOf(
+      (await accountOf(kit, number, "Holder", false)) as never,
+    );
+    expect(holder.provenPhone).toBe(number);
+    expect((await members.accept(holder, invitation.token)).member.status).toBe(
+      "ACTIVE",
     );
   });
 });

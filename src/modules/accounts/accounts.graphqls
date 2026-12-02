@@ -84,6 +84,17 @@ enum SignInChannel {
   EMAIL
 }
 
+"What `verifyEmail` did."
+type VerifyEmailResult {
+  "The address is proved."
+  verified: Boolean!
+  """
+  The account holds no password now: the link was the address's first proof,
+  which drops what was set before it. Send the person to `requestPasswordReset`.
+  """
+  passwordResetRequired: Boolean!
+}
+
 "What `confirmSignInCode` opened."
 enum SignInStatus {
   "The session is open and the account is named."
@@ -182,8 +193,8 @@ extend type Mutation {
   Creates an account from an e-mail address and a password, and mails the link
   that proves the address. Opens no session: `signInWithPassword` does. The
   answer is `true` whether the address is new or an account holds it (its holder
-  is mailed that somebody tried). Public, counted per address and per e-mail,
-  failing closed. Refusals: `accounts.errors.password-too-short` (400,
+  is mailed that somebody tried). Public, counted per address and per e-mail
+  (budgets of its own), failing closed. Refusals: `accounts.errors.password-too-short` (400,
   `password`), `throttle.errors.too-many` (429).
   """
   signUpWithEmail(
@@ -206,20 +217,26 @@ extend type Mutation {
   ): SignInResult!
   """
   Mails the signed-in account a new link to prove its address; `true` (and no
-  mail) when it is proved already. Refusals: `throttle.errors.too-many` (429).
+  mail) when it is proved already. Refusals: `accounts.errors.email-missing`
+  (400: an account with no e-mail address), `throttle.errors.too-many` (429).
   """
   requestEmailVerification: Boolean!
   """
   Proves the address the link (`/verify-email?token=`) was mailed to. Public,
   counted per address; call it from a POST, never from the GET of the link.
+  The link is the address's first proof: what somebody set on the account
+  before (password, second factor) is dropped and every session ends, so a
+  squatter of the address is shut out. `passwordResetRequired` is then `true`:
+  the page sends the person to `requestPasswordReset` to set a password.
   Refusals: `accounts.errors.link-invalid` (400, `token`).
   """
   verifyEmail(
     token: String! @constraint(minLength: 8, maxLength: 200)
-  ): Boolean!
+  ): VerifyEmailResult!
   """
   Mails a link to replace the password when an account holds the address; the
-  same `true` when none does. Public, counted per address and per e-mail.
+  same `true` when none does. Public, counted per address and per e-mail
+  (budgets of its own, apart from the sign-in's).
   Refusals: `throttle.errors.too-many` (429).
   """
   requestPasswordReset(email: EmailAddress!): Boolean!

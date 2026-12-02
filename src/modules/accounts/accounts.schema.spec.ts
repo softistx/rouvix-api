@@ -7,6 +7,7 @@ import {
   isObjectType,
 } from "graphql";
 import { schema } from "@/http/schema";
+import { PASSWORD_MIN_LENGTH } from "./accounts.utils";
 
 // The leak spec of spec §8: no resolver returns a phone number to anyone but
 // its holder, and the schema is where that is decided. The one field that
@@ -45,7 +46,7 @@ describe("phone numbers in the schema", () => {
     ]);
   });
 
-  test("an input asks for a phone only to invite one, on `inviteMember`", () => {
+  test("an input asks for a phone only on a profile and an organisation, never to invite", () => {
     const inputs = Object.values(typeMap)
       .filter(isInputObjectType)
       .flatMap((type) =>
@@ -62,7 +63,9 @@ describe("phone numbers in the schema", () => {
     const invite = (schema.getMutationType() as GraphQLObjectType).getFields()[
       "inviteMember"
     ];
-    expect(invite?.args.map((arg) => arg.name)).toContain("phone");
+    const args = invite?.args.map((arg) => arg.name);
+    expect(args).toContain("email");
+    expect(args).not.toContain("phone");
   });
 
   test("Account is reachable through Viewer.account and updateProfile only, both the caller's own", () => {
@@ -79,10 +82,11 @@ describe("phone numbers in the schema", () => {
     ]);
   });
 
-  test("a member exposes its phone masked, never whole, and no account id", () => {
+  test("a member exposes its e-mail and phone masked, never whole, and no account id", () => {
     const member = schema.getType("Member") as GraphQLObjectType;
     expect(Object.keys(member.getFields()).sort()).toEqual([
       "createdAt",
+      "emailMasked",
       "id",
       "phoneMasked",
       "role",
@@ -98,6 +102,22 @@ describe("phone numbers in the schema", () => {
         .map((name) => `${type.name}.${name}`),
     );
     expect(found).toEqual([]);
+  });
+});
+
+describe("the password policy", () => {
+  test("the SDL minimum of every password input is the one the account is held to", async () => {
+    const sdl = await Bun.file(`${import.meta.dir}/accounts.graphqls`).text();
+    const minimums = [
+      ...sdl.matchAll(
+        /password: String! @constraint\(minLength: (\d+), maxLength: 128/g,
+      ),
+    ].map((found) => Number(found[1]));
+    // signUpWithEmail and resetPassword; signInWithPassword accepts any length.
+    expect(minimums.filter((min) => min > 1)).toEqual([
+      PASSWORD_MIN_LENGTH,
+      PASSWORD_MIN_LENGTH,
+    ]);
   });
 });
 

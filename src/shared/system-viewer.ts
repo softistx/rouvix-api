@@ -11,6 +11,7 @@ export function systemViewer(now: Now): Viewer {
     type: "user",
     name: null,
     phone: "",
+    provenPhone: null,
     locale: "fr",
     countryCode: "CM",
     trustScore: 0,

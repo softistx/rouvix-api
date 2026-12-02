@@ -2,8 +2,10 @@ import { requireUser, requireViewer } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import {
   throttleCredentials,
+  throttleReset,
   throttleSignInConfirm,
   throttleSignInRequest,
+  throttleSignUp,
   throttleToken,
 } from "@/throttle";
 
@@ -39,7 +41,7 @@ export const accountResolvers: Resolvers = {
       });
     },
     signUpWithEmail: async (_, args, ctx) => {
-      await throttleCredentials(ctx, args.email);
+      await throttleSignUp(ctx, args.email);
       return ctx.services.credentials.signUp({
         email: args.email,
         password: args.password,
@@ -58,7 +60,7 @@ export const accountResolvers: Resolvers = {
       return ctx.services.credentials.verifyEmail(token);
     },
     requestPasswordReset: async (_, { email }, ctx) => {
-      await throttleCredentials(ctx, email);
+      await throttleReset(ctx, email);
       return ctx.services.credentials.requestReset(
         email,
         ctx.language === "en" ? "en" : "fr",

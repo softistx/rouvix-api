@@ -63,10 +63,10 @@ describe("refusals", () => {
     expect(error.extensions["fields"]).toMatchObject([{ path: "slug" }]);
   });
 
-  test("an already invited active member is 409 on `phone`", () => {
+  test("an already invited active member is 409 on `email`", () => {
     const error = alreadyMember();
     expect(statusOf(error)).toEqual({ status: 409 });
-    expect(error.extensions["fields"]).toMatchObject([{ path: "phone" }]);
+    expect(error.extensions["fields"]).toMatchObject([{ path: "email" }]);
   });
 
   test("the last admin and a stale write are 409", () => {
