@@ -89,10 +89,14 @@ x-api-env: &api-env
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@rouvix-redis:6379
   # The UI's API_PROXY_SECRET (32 characters or more). Not with TRUSTED_PROXIES.
   PROXY_SECRET: ${API_PROXY_SECRET:?}
-  SMS_PROVIDER: africastalking
-  AT_USERNAME: ${AT_USERNAME:?}
-  AT_API_KEY: ${AT_API_KEY:?}
-  AT_SENDER_ID: ${AT_SENDER_ID:?}
+  # Temporary, until rouvix-api#59: SMS_PROVIDER=log needs
+  # SMS_LOG_IN_PRODUCTION=accept-no-delivery. env.ts requires the AT_* variables
+  # when the provider is africastalking.
+  SMS_PROVIDER: ${SMS_PROVIDER:-africastalking}
+  SMS_LOG_IN_PRODUCTION: ${SMS_LOG_IN_PRODUCTION:-}
+  AT_USERNAME: ${AT_USERNAME:-}
+  AT_API_KEY: ${AT_API_KEY:-}
+  AT_SENDER_ID: ${AT_SENDER_ID:-}
   # The geocoding provider's usage policy wants an identifying User-Agent with
   # a contact: set it in deploy/.env.
   GEOCODER_USER_AGENT: ${GEOCODER_USER_AGENT:?}

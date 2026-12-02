@@ -63,7 +63,6 @@ describe("the deploy compose file", () => {
       "MONGO_APP_PASSWORD",
       "REDIS_PASSWORD",
       "API_PROXY_SECRET",
-      "AT_API_KEY",
       "S3_ACCESS_KEY",
       "S3_SECRET_KEY",
       "ID_FIELDS_KEY",
@@ -72,11 +71,16 @@ describe("the deploy compose file", () => {
     }
   });
 
-  test("the API runs the Africa's Talking adapter, never the log one", async () => {
+  test("the API runs Africa's Talking unless the log adapter is opted into", async () => {
     const api = (await load(files.deploy)).find(
       ([name]) => name === "api",
     )?.[1];
-    expect(api?.environment?.["SMS_PROVIDER"]).toBe("africastalking");
+    expect(api?.environment?.["SMS_PROVIDER"]).toBe(
+      "${SMS_PROVIDER:-africastalking}",
+    );
+    expect(api?.environment?.["SMS_LOG_IN_PRODUCTION"]).toBe(
+      "${SMS_LOG_IN_PRODUCTION:-}",
+    );
   });
 
   test("the OCR, which reads ID documents, is on the internal network alone, read-only", async () => {
