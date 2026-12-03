@@ -111,9 +111,8 @@ type Account {
   countryCode: String!
   createdAt: DateTime!
   """
-  The name the account gave at its first sign-in; null while it has not (a new
-  account is told so by `SignInStatus.DISPLAY_NAME_REQUIRED`: `updateProfile`
-  names it).
+  The name the account gave at its first sign-in; null while it has not
+  (`updateProfile` names it).
   """
   displayName: String
   """
@@ -123,8 +122,8 @@ type Account {
   """
   email: EmailAddress
   """
-  Whether the address was proved: the link mailed at sign-up (`verifyEmail`) or
-  by a password reset. Declaring an item and claiming a listing need it
+  Whether Clavix proved the address (the access token's `email_verified`).
+  Declaring an item and claiming a listing need it
   (`accounts.errors.email-not-verified`).
   """
   emailVerified: Boolean!
@@ -139,7 +138,7 @@ type Account {
   """
   phone: String
   """
-  When a moderator suspended the account; null when it is not. A suspended account passes no guard (`accounts.errors.suspended`).
+  When a moderator suspended the account, or Clavix disabled it; null when neither. A suspended account passes no guard (`accounts.errors.suspended`).
   """
   suspendedAt: DateTime
   """0 to 100; moderation weighs reports and claims with it."""
@@ -1159,16 +1158,6 @@ type Mutation {
   """
   confirmHandover(code: String! @constraint(maxLength: 12), conversationId: ID!): Handover!
   """
-  Checks the code (six digits, five attempts, ten minutes) against the
-  challenge `requestSignInCode` answered and opens the session of the account
-  that holds the number (accounts are made by `signUpWithEmail`; a number nobody
-  holds is sent no code). `displayName` names an account that has none. Public, counted per address. Refusals: `accounts.errors.invalid-phone`
-  and `accounts.errors.unknown-country` (400, `phone`), `accounts.errors.code-invalid`
-  (401, `attemptsLeft`), `accounts.errors.code-expired` (400: ask a new code),
-  `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
-  """
-  confirmSignInCode(challenge: String! @constraint(minLength: 8, maxLength: 200), code: String! @constraint(pattern: "^[0-9]{6}$"), displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), phone: PhoneNumber!): SignInResult!
-  """
   Saves an alert. Needs a signed-in, unsuspended account. Ten at most
   (`alerts.errors.limit` 409, `limit` param). One `validation.errors.invalid-input`
   lists a search that narrows by nothing (`input.filter` required), a
@@ -1335,28 +1324,6 @@ type Mutation {
   """
   reportMessage(conversationId: ID!, messageId: ID!): Boolean!
   """
-  Mails the signed-in account a new link to prove its address; `true` (and no
-  mail) when it is proved already. Refusals: `accounts.errors.email-missing`
-  (400: an account with no e-mail address), `throttle.errors.too-many` (429).
-  """
-  requestEmailVerification: Boolean!
-  """
-  Mails a link to replace the password when an account holds the address; the
-  same `true` when none does. Public, counted per address and per e-mail
-  (budgets of its own, apart from the sign-in's).
-  Refusals: `throttle.errors.too-many` (429).
-  """
-  requestPasswordReset(email: EmailAddress!): Boolean!
-  """
-  Asks for a sign-in code: sign-in and sign-up are one flow (spec §5.1). Public,
-  and counted per address and per number, failing closed (`throttle.errors.too-many`,
-  429). The same answer whoever holds the number; the code goes by SMS in the
-  background. Refusals: `accounts.errors.invalid-phone` and `accounts.errors.unknown-country`
-  (400, `phone`),
-  `accounts.errors.channel-unavailable` (400, `channel`).
-  """
-  requestSignInCode(channel: SignInChannel!, phone: PhoneNumber!): SignInCodeSent!
-  """
   Asks the platform for the verified badge with one to five private documents
   (keys uploaded to `/media/organisation-documents`). Needs an administrator;
   the status becomes `REQUESTED`. Refusals: `organisations.errors.verification-pending`
@@ -1364,13 +1331,6 @@ type Mutation {
   on `documents.<i>`; throttled.
   """
   requestVerification(documents: [String!]! @constraint(minItems: 1, maxItems: 5), slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
-  """
-  Replaces the password with the link's token (`/reset-password?token=`): every
-  session of the account ends and the address counts as proved. Opens no
-  session. Public, counted per address. Refusals: `accounts.errors.link-invalid`
-  (400, `token`), `accounts.errors.password-too-short` (400, `password`).
-  """
-  resetPassword(password: String! @constraint(minLength: 8, maxLength: 128), token: String! @constraint(minLength: 8, maxLength: 200)): Boolean!
   """Lifts a suspension. Moderators only."""
   restoreAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
   """
@@ -1412,29 +1372,6 @@ type Mutation {
   `organisations.errors.no-location` (409) when turning it on.
   """
   setSafePlace(safe: Boolean!, slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
-  """
-  Checks the password and opens the session. An address not yet proved signs in:
-  it cannot declare or claim until it is (`accounts.errors.email-not-verified`).
-  `DISPLAY_NAME_REQUIRED` for an account that has no name. Public, counted per
-  address and per e-mail. Refusals: `accounts.errors.credentials-invalid` (401:
-  one answer for an unknown address, an account with no password and a wrong
-  password), `accounts.errors.suspended` (403), `throttle.errors.too-many` (429).
-  """
-  signInWithPassword(email: EmailAddress!, password: String! @constraint(minLength: 1, maxLength: 128)): SignInResult!
-  """
-  Ends the session the request signed in with; false when it has none. Needs
-  no guard beyond a session.
-  """
-  signOut: Boolean!
-  """
-  Creates an account from an e-mail address and a name, with no password, and
-  mails the link that proves the address; the person chooses a password when
-  they follow it (`verifyEmail`, `resetPassword`). Opens no session. The
-  answer is `true` whether the address is new or an account holds it (its holder
-  is mailed that somebody tried). Public, counted per address and per e-mail
-  (budgets of its own), failing closed. Refusals: `throttle.errors.too-many` (429).
-  """
-  signUpWithEmail(displayName: String! @constraint(minLength: 1, maxLength: 60, pattern: "\\S"), email: EmailAddress!): Boolean!
   """
   Subscribes the browser to Web Push; an endpoint belongs to one account (the
   last to subscribe), and ten browsers at most are kept per account. 503
@@ -1489,7 +1426,8 @@ type Mutation {
   updateOrganisation(input: UpdateOrganisationInput!, slug: String! @constraint(minLength: 2, maxLength: 63), version: Int!): Organisation!
   """
   Changes the signed-in account's own profile. Needs a signed-in, unsuspended
-  account.
+  account. Signing in, signing out, passwords and e-mail proofs are Clavix's,
+  not this API's.
   """
   updateProfile(input: UpdateProfileInput!): Account!
   """
@@ -1507,17 +1445,6 @@ type Mutation {
   updateSafePlace(id: ID!, input: SafePlaceInput!, version: Int): SafePlace!
   """Saves the settings given (and the language) and returns them all."""
   updateSettings(input: UpdateSettingsInput!): Settings!
-  """
-  Proves the address the link (`/verify-email?token=`) was mailed to. Public,
-  counted per address; call it from a POST, never from the GET of the link.
-  The link is the address's first proof: what somebody set on the account
-  before (password, second factor) is dropped and every session ends, so a
-  squatter of the address is shut out. The account then has no password:
-  `passwordResetRequired` is `true` and `passwordToken` lets the page ask for
-  one inline (`resetPassword`).
-  Refusals: `accounts.errors.link-invalid` (400, `token`).
-  """
-  verifyEmail(token: String! @constraint(minLength: 8, maxLength: 200)): VerifyEmailResult!
   """
   Takes the viewer's waiting claim back; another account's or an unknown id is `claims.errors.claim-not-found` (404), a decided one `claims.errors.not-pending` (409).
   """
@@ -2413,61 +2340,6 @@ type Settings {
   pushPreviews: Boolean!
 }
 
-"""How a sign-in code reaches its holder (spec §5.1)."""
-enum SignInChannel {
-  """
-  An e-mail to the account's verified address. Not served yet
-  (`accounts.errors.channel-unavailable`, 400).
-  """
-  EMAIL
-  """A text message to the phone number."""
-  SMS
-}
-
-"""
-What `requestSignInCode` answers, the same for a number an account holds, one
-nobody holds and a suspended account's. The code itself is never returned.
-"""
-type SignInCodeSent {
-  """
-  The secret the code is checked against, opaque: keep it with the visitor
-  (the BFF's own cookie, never a URL, never a log) and send it back with the
-  code. A new request makes the previous challenge useless.
-  """
-  challenge: String!
-  channel: SignInChannel!
-  """When the code stops working, 10 minutes after the request."""
-  expiresAt: DateTime!
-  """
-  Seconds before a new code should be asked (a hint: the limits are the server's).
-  """
-  resendAfter: Int!
-}
-
-"""
-The session a sign-in opened. The BFF keeps `token` in its own cookie and sends
-it as `Authorization: Bearer` after.
-"""
-type SignInResult {
-  """When the session ends, unless the account keeps using it (it renews)."""
-  expiresAt: DateTime!
-  status: SignInStatus!
-  """The session's bearer token, shown once."""
-  token: String!
-}
-
-"""What `confirmSignInCode` opened."""
-enum SignInStatus {
-  """
-  The session is open but the account has no display name yet (a first
-  sign-in that gave none): call `updateProfile` with one. The code is spent: a
-  second `confirmSignInCode` with it is `accounts.errors.code-expired`.
-  """
-  DISPLAY_NAME_REQUIRED
-  """The session is open and the account is named."""
-  SIGNED_IN
-}
-
 """
 The direction of a sort. ASC is the order the sorted field documents as its
 own; DESC is its exact reverse, ties included.
@@ -2609,28 +2481,6 @@ enum VerificationStatus {
   VERIFIED
 }
 
-"""What `verifyEmail` did."""
-type VerifyEmailResult {
-  """
-  The verified address, set only with `passwordToken`, so the page signs in
-  after the password is chosen without asking for it again. The holder of the
-  link owns the mailbox.
-  """
-  email: EmailAddress
-  """
-  The account holds no password: the page asks for one (`passwordToken`).
-  """
-  passwordResetRequired: Boolean!
-  """
-  A fresh single-use, short-lived token to choose the password now, inline:
-  call `resetPassword(passwordToken, password)`, then `signInWithPassword`.
-  `null` when the account already holds a password.
-  """
-  passwordToken: String
-  """The address is proved."""
-  verified: Boolean!
-}
-
 """The signed-in caller: their account, and what they hold."""
 type Viewer {
   account: Account!
@@ -2638,7 +2488,7 @@ type Viewer {
   organisations: [OrganisationMembership!]! @listSize(assumedSize: 20)
   """The platform roles, `USER` first."""
   roles: [PlatformRole!]! @listSize(assumedSize: 3)
-  """When the request's session ends, after any renewal."""
+  """When the request's access token expires."""
   sessionExpiresAt: DateTime
   """The account's notification settings."""
   settings: Settings!

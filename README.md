@@ -12,21 +12,16 @@ the UI generates its client from.
 
 ## What is here (slice `skeleton`)
 
-- janus accounts identified by e-mail and password (phone is an optional profile field), organisations as janus tenants, roles and guards
-  (`src/auth`), the `viewer` query;
+- identity is Clavix's: the API verifies its access tokens (`@softistx/alxia-clavix`) and keeps the app's `accounts` rows keyed by
+  `sub`; organisations as janus tenants (relations only), roles and guards (`src/auth`), the `viewer` query, Clavix's user webhooks;
 - organisations: `createOrganisation`, `inviteMember` (by verified e-mail), `acceptMembership`,
   `setMemberRole`, `removeMember`, the last administrator protected;
-- e-mail sign-up (no password, chosen at the verify link) and sign-in: `signUpWithEmail`, `signInWithPassword`, `verifyEmail`,
-  `requestEmailVerification`, `requestPasswordReset`, `resetPassword` (links mailed through bumail);
-  declaring and claiming need a phone (`updateProfile`) and a verified address;
-- the legacy phone sign-in: `requestSignInCode` (a six-digit code by SMS through the `SmsSender` port, the
-  log adapter in development, Africa's Talking in production), `confirmSignInCode` (10 minutes, 5
-  attempts; for accounts that hold a phone), `signOut` and `updateProfile`, throttled per address and per
-  number and failing closed;
+- declaring and claiming need a phone (`updateProfile`) and a verified address (the token's `email_verified`);
+- `updateProfile` and `signOut`'s successor: sign-out is Clavix's;
 - the error inventory with its French and English messages, `Query.errorCatalogue`;
 - `bun run admin:create <email>`, the Dockerfile, the local and deploy compose files.
 
-Not here yet: SMS (a phone is not verified), Google sign-in.
+Not here yet: SMS (a phone is not verified).
 
 ## Run it
 

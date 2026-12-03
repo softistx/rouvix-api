@@ -101,6 +101,16 @@ x-api-env: &api-env
   # The geocoding provider's usage policy wants an identifying User-Agent with
   # a contact: set it in deploy/.env.
   GEOCODER_USER_AGENT: ${GEOCODER_USER_AGENT:?}
+  # Identity is Clavix's: the API verifies its access tokens (JWKS of the
+  # issuer) and talks to it as a machine client. The two secrets are files
+  # (mode 0600, mounted read-only below), never variables.
+  CLAVIX_ISSUER: ${CLAVIX_ISSUER:-https://rouvix.clavixid.com}
+  CLAVIX_AUDIENCE: ${CLAVIX_AUDIENCE:-https://rouvix.softistx.com/}
+  CLAVIX_API_ORIGIN: ${CLAVIX_API_ORIGIN:-https://rouvix.softistx.com}
+  CLAVIX_SCOPE: ${CLAVIX_SCOPE:-rouvix:api}
+  CLAVIX_MACHINE_CLIENT_ID: ${CLAVIX_MACHINE_CLIENT_ID:-rouvix-machine}
+  CLAVIX_MACHINE_SECRET_FILE: /run/secrets/rouvix-machine-client
+  CLAVIX_WEBHOOK_SECRET_FILE: /run/secrets/rouvix-webhook-secret
   # The private bucket of the photos, behind the s3 service on `internal`: only
   # the API reaches it (the media routes), nothing is signed for a browser.
   S3_ENDPOINT: http://rouvix-s3:8333
@@ -391,6 +401,9 @@ services:
     environment:
       <<: *api-env
       MONGO_URI: mongodb://${MONGO_MIGRATE_USER:-rx_migrate}:${MONGO_MIGRATE_PASSWORD:?}@rouvix-mongo:27017/${MONGO_DATABASE:-rouvix}?replicaSet=rs0&authSource=admin
+    volumes:
+      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-machine-client:/run/secrets/rouvix-machine-client:ro
+      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-webhook-secret:/run/secrets/rouvix-webhook-secret:ro
     command:
       [
         "sh",
@@ -423,5 +436,7 @@ services:
       BUMAIL_KEY_FILE: /run/secrets/bumail-key
     volumes:
       - ./secrets/bumail-key:/run/secrets/bumail-key:ro
+      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-machine-client:/run/secrets/rouvix-machine-client:ro
+      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-webhook-secret:/run/secrets/rouvix-webhook-secret:ro
     # The image's own HEALTHCHECK (bash, a request on /ready every 30 s) stands:
     # nothing to run per check but the shell.

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
+import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
 
 // Through the REAL janus: the sessions are opened by janus's own
@@ -177,10 +177,11 @@ describe("the slice's flow", () => {
   });
 
   test("an unproved e-mail creates no organisation and invites nobody", async () => {
-    const account = await accountOf(kit, fakeE164(7), "Unproved", false);
-    if (account === null) throw new Error("expected an account");
-    const session = await kit.auth.accounts.signInProven(account);
-    if (session.status !== "signedIn") throw new Error("expected a session");
+    const session = await signedIn(kit, {
+      phone: fakeE164(7),
+      name: "Unproved",
+      verified: false,
+    });
     const created = await kit
       .client(session.token)
       .query(CREATE_ORGANISATION_MUTATION, {

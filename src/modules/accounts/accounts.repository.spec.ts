@@ -1,0 +1,36 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { type AuthApp, authApp } from "~/auth";
+import { clearDatabase } from "~/db";
+
+let kit: AuthApp;
+beforeEach(async () => {
+  await clearDatabase();
+  kit = authApp();
+});
+
+const claims = { email: "Who@Rouvix.test", name: "Who", locale: "fr" as const };
+
+describe("AccountsRepository", () => {
+  test("upsertFromClaims makes the row once and never overwrites it", async () => {
+    const sub = crypto.randomUUID();
+    const first = await kit.auth.accounts.upsertFromClaims(sub, claims);
+    const again = await kit.auth.accounts.upsertFromClaims(sub, {
+      ...claims,
+      name: "Other",
+    });
+    expect(first.email).toBe("who@rouvix.test");
+    expect(again.name).toBe("Who");
+    expect(await kit.auth.accounts.count()).toBe(1);
+  });
+
+  test("findByEmail ignores case and update answers null for an erased id", async () => {
+    const sub = crypto.randomUUID();
+    await kit.auth.accounts.upsertFromClaims(sub, claims);
+    expect((await kit.auth.accounts.findByEmail("WHO@rouvix.test"))?.id).toBe(
+      sub,
+    );
+    await kit.auth.accounts.delete(sub);
+    expect(await kit.auth.accounts.find(sub)).toBeNull();
+    expect(await kit.auth.accounts.update(sub, { name: "x" })).toBeNull();
+  });
+});

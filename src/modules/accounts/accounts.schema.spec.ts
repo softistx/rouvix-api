@@ -7,7 +7,6 @@ import {
   isObjectType,
 } from "graphql";
 import { schema } from "@/http/schema";
-import { PASSWORD_MIN_LENGTH } from "./accounts.utils";
 
 // The leak spec of spec §8: no resolver returns a phone number to anyone but
 // its holder, and the schema is where that is decided. The one field that
@@ -105,53 +104,22 @@ describe("phone numbers in the schema", () => {
   });
 });
 
-describe("the password policy", () => {
-  test("the SDL minimum of every password input is the one the account is held to", async () => {
-    const sdl = await Bun.file(`${import.meta.dir}/accounts.graphqls`).text();
-    const minimums = [
-      ...sdl.matchAll(
-        /password: String! @constraint\(minLength: (\d+), maxLength: 128/g,
-      ),
-    ].map((found) => Number(found[1]));
-    // resetPassword sets the password (sign-up takes none); signInWithPassword
-    // accepts any length.
-    expect(minimums.filter((min) => min > 1)).toEqual([PASSWORD_MIN_LENGTH]);
-  });
-});
-
-describe("the sign-in", () => {
-  test("a code is asked and checked, and the answer to the request carries the challenge, never the code", () => {
-    const sent = schema.getType("SignInCodeSent") as GraphQLObjectType;
-    expect(Object.keys(sent.getFields()).sort()).toEqual([
-      "challenge",
-      "channel",
-      "expiresAt",
-      "resendAfter",
-    ]);
-  });
-
-  test("the sign-in answers name no account and no phone", () => {
-    const result = schema.getType("SignInResult") as GraphQLObjectType;
-    expect(Object.keys(result.getFields()).sort()).toEqual([
-      "expiresAt",
-      "status",
-      "token",
-    ]);
-  });
-
-  test("its operations are public mutations but `signOut` and `updateProfile`", () => {
+describe("the sign-in is Clavix's", () => {
+  test("the API has no operation that signs in, signs out or holds a password", () => {
     const mutation = schema.getMutationType() as GraphQLObjectType;
-    const fields = mutation.getFields();
+    expect(Object.keys(mutation.getFields())).toContain("updateProfile");
     for (const name of [
       "requestSignInCode",
       "confirmSignInCode",
       "signOut",
-      "updateProfile",
+      "signUpWithEmail",
+      "signInWithPassword",
+      "requestEmailVerification",
+      "verifyEmail",
+      "requestPasswordReset",
+      "resetPassword",
     ]) {
-      expect(fields[name]).toBeDefined();
+      expect(mutation.getFields()[name]).toBeUndefined();
     }
-    expect(fields["confirmSignInCode"]?.args.map((a) => a.name).sort()).toEqual(
-      ["challenge", "code", "displayName", "phone"],
-    );
   });
 });

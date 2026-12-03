@@ -6,17 +6,6 @@ import type { ThrottleScope } from "./throttle";
 // Every scope counted by the same `consume`.
 const everyScope = (consume: (...args: unknown[]) => Promise<never>) => ({
   "visitor-read": { consume },
-  "sign-in-phone": { consume },
-  "sign-in-client": { consume },
-  "sign-in-confirm": { consume },
-  "sign-in-confirm-phone": { consume },
-  "credentials-client": { consume },
-  "credentials-email": { consume },
-  "sign-up-client": { consume },
-  "sign-up-email": { consume },
-  "reset-client": { consume },
-  "reset-email": { consume },
-  "token-client": { consume },
   "alert-write": { consume },
   "claim-write": { consume },
   "message-write": { consume },
@@ -114,53 +103,8 @@ describe("the visitor read limit", () => {
   });
 });
 
-describe("the sign-in limits", () => {
-  test("a code asked for a number: 6 an hour, 3 at once; by an address: 20 an hour, 8 at once", () => {
-    expect(limits["sign-in-phone"]).toMatchObject({
-      limit: 6,
-      per: 3_600_000,
-      burst: 3,
-    });
-    expect(limits["sign-in-client"]).toMatchObject({
-      limit: 20,
-      per: 3_600_000,
-      burst: 8,
-    });
-    expect(limits["sign-in-confirm"]).toMatchObject({
-      limit: 60,
-      per: 900_000,
-      burst: 20,
-    });
-    expect(limits["sign-in-confirm-phone"]).toMatchObject({
-      limit: 30,
-      per: 900_000,
-      burst: 10,
-    });
-    expect(limits["credentials-client"]).toMatchObject({
-      limit: 30,
-      per: 900_000,
-      burst: 10,
-    });
-    expect(limits["credentials-email"]).toMatchObject({
-      limit: 10,
-      per: 900_000,
-      burst: 5,
-    });
-    for (const scope of ["sign-up-email", "reset-email"] as const) {
-      expect(limits[scope]).toMatchObject({ limit: 5, per: 900_000, burst: 3 });
-    }
-    for (const scope of ["sign-up-client", "reset-client"] as const) {
-      expect(limits[scope]).toMatchObject({
-        limit: 30,
-        per: 900_000,
-        burst: 10,
-      });
-    }
-    expect(limits["token-client"]).toMatchObject({
-      limit: 30,
-      per: 900_000,
-      burst: 10,
-    });
+describe("the write limits", () => {
+  test("the writes are bounded per account", () => {
     expect(limits["alert-write"]).toMatchObject({
       limit: 20,
       per: 86_400_000,
@@ -205,17 +149,6 @@ describe("the sign-in limits", () => {
 
   test("a counter that fails or times out refuses the call (fail closed), the wait given", async () => {
     for (const scope of [
-      "sign-in-phone",
-      "sign-in-client",
-      "sign-in-confirm",
-      "sign-in-confirm-phone",
-      "credentials-client",
-      "credentials-email",
-      "sign-up-client",
-      "sign-up-email",
-      "reset-client",
-      "reset-email",
-      "token-client",
       "alert-write",
       "claim-write",
       "message-write",
@@ -245,9 +178,7 @@ describe("the sign-in limits", () => {
       }),
       { log: (line) => lines.push(line) },
     );
-    await throttle.take("sign-in-phone", "a-phone-hash");
-    expect(lines).toEqual([
-      "throttle closed: sign-in-phone not counted (Error)",
-    ]);
+    await throttle.take("claim-write", "an-account");
+    expect(lines).toEqual(["throttle closed: claim-write not counted (Error)"]);
   });
 });

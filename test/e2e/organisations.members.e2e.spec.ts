@@ -220,7 +220,7 @@ describe("a suspended account", () => {
     const account = await accountOf(kit, fakeE164(1));
     if (account === null) throw new Error("no account");
     await kit.auth.accounts.update(account, {
-      suspendedAt: new Date().toISOString(),
+      suspendedAt: new Date(),
     });
     const as = kit.client(admin.token);
     const created = await as.query(CREATE_ORGANISATION_MUTATION, {

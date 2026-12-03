@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
 import { signedIn } from "~/fixtures";
-import { janusAccess, janusViewer, PLATFORM, viewerOf } from "./access";
+import { janusAccess, PLATFORM, viewerOf } from "./access";
 
 let kit: AuthApp;
 beforeEach(async () => {
@@ -79,34 +79,5 @@ describe("janusAccess moderators", () => {
     await access.setModerator(person.account, false);
     expect(await access.moderators()).toEqual([]);
     expect(await access.isStaff(viewerOf(person.account))).toBe(false);
-  });
-});
-
-describe("janusViewer", () => {
-  test("reads the account from the bearer token, and none without one", async () => {
-    const { account, token } = await signedIn(kit);
-    const read = janusViewer(kit.auth);
-    const bearer = new Request("http://localhost/graphql", {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(await read(bearer)).toMatchObject({
-      id: account.id,
-      phone: account.phone,
-      suspendedAt: null,
-    });
-    expect(await read(new Request("http://localhost/graphql"))).toBeNull();
-  });
-
-  test("carries the suspension date of a suspended account", async () => {
-    const { account, token } = await signedIn(kit);
-    await kit.auth.accounts.update(account, {
-      suspendedAt: "2026-11-25T10:00:00.000Z",
-    });
-    const viewer = await janusViewer(kit.auth)(
-      new Request("http://localhost/graphql", {
-        headers: { authorization: `Bearer ${token}` },
-      }),
-    );
-    expect(viewer?.suspendedAt?.toISOString()).toBe("2026-11-25T10:00:00.000Z");
   });
 });

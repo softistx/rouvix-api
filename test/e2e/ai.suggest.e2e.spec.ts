@@ -58,7 +58,7 @@ describe("suggestFromPhoto", () => {
     const { token, account } = await signedIn(kit);
     const key = await photoOf(kit, token);
     await kit.auth.accounts.update(account, {
-      suspendedAt: "2026-11-25T10:00:00.000Z",
+      suspendedAt: new Date("2026-11-25T10:00:00.000Z"),
     });
     const result = await suggest(token, key);
     expect(codeOf(result)).toBe("accounts.errors.suspended");

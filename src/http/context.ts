@@ -1,4 +1,5 @@
 import { alxia, defineMiddleware, trustProxy } from "@softistx/alxia";
+import type { ClavixResource } from "@softistx/alxia-clavix";
 import type { GraphQLContext } from "@softistx/alxia-graphql";
 import { StoreFailure } from "@softistx/janus";
 import {
@@ -28,8 +29,11 @@ export interface BaseOptions {
   // Set, ctx.ip is the left-most X-Forwarded-For of a request that carries it,
   // else the peer's address, and `trusted` is not used.
   proxySecret?: string | undefined;
-  // Who the request is from, and what they may do: src/app.ts wires janus's;
-  // without them, anonymous and nothing. A spec gives its own.
+  // The Clavix resource that reads the viewer of /graphql and /media
+  // (src/config/clavix.ts): the account of a verified access token.
+  clavix?: ClavixResource<Viewer>;
+  // Who the request is from without Clavix: a spec's own; without it nor
+  // `clavix`, anonymous. What a guard may do is `access`, src/app.ts wires janus's.
   resolveViewer?: ResolveViewer;
   access?: Access;
   // How a guard finds an organisation by its slug.
@@ -46,6 +50,7 @@ export function createBase(options: BaseOptions) {
   const {
     trusted,
     proxySecret,
+    clavix,
     resolveViewer = anonymous,
     access = denyAll,
     organisations,
@@ -70,6 +75,7 @@ export function createBase(options: BaseOptions) {
     }
     return next({ viewer });
   });
+  const viewerStep = clavix ? clavix.viewer : viewerOf;
   return alxia({
     ...(proxySecret !== undefined && {
       ip: clientIp({ secret: proxySecret }),
@@ -79,7 +85,7 @@ export function createBase(options: BaseOptions) {
   })
     .decorate({ env, access, organisations, throttle })
     .use(i18n)
-    .use(viewerOf);
+    .use(viewerStep);
 }
 
 export type Base = ReturnType<typeof createBase>;

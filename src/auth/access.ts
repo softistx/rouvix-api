@@ -1,8 +1,9 @@
 import type { ObjectId } from "mongodb";
+import type { AccountUser } from "@/modules/accounts/accounts.repository";
 import { countryOf } from "@/modules/accounts/accounts.utils";
 import type { AccountType, Auth } from "./auth";
 
-// Who sends the request: the signed-in janus account, or null. `id` is the
+// Who sends the request: the account of the verified Clavix token, or null. `id` is the
 // account's id, a UUIDv7, which every write stamps as its actor. `phone` is
 // the account's own: it never leaves the API but to its holder.
 export interface Viewer {
@@ -13,8 +14,8 @@ export interface Viewer {
   // The profile's phone (or the legacy sign-in number), null until given: it
   // is required only to declare or claim.
   phone: string | null;
-  // The number janus proved by a code sent to it (a legacy phone-code
-  // account), null otherwise. `phone` above is a display value, a claim the
+  // The number a legacy phone-code account proved (carried over from janus),
+  // null otherwise. `phone` above is a display value, a claim the
   // holder typed: no security check reads it, only this one.
   provenPhone: string | null;
   locale: "fr" | "en";
@@ -26,11 +27,9 @@ export interface Viewer {
   email: string;
   emailVerified: boolean;
   createdAt: Date;
-  // When the request's session ends, after any renewal this request made; null
-  // when no session was read (a fake in a spec).
+  // When the request's access token ends (its `exp`); null when no token was
+  // read (a fake in a spec).
   sessionExpiresAt?: Date | null;
-  // The session the request signed in with, for `signOut`; absent in a fake.
-  sessionId?: string;
 }
 
 // What a viewer may do, from janus's relations: `platform:main` holds the
@@ -113,51 +112,29 @@ export function janusAccess(auth: Pick<Auth, "permissions">): Access {
   };
 }
 
-// A janus account as the API's viewer, with the session it signed in with.
+// An account row as the API's viewer: what the token proved (`emailVerified`,
+// the `exp` that ends the session) beside the app's profile. A suspension by
+// moderation or one Clavix set (`user.disabled`) both read as `suspendedAt`.
 export const viewerOf = (
-  user: {
-    id: string;
-    type: AccountType;
-    name: string | null;
-    phone?: string | undefined;
-    contactPhone: string | null;
-    locale: "fr" | "en";
-    countryCode: string | null;
-    trustScore: number;
-    finderBadge: boolean;
-    suspendedAt: string | null;
-    email: string;
-    emailVerified: boolean;
-    createdAt: Date;
-  },
-  session?: { id: string; expiresAt: Date },
+  user: AccountUser,
+  token?: { emailVerified: boolean; expiresAt: Date },
 ): Viewer => ({
   id: user.id,
   type: user.type,
   name: user.name,
-  phone: user.contactPhone ?? user.phone ?? null,
-  provenPhone: user.phone ?? null,
+  phone: user.contactPhone ?? user.provenPhone,
+  provenPhone: user.provenPhone,
   locale: user.locale,
-  // Set by the first sign-in; the number's own country meanwhile.
+  // Set by the profile; the number's own country meanwhile.
   countryCode:
     user.countryCode ??
-    countryOf(user.contactPhone ?? user.phone ?? "") ??
+    countryOf(user.contactPhone ?? user.provenPhone ?? "") ??
     "CM",
   trustScore: user.trustScore,
   finderBadge: user.finderBadge,
-  suspendedAt: user.suspendedAt === null ? null : new Date(user.suspendedAt),
+  suspendedAt: user.suspendedAt ?? user.disabledAt,
   email: user.email,
-  emailVerified: user.emailVerified,
+  emailVerified: token?.emailVerified ?? user.emailVerified,
   createdAt: user.createdAt,
-  sessionExpiresAt: session?.expiresAt ?? null,
-  ...(session && { sessionId: session.id }),
+  sessionExpiresAt: token?.expiresAt ?? null,
 });
-
-// The viewer janus authenticates: `Authorization: Bearer`, then
-// `X-Session-Token`, then the session cookie: the first one present wins.
-export function janusViewer(auth: Pick<Auth, "accounts">): ResolveViewer {
-  return async (request) => {
-    const current = await auth.accounts.authenticate(request);
-    return current && viewerOf(current.user, current.session);
-  };
-}

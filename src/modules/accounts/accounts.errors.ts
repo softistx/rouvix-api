@@ -1,16 +1,5 @@
-import {
-  CredentialError,
-  JanusError,
-  MailThrottledError,
-  StoreFailure,
-  TokenError,
-  UserInactiveError,
-  UserInvalidError,
-} from "@softistx/janus";
 import { defineCodes } from "@/i18n/define-codes";
 import { fail } from "@/shared/errors";
-import { tooMany } from "@/throttle/throttle.errors";
-import { PASSWORD_MIN_LENGTH } from "./accounts.utils";
 
 // The codes the module answers with (`accounts.errors.<slug>`): the inventory
 // `ErrorCode` (src/i18n/codes.ts) gathers. Their messages are translations in
@@ -102,43 +91,3 @@ export const passwordTooShort = (minLength: number) =>
 // address the account left. One answer for all: ask for a new link.
 export const linkInvalid = () =>
   fail("accounts.errors.link-invalid", { status: 400, field: "token" });
-
-// What janus refuses a password sign-in, a sign-up, a reset or a verification
-// with, as the API's refusal; anything else is rethrown. A throttled sign-in is
-// the 429 of the throttle, a password under the policy says how long it must
-// be, a dead link says so, and every other refusal of a password is the one
-// `credentials-invalid`.
-export function fromCredentials(error: unknown): unknown {
-  if (error instanceof MailThrottledError)
-    return tooMany(error.retryAfter ?? 60);
-  if (error instanceof UserInactiveError) return suspended();
-  if (error instanceof StoreFailure || !(error instanceof JanusError)) {
-    return error;
-  }
-  if (error instanceof CredentialError) {
-    if (error.code === "PASSWORD_TOO_SHORT")
-      return passwordTooShort(PASSWORD_MIN_LENGTH);
-    if (error.retryAfter !== undefined) return tooMany(error.retryAfter);
-    return credentialsInvalid();
-  }
-  if (error instanceof TokenError) return linkInvalid();
-  return credentialsInvalid();
-}
-
-// What janus refuses a code request or its confirmation with, as the API's
-// refusal; anything else is rethrown (a `StoreFailure` is the 503 of the
-// transport). A refusal of a wrong code and of a gone one are the two a
-// visitor can act on; every other one of janus's means "ask a new code".
-export function fromJanus(error: unknown): unknown {
-  if (error instanceof MailThrottledError)
-    return tooMany(error.retryAfter ?? 60);
-  if (error instanceof UserInvalidError) return invalidPhone();
-  if (error instanceof UserInactiveError) return suspended();
-  if (error instanceof StoreFailure || !(error instanceof JanusError)) {
-    return error;
-  }
-  if (error instanceof TokenError && error.code === "CODE_INVALID") {
-    return codeInvalid(error.attemptsLeft ?? 0);
-  }
-  return codeExpired();
-}

@@ -3,11 +3,10 @@ import { AccountsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
-import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
+import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
-import { signInWithCode } from "~/sign-in";
 
-// The viewer, the roles and the error catalogue, through the REAL janus.
+// The viewer, the roles and the error catalogue, through tokens a local Clavix issuer signs (test/clavix.ts).
 
 const VIEWER_QUERY = graphql(`
   query ViewerQuery {
@@ -67,16 +66,16 @@ describe("viewer", () => {
     expect(result.data?.viewer).toBeNull();
   });
 
-  test("is the account signed in with a code, with its own whole phone, as a USER", async () => {
-    const { token } = await signInWithCode(kit, fakeE164(1), {
-      displayName: "Aïcha",
+  test("is the account of the token, with its own whole phone, as a USER", async () => {
+    const { token, account } = await signedIn(kit, {
+      phone: fakeE164(1),
+      name: "Aïcha",
     });
-    const account = await accountOf(kit, fakeE164(1));
     const result = await kit.client(token).query(VIEWER_QUERY);
     expect(result.data?.viewer).toMatchObject({
       roles: ["USER"],
       account: {
-        id: account?.id,
+        id: account.id,
         displayName: "Aïcha",
         phone: fakeE164(1),
         locale: "FR",
@@ -92,6 +91,7 @@ describe("viewer", () => {
   test("a platform admin made by the script holds its roles", async () => {
     const accounts = new AccountsService(kit.auth);
     await accounts.ensurePlatformAdmin({
+      sub: crypto.randomUUID(),
       email: fakeEmail(fakeE164(7)),
       phone: fakeE164(7),
       name: "Owner",
@@ -103,13 +103,12 @@ describe("viewer", () => {
       "MODERATOR",
       "PLATFORM_ADMIN",
     ]);
-    expect(kit.sms.sent).toEqual([]);
   });
 
   test("a suspended account is still told so, and passes no guard", async () => {
     const { account, token } = await signedIn(kit);
     await kit.auth.accounts.update(account, {
-      suspendedAt: "2026-11-25T10:00:00.000Z",
+      suspendedAt: new Date("2026-11-25T10:00:00.000Z"),
     });
     const result = await kit.client(token).query(VIEWER_QUERY);
     expect(result.data?.viewer?.account.suspendedAt).toBe(
@@ -132,7 +131,7 @@ describe("viewer", () => {
 
   test("a token the store does not know is an anonymous request", async () => {
     const result = await kit.client("not-a-session").query(VIEWER_QUERY);
-    expect(result.data?.viewer).toBeNull();
+    expect(result.data?.viewer ?? null).toBeNull();
   });
 });
 

@@ -11,7 +11,10 @@ describe("probes", () => {
   });
 
   test("/ready answers 200 once MongoDB answers and the catalogues are loaded", async () => {
-    const response = await call("/ready");
+    const response = await call(
+      "/ready",
+      createApp({ resolveViewer: async () => null }),
+    );
     expect(response.status).toBe(200);
   });
 

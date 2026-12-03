@@ -2,10 +2,12 @@ import { health } from "@softistx/alxia";
 import { graphql } from "@softistx/alxia-graphql";
 import type { MediaBucket } from "@softistx/alxia-media";
 import type { Mailer } from "@softistx/mail";
-import { janusAccess, janusViewer } from "./auth/access";
+import { janusAccess } from "./auth/access";
 import type { Auth } from "./auth/auth";
 import { serverDescriber, serverEmbedder } from "./config/ai";
 import { serverAuth } from "./config/auth";
+import { clavixViewer } from "./config/clavix";
+import { clavixWebhookPlugin } from "./config/clavix-webhooks";
 import { mongo } from "./config/db";
 import { env } from "./config/env";
 import { serverGeocoder } from "./config/geocoder";
@@ -61,10 +63,12 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   catalogues?: () => boolean;
   now?: Now;
   onUnexpected?: ReportUnexpected;
+  // Clavix's user webhooks; a spec gives its own secret and stores.
+  webhooks?: ReturnType<typeof clavixWebhookPlugin>;
 };
 
 // The app's entry point, where the ports are defaulted to the server's own
-// (janus for the viewer and its access, the SMS adapter and the mailer chosen
+// (Clavix for the viewer, janus's relations for its access, the SMS adapter and the mailer chosen
 // by the environment, the local OCR, blur and vault of the ID documents, Claude's
 // describer and the local embedder) so a
 // spec injects only what it fakes. Everything below receives them explicitly.
@@ -90,6 +94,10 @@ export function createApp(options: AppOptions = {}) {
   const cataloguesReady = options.catalogues ?? cataloguesLoaded;
   const now = options.now ?? (() => new Date());
   const access = options.access ?? janusAccess(auth);
+  // The viewer is the account of a Clavix access token; a spec's own
+  // `resolveViewer` takes its place.
+  const clavix =
+    options.clavix ?? (options.resolveViewer ? undefined : clavixViewer(auth));
   const audit = new AuditLog(mongo, now);
   const deps = {
     mongo,
@@ -134,14 +142,16 @@ export function createApp(options: AppOptions = {}) {
     : undefined;
   let retention: Awaited<ReturnType<typeof startRetention>> | undefined;
   return createBase({
-    resolveViewer: options.resolveViewer ?? janusViewer(auth),
+    ...(clavix && { clavix }),
+    ...(options.resolveViewer && { resolveViewer: options.resolveViewer }),
     access,
     organisations: options.organisations ?? organisationDirectory(mongo),
     throttle: options.throttle ?? serverThrottle(),
     trusted: env.TRUSTED_PROXIES,
     proxySecret: options.proxySecret ?? env.PROXY_SECRET,
   })
-    .plugin(probes(cataloguesReady))
+    .plugin(probes(cataloguesReady, clavix?.ready))
+    .plugin(options.webhooks ?? clavixWebhookPlugin(auth))
     .use("/graphql", noStoreMiddleware)
     .plugin((app) => graphql(app, graphqlOptions(deps, options.onUnexpected)))
     .plugin(mediaApp({ mongo, access, now, audit }, media))
@@ -158,7 +168,10 @@ export function createApp(options: AppOptions = {}) {
 // /health says the process is up; /ready says it can serve: MongoDB answers a
 // ping within a second, Redis too where it is configured, and the catalogues
 // have loaded. 503 until then.
-function probes(cataloguesReady: () => boolean) {
+function probes(
+  cataloguesReady: () => boolean,
+  clavixReady: (() => Promise<boolean>) | undefined,
+) {
   return health({
     checks: {
       mongo: async () =>
@@ -168,6 +181,7 @@ function probes(cataloguesReady: () => boolean) {
       redis: async () =>
         redis === undefined || (await redis.ping({ timeoutMs: 1_000 })).ok,
       catalogues: async () => cataloguesReady(),
+      clavix: async () => clavixReady === undefined || (await clavixReady()),
     },
   });
 }

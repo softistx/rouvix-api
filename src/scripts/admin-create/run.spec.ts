@@ -8,6 +8,15 @@ import { adminCreate } from "./run";
 let kit: AuthApp;
 let accounts: AccountsService;
 let lines: string[];
+// The machine client of Clavix: one stable `sub` per address.
+const subs = new Map<string, string>();
+const machine = {
+  ensureUserByEmail: async ({ email }: { email: string }) => {
+    const sub = subs.get(email) ?? crypto.randomUUID();
+    subs.set(email, sub);
+    return { sub };
+  },
+};
 const log = (line: string) => lines.push(line);
 
 beforeEach(async () => {
@@ -23,6 +32,7 @@ describe("adminCreate", () => {
       await adminCreate(
         ["admin@rouvix.test", "--phone", "+237 6 00 00 00 01"],
         accounts,
+        machine,
         log,
       ),
     ).toBe(0);
@@ -32,18 +42,19 @@ describe("adminCreate", () => {
     if (account === null) return;
     expect(account).toMatchObject({ contactPhone: "+237600000001" });
     expect(await accounts.roles(viewerOf(account))).toContain("PLATFORM_ADMIN");
-    expect(kit.sms.sent).toEqual([]);
     expect(kit.mailer.sent).toEqual([]);
   });
 
   test("a second run finds the account and exits 0", async () => {
-    await adminCreate(["admin@rouvix.test"], accounts, log);
-    expect(await adminCreate(["admin@rouvix.test"], accounts, log)).toBe(0);
+    await adminCreate(["admin@rouvix.test"], accounts, machine, log);
+    expect(
+      await adminCreate(["admin@rouvix.test"], accounts, machine, log),
+    ).toBe(0);
     expect(lines[1]).toStartWith("found the account ");
   });
 
   test("bad arguments exit 2 with the usage", async () => {
-    expect(await adminCreate([], accounts, log)).toBe(2);
+    expect(await adminCreate([], accounts, machine, log)).toBe(2);
     expect(lines[0]).toContain("usage: bun run admin:create");
   });
 
@@ -52,6 +63,7 @@ describe("adminCreate", () => {
       await adminCreate(
         ["a@rouvix.test", "--phone", "+33600000078"],
         accounts,
+        machine,
         log,
       ),
     ).toBe(1);

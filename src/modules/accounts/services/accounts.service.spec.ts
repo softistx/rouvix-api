@@ -17,7 +17,9 @@ beforeEach(async () => {
 
 describe("ensurePlatformAdmin", () => {
   test("makes the account and its role, and a second run changes nothing", async () => {
+    const sub = crypto.randomUUID();
     const first = await accounts.ensurePlatformAdmin({
+      sub,
       email: "owner@rouvix.test",
       phone: fakeE164(1),
       name: "Owner",
@@ -30,6 +32,7 @@ describe("ensurePlatformAdmin", () => {
       suspendedAt: null,
     });
     const again = await accounts.ensurePlatformAdmin({
+      sub,
       email: "owner@rouvix.test",
       phone: fakeE164(1),
       name: "Other name",
@@ -43,6 +46,7 @@ describe("ensurePlatformAdmin", () => {
   test("takes the role of an account that already exists", async () => {
     const { account } = await signedIn(kit, { phone: fakeE164(2) });
     await accounts.ensurePlatformAdmin({
+      sub: account.id,
       email: fakeEmail(fakeE164(2)),
       name: "Ignored",
     });
@@ -56,6 +60,7 @@ describe("ensurePlatformAdmin", () => {
   test("a number of an unserved country needs --country, else is refused", async () => {
     const error = await refusal(
       accounts.ensurePlatformAdmin({
+        sub: crypto.randomUUID(),
         email: "fr@rouvix.test",
         phone: "+33600000078",
         name: "Admin",
@@ -63,6 +68,7 @@ describe("ensurePlatformAdmin", () => {
     );
     expect(error.extensions["code"]).toBe("accounts.errors.unknown-country");
     const made = await accounts.ensurePlatformAdmin({
+      sub: crypto.randomUUID(),
       email: "fr@rouvix.test",
       phone: "+33600000078",
       name: "Admin",
@@ -97,9 +103,7 @@ describe("setSuspended", () => {
     const { account } = await signedIn(kit, { phone: fakeE164(2) });
     const at = new Date("2026-12-01T10:00:00Z");
     await accounts.setSuspended(account.id, at);
-    expect((await accounts.find(account.id))?.suspendedAt).toBe(
-      at.toISOString(),
-    );
+    expect((await accounts.find(account.id))?.suspendedAt).toEqual(at);
     await accounts.setSuspended(account.id, null);
     expect((await accounts.find(account.id))?.suspendedAt).toBeNull();
     await accounts.setSuspended("no-such-account", at);

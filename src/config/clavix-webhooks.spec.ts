@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { createHmac } from "node:crypto";
+import { janusAccess, PLATFORM, viewerOf } from "@/auth/access";
+import { type AuthApp, authApp } from "~/auth";
+import { webhookSecret } from "~/clavix";
+import { clearDatabase } from "~/db";
+import { signedIn } from "~/fixtures";
+
+let kit: AuthApp;
+beforeEach(async () => {
+  await clearDatabase();
+  kit = authApp();
+});
+
+// A delivery as Clavix signs it (Standard Webhooks): v1,HMAC-SHA256 of
+// `id.timestamp.body` under the decoded `whsec_` secret.
+const deliver = (
+  event: Record<string, unknown>,
+  options: { secret?: string; id?: string } = {},
+) => {
+  const body = JSON.stringify(event);
+  const id = options.id ?? `msg_${crypto.randomUUID()}`;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const key = Buffer.from(
+    (options.secret ?? webhookSecret).slice("whsec_".length),
+    "base64",
+  );
+  const signature = createHmac("sha256", key)
+    .update(`${id}.${timestamp}.${body}`)
+    .digest("base64");
+  return kit.app.fetch(
+    new Request("http://localhost/webhooks/clavix", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": id,
+        "webhook-timestamp": String(timestamp),
+        "webhook-signature": `v1,${signature}`,
+      },
+      body,
+    }),
+  );
+};
+
+const event = (type: string, sub: string, at = new Date()) => ({
+  type,
+  timestamp: at.toISOString(),
+  data: { userId: sub, tenantId: "rouvix", userType: "human" },
+});
+
+describe("POST /webhooks/clavix", () => {
+  test("refuses an unsigned delivery and a wrong secret", async () => {
+    const { account } = await signedIn(kit);
+    const unsigned = await kit.app.fetch(
+      new Request("http://localhost/webhooks/clavix", {
+        method: "POST",
+        body: JSON.stringify(event("user.disabled", account.id)),
+      }),
+    );
+    expect(unsigned.status).toBe(401);
+    const other = `whsec_${Buffer.from("another-secret-another-secret-00").toString("base64")}`;
+    const forged = await deliver(event("user.disabled", account.id), {
+      secret: other,
+    });
+    expect(forged.status).toBe(401);
+    expect((await kit.auth.accounts.find(account.id))?.disabledAt).toBeNull();
+  });
+
+  test("user.disabled disables the account, user.enabled lifts it, moderation's suspension untouched", async () => {
+    const { account } = await signedIn(kit);
+    const suspended = new Date("2026-11-25T10:00:00.000Z");
+    await kit.auth.accounts.update(account, { suspendedAt: suspended });
+    const at = new Date(Date.now() - 60_000);
+    expect((await deliver(event("user.disabled", account.id, at))).status).toBe(
+      200,
+    );
+    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
+      disabledAt: at,
+      suspendedAt: suspended,
+    });
+    expect((await deliver(event("user.enabled", account.id))).status).toBe(200);
+    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
+      disabledAt: null,
+      suspendedAt: suspended,
+    });
+  });
+
+  test("a stale user.enabled after a newer user.disabled is skipped", async () => {
+    const { account } = await signedIn(kit);
+    const now = Date.now();
+    await deliver(event("user.disabled", account.id, new Date(now)));
+    const stale = await deliver(
+      event("user.enabled", account.id, new Date(now - 60_000)),
+    );
+    expect(stale.status).toBe(200);
+    expect(
+      (await kit.auth.accounts.find(account.id))?.disabledAt,
+    ).not.toBeNull();
+  });
+
+  test("a repeated delivery is handled once", async () => {
+    const { account } = await signedIn(kit);
+    const id = "msg_repeat";
+    const body = event(
+      "user.disabled",
+      account.id,
+      new Date(Date.now() - 1000),
+    );
+    expect((await deliver(body, { id })).status).toBe(200);
+    await kit.auth.accounts.update(account, { disabledAt: null });
+    expect((await deliver(body, { id })).status).toBe(200);
+    expect((await kit.auth.accounts.find(account.id))?.disabledAt).toBeNull();
+  });
+
+  test("user.deleted erases the row and the platform roles", async () => {
+    const { account } = await signedIn(kit);
+    const holder = { type: "user", id: account.id } as const;
+    await kit.auth.permissions.grant(PLATFORM, "admins", holder);
+    expect((await deliver(event("user.deleted", account.id))).status).toBe(200);
+    expect(await kit.auth.accounts.find(account.id)).toBeNull();
+    expect(await janusAccess(kit.auth).isPlatformAdmin(viewerOf(account))).toBe(
+      false,
+    );
+  });
+
+  test("a sub the app does not hold is answered 200 and changes nothing", async () => {
+    const { account } = await signedIn(kit);
+    const response = await deliver(event("user.deleted", crypto.randomUUID()));
+    expect(response.status).toBe(200);
+    expect(await kit.auth.accounts.find(account.id)).not.toBeNull();
+  });
+});

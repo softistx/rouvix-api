@@ -1,5 +1,5 @@
-import { findOrCreateByEmail } from "@/modules/accounts/accounts.janus";
 import type { AuthApp } from "~/auth";
+import { mintToken } from "~/clavix";
 
 // The public repository holds fake numbers only: +237 6 00 00 00 xx.
 export const fakePhone = (n: number) =>
@@ -11,11 +11,12 @@ export const fakeE164 = (n: number) => fakePhone(n).replaceAll(" ", "");
 export const fakeEmail = (phone: string) =>
   `p${phone.replace(/\D/g, "")}@rouvix.test`;
 
-// The account of `phone`, or null: made once (a second call finds it), with the
-// number as its janus phone (so a code can sign it in) and as its contact
-// phone, and an e-mail address `fakeEmail(phone)` that is verified (unless
-// `verified` is false), so it may
-// declare and claim: the quick way into a spec that is not about sign-up.
+// The account of `phone`, made once (a second call finds it): its row as the
+// first request of a Clavix token would make it, with the number as its contact
+// and proven phone and an e-mail address `fakeEmail(phone)`. `verified` is
+// whether the token proves that address (declaring and claiming need it): the
+// quick way into a spec that is not about sign-up. The returned account does
+// not carry it, the token does (`signedIn`).
 export async function accountOf(
   kit: AuthApp,
   phone: string,
@@ -23,40 +24,45 @@ export async function accountOf(
   verified = true,
 ) {
   const e164 = phone.replaceAll(" ", "");
-  const found = await findOrCreateByEmail(kit.auth.accounts, {
-    email: fakeEmail(e164),
-    phone: e164,
-    contactPhone: e164,
+  const email = fakeEmail(e164);
+  const known = await kit.auth.accounts.findByEmail(email);
+  if (known !== null) return known;
+  const made = await kit.auth.accounts.upsertFromClaims(crypto.randomUUID(), {
+    email,
     name,
     locale: "fr",
-    countryCode: "CM",
-    trustScore: 50,
-    finderBadge: false,
-    suspendedAt: null,
   });
-  if (found === null) return null;
-  // Only a new account is proved: `verified: false` is the legacy account of
-  // phone-code sign-in (janus refuses a code for a number beside a proved e-mail).
-  return found.created && verified
-    ? kit.auth.accounts.setEmailVerified(found.account, true)
-    : found.account;
+  return kit.auth.accounts.update(made, {
+    contactPhone: e164,
+    provenPhone: e164,
+    countryCode: "CM",
+    emailVerified: verified,
+  });
 }
 
-// An account of `phone`, with a session opened through janus's own
-// `signInProven` (the privileged call for a proof the server verified, which
-// a spec is): no code is asked or sent. The quick way into a spec that is not
-// about signing in; the sign-in's own specs go through the real flow
-// (`signInWithCode`). Returns the account and the bearer token a client sends.
+// An account of `phone` and an access token Clavix would have signed for it
+// (test/clavix.ts), which a client sends as a bearer. `verified: false` is a
+// token whose `email_verified` is false. The sign-in itself is Clavix's, so
+// no spec signs in. Returns the account and the token.
 export async function signedIn(
   kit: AuthApp,
-  options: { phone?: string; name?: string } = {},
+  options: { phone?: string; name?: string; verified?: boolean } = {},
 ) {
   const phone = options.phone ?? fakeE164(1);
-  const account = await accountOf(kit, phone, options.name);
+  const account = await accountOf(
+    kit,
+    phone,
+    options.name,
+    options.verified ?? true,
+  );
   if (account === null) throw new Error("expected an account");
-  const session = await kit.auth.accounts.signInProven(account);
-  if (session.status !== "signedIn") throw new Error("expected a session");
-  return { account, token: session.token, phone };
+  const token = await mintToken({
+    sub: account.id,
+    email: account.email,
+    ...(account.name !== null && { name: account.name }),
+    emailVerified: options.verified ?? true,
+  });
+  return { account, token, phone };
 }
 
 // An account that uploaded a drawn photo to `/media/listing-photos`, as a

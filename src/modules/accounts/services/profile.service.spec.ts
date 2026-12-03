@@ -42,11 +42,10 @@ describe("update", () => {
     expect(await kit.auth.accounts.find(account.id)).toMatchObject({
       name: "Aïcha",
       locale: "fr",
-      version: account.version,
     });
   });
 
-  test("sets the contact phone as E.164, not unique, and leaves the janus phone alone", async () => {
+  test("sets the contact phone as E.164, not unique, and leaves the proven phone alone", async () => {
     const { account } = await signedIn(kit, { phone: "+237600000041" });
     const updated = await profile.update(viewerOf(account), {
       phone: "+237 6 00 00 00 42",
@@ -54,7 +53,7 @@ describe("update", () => {
     expect(updated.phone).toBe("+237600000042");
     const stored = await kit.auth.accounts.find(account.id);
     expect(stored).toMatchObject({
-      phone: "+237600000041",
+      provenPhone: "+237600000041",
       contactPhone: "+237600000042",
     });
     const other = await signedIn(kit, { phone: "+237600000043" });
