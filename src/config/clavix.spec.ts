@@ -5,13 +5,29 @@ import { type AuthApp, authApp } from "~/auth";
 import { mintToken } from "~/clavix";
 import { clearDatabase } from "~/db";
 import { signedIn } from "~/fixtures";
-import { clavixViewerOf } from "./clavix";
+import { type ClavixProfile, clavixViewerOf, type ProfileOf } from "./clavix";
 
 let kit: AuthApp;
 beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
+  clock = 0;
 });
+
+// Clavix's profile of each sub, as the machine client answers it; the calls are counted.
+const clavix = (profiles: Record<string, ClavixProfile | Error> = {}) => {
+  const calls: string[] = [];
+  const profileOf: ProfileOf = async (sub) => {
+    calls.push(sub);
+    const profile = profiles[sub];
+    if (profile instanceof Error) throw profile;
+    return profile ?? null;
+  };
+  return { calls, profiles, profileOf };
+};
+let clock = 0;
+const viewerOf = (profileOf: ProfileOf) =>
+  clavixViewerOf(kit.auth, { profileOf, now: () => clock });
 
 const principal = (sub: string, claims: Record<string, unknown>) =>
   ({
@@ -25,7 +41,7 @@ const VIEWER = `query ViewerQuery { viewer { account { id } sessionExpiresAt } }
 
 describe("clavixViewerOf", () => {
   test("makes the row of an unknown sub from the claims, once", async () => {
-    const read = clavixViewerOf(kit.auth);
+    const read = viewerOf(clavix().profileOf);
     const sub = crypto.randomUUID();
     const viewer = await read(
       principal(sub, {
@@ -47,7 +63,7 @@ describe("clavixViewerOf", () => {
   });
 
   test("a changed address follows the token and never reads as verified under the old one", async () => {
-    const read = clavixViewerOf(kit.auth);
+    const read = viewerOf(clavix().profileOf);
     const sub = crypto.randomUUID();
     await read(
       principal(sub, { email: "a@rouvix.test", email_verified: false }),
@@ -62,16 +78,112 @@ describe("clavixViewerOf", () => {
     expect((await kit.auth.accounts.find(sub))?.email).toBe("b@rouvix.test");
   });
 
-  test("an unknown sub with no email claim is refused", async () => {
-    expect(
-      await clavixViewerOf(kit.auth)(principal(crypto.randomUUID(), {})),
-    ).toBeNull();
+  test("an unknown sub with no claims opens the row from the Clavix profile", async () => {
+    const sub = crypto.randomUUID();
+    const { profileOf, calls } = clavix({
+      [sub]: { email: "Ada@Rouvix.test", emailVerified: true, name: "Ada" },
+    });
+    const read = viewerOf(profileOf);
+    const viewer = await read(principal(sub, {}));
+    expect(viewer).toMatchObject({
+      id: sub,
+      email: "ada@rouvix.test",
+      emailVerified: true,
+    });
+    expect((await kit.auth.accounts.find(sub))?.emailVerified).toBe(true);
+    await read(principal(sub, {}));
+    expect(calls).toEqual([sub]);
+    expect(await kit.auth.accounts.count()).toBe(1);
+  });
+
+  test("an unknown sub Clavix does not know, or with no address, is refused", async () => {
+    const empty = crypto.randomUUID();
+    const { profileOf } = clavix({
+      [empty]: { email: "", emailVerified: false, name: null },
+    });
+    const read = viewerOf(profileOf);
+    expect(await read(principal(crypto.randomUUID(), {}))).toBeNull();
+    expect(await read(principal(empty, {}))).toBeNull();
     expect(await kit.auth.accounts.count()).toBe(0);
+  });
+
+  test("an unreachable Clavix throws and makes no row", async () => {
+    const sub = crypto.randomUUID();
+    const { profileOf } = clavix({ [sub]: new Error("unreachable") });
+    await expect(viewerOf(profileOf)(principal(sub, {}))).rejects.toThrow(
+      "unreachable",
+    );
+    expect(await kit.auth.accounts.count()).toBe(0);
+  });
+
+  test("an erased sub is never looked up", async () => {
+    const { account } = await signedIn(kit);
+    await new AccountEventsService(kit.auth).erase(account.id);
+    const { profileOf, calls } = clavix({
+      [account.id]: { email: account.email, emailVerified: true, name: null },
+    });
+    expect(await viewerOf(profileOf)(principal(account.id, {}))).toBeNull();
+    expect(calls).toEqual([]);
+    expect(await kit.auth.accounts.count()).toBe(0);
+  });
+
+  test("a known sub is refreshed from the profile at most once a minute", async () => {
+    const { account } = await signedIn(kit);
+    await kit.auth.accounts.update(account, { emailVerified: false });
+    const { profileOf, calls } = clavix({
+      [account.id]: { email: account.email, emailVerified: true, name: null },
+    });
+    const read = viewerOf(profileOf);
+    const first = await read(principal(account.id, {}));
+    expect(first?.emailVerified).toBe(true);
+    expect((await kit.auth.accounts.find(account.id))?.emailVerified).toBe(
+      true,
+    );
+    await read(principal(account.id, {}));
+    expect(calls).toHaveLength(1);
+    clock += 61_000;
+    await read(principal(account.id, {}));
+    expect(calls).toHaveLength(2);
+  });
+
+  test("a refreshed address replaces the stored one with its proof", async () => {
+    const { account } = await signedIn(kit);
+    const { profileOf } = clavix({
+      [account.id]: {
+        email: "New@Rouvix.test",
+        emailVerified: false,
+        name: null,
+      },
+    });
+    const viewer = await viewerOf(profileOf)(principal(account.id, {}));
+    expect(viewer).toMatchObject({
+      email: "new@rouvix.test",
+      emailVerified: false,
+    });
+  });
+
+  test("a failed refresh keeps the row and the request goes through", async () => {
+    const { account } = await signedIn(kit);
+    const { profileOf, calls } = clavix({
+      [account.id]: new Error("unreachable"),
+    });
+    const log = console.error;
+    console.error = () => {};
+    try {
+      const viewer = await viewerOf(profileOf)(principal(account.id, {}));
+      expect(viewer).toMatchObject({ id: account.id, email: account.email });
+    } finally {
+      console.error = log;
+    }
+    expect(calls).toHaveLength(1);
+    expect((await kit.auth.accounts.find(account.id))?.email).toBe(
+      account.email,
+    );
   });
 
   test("email_verified is the token's, and the row remembers the last one", async () => {
     const { account } = await signedIn(kit);
-    const read = clavixViewerOf(kit.auth);
+    const read = viewerOf(clavix().profileOf);
     const unverified = await read(
       principal(account.id, { email: account.email, email_verified: false }),
     );
@@ -92,7 +204,7 @@ describe("clavixViewerOf", () => {
     const { account } = await signedIn(kit);
     const at = new Date("2026-12-01T00:00:00Z");
     await kit.auth.accounts.update(account, { disabledAt: at });
-    const viewer = await clavixViewerOf(kit.auth)(
+    const viewer = await viewerOf(clavix().profileOf)(
       principal(account.id, { email: account.email }),
     );
     expect(viewer?.suspendedAt).toEqual(at);
@@ -144,7 +256,7 @@ describe("the /graphql route", () => {
 
   test("deleted, then the same token gets 401 and no row", async () => {
     const { account } = await signedIn(kit);
-    const read = clavixViewerOf(kit.auth);
+    const read = viewerOf(clavix().profileOf);
     await new AccountEventsService(kit.auth).erase(account.id);
     const again = await read(principal(account.id, { email: account.email }));
     expect(again).toBeNull();
@@ -154,7 +266,7 @@ describe("the /graphql route", () => {
 
   test("an absent email_verified keeps the stored proof, unless the address moved", async () => {
     const { account } = await signedIn(kit);
-    const read = clavixViewerOf(kit.auth);
+    const read = viewerOf(clavix().profileOf);
     await read(
       principal(account.id, { email: account.email, email_verified: true }),
     );

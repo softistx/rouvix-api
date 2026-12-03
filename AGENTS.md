@@ -56,7 +56,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 - **Identity is Clavix's** (owner decision 2026-12-03, migration from embedded janus, #44): the API verifies Clavix
   access tokens (`@softistx/alxia-clavix`, `src/config/clavix.ts`; `sub` is the former janus user id); sign-in, sign-up, password,
   second factor and sessions live there. The app's own profile is the `accounts` collection, keyed by `sub` (made on the first request
-  of an unknown `sub` from the token's `email`, `name` and `locale` claims; `2026-12-03-accounts-from-janus` copies the janus users).
+  of an unknown `sub` from its Clavix profile (access tokens carry no `email`, `email_verified` or `name`: `clavixProfileOf`, the machine client with `clavix:users.read`, injected into `clavixViewerOf` as `profileOf`; an unknown user or one with no address gets 401, an unreachable Clavix throws and is logged, no row); a known `sub` is re-read at most once per 60 s, a failed refresh keeps the row; `2026-12-03-accounts-from-janus` copies the janus users).
   Janus keeps only the relations: `platform:main#admins|moderators`, `organisation:<id>#admins|agents`. Roles are relations,
   never fields. `src/auth/access.ts` is the `Access` port (`janusAccess` in production,
   `denyAll` by default at `createBase`); the guards in `src/auth/guards.ts` are the only code
@@ -94,7 +94,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   to the administrator.
 - **Sign-up and sign-in are Clavix's**: no password, e-mail-link or phone-code mutation remains (`requestSignInCode`,
   `confirmSignInCode`, `signUpWithEmail`, `signInWithPassword`, the verification and reset mutations are gone; the codes stay in the
-  inventory and the migrations). `Viewer.emailVerified` is the token's `email_verified` (kept on the row for background mail copies).
+  inventory and the migrations). `Viewer.emailVerified` is the Clavix profile's `emailVerified` (a token claim wins when present), kept on the row for background mail copies.
   A phone is a profile field (`updateProfile(phone)`, `contactPhone`: not unique, not verified, +237 rules); `Viewer.phone` is
   `contactPhone ?? provenPhone`, and a legacy `provenPhone` (carried over from janus) is the only phone that proves anything.
   The first admin is made with `bun run admin:create <email> [--phone] [--name] [--country]` (Clavix's machine client makes the user
@@ -207,7 +207,7 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   on, in the background, and never to a suspended account. A push carries no item detail unless
   `pushPreviews` is on, and then only an object's own title (`previewOf`: never an ID document's, never
   an object with a blurred copy, never a title with six digits in a row); the mail follows the same
-  rule and goes to a verified address only (`Account.email` and `emailVerified`, proved by the Clavix token's `email_verified`).
+  rule and goes to a verified address only (`Account.email` and `emailVerified`, proved by the Clavix profile's `emailVerified`).
   `notifications.schema.spec.ts` and `notify.service.spec.ts` hold it.
 - Web Push has no production adapter: no in-house package signs and encrypts a push, and the API writes no
   cryptography. `VAPID_*` set in production stops the process; unset, `subscribePush` answers

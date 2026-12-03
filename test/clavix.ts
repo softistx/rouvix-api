@@ -1,7 +1,7 @@
 import { clavixResource, memoryDpopReplayStore } from "@softistx/alxia-clavix";
 import type { Viewer } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
-import { clavixRoutes, clavixViewerOf } from "@/config/clavix";
+import { clavixRoutes, clavixViewerOf, type ProfileOf } from "@/config/clavix";
 
 // A local Clavix issuer for the specs: a JWKS over Bun.serve and ES256 access
 // tokens signed with its key, unbound (no `cnf`, so the Bearer scheme is
@@ -80,7 +80,10 @@ export async function mintToken(claims: TokenClaims): Promise<string> {
 
 // The resource server of a spec's app, against the local issuer, reading the
 // viewer as production does (src/config/clavix.ts).
-export const testResource = (auth: Pick<Auth, "accounts">) =>
+export const testResource = (
+  auth: Pick<Auth, "accounts">,
+  profileOf: ProfileOf = async () => null,
+) =>
   clavixResource<Viewer>({
     issuer,
     audience: AUDIENCE,
@@ -88,7 +91,7 @@ export const testResource = (auth: Pick<Auth, "accounts">) =>
     scope: SCOPE,
     replay: memoryDpopReplayStore(),
     carries: clavixRoutes,
-    viewerOf: clavixViewerOf(auth),
+    viewerOf: clavixViewerOf(auth, { profileOf, now: Date.now }),
   });
 
 // The Standard Webhooks signing secret of the specs (whsec_ + base64, fake).
