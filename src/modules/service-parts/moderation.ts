@@ -5,6 +5,7 @@ import type { AccountsService } from "../accounts";
 import type { SafePlacesService } from "../config";
 import type { ListingsService } from "../listings";
 import {
+  ModerationAccountsService,
   ModerationService,
   ReportsService,
   SuspensionsService,
@@ -65,5 +66,17 @@ export function moderationServices(
     notifier: parts.notifier,
     verification,
   });
-  return { audit, trust, reports, suspensions, verification, moderation };
+  const moderationAccounts = new ModerationAccountsService({
+    accounts: parts.accounts,
+    access,
+  });
+  return {
+    audit,
+    trust,
+    reports,
+    suspensions,
+    verification,
+    moderation,
+    moderationAccounts,
+  };
 }

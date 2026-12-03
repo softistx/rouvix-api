@@ -146,10 +146,6 @@ export class ModerationService {
     });
   }
 
-  moderators() {
-    return this.deps.access.moderators();
-  }
-
   // The organisation's verification: granted, rejected or revoked, each a
   // conditional write of the organisations module, then audited.
   async decideVerification(

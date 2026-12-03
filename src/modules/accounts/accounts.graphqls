@@ -13,9 +13,11 @@ enum PlatformRole {
 }
 
 """
-An account, as its holder sees it. Reachable through `Viewer.account` only, and
-so only ever the signed-in account's own: its phone number is returned to
-nobody else (spec §8; `accounts.schema.spec.ts` walks the schema for it).
+An account, as its holder sees it. Reachable through `Viewer.account` and
+`updateProfile` (the caller's own), and through the moderators' lookups
+(`moderationAccount`, `moderationAccounts`, `Moderator.account`), where the
+phone is masked and the e-mail null. The phone number is returned in full to
+its holder only (spec §8; `accounts.schema.spec.ts` walks the schema for it).
 """
 type Account {
   id: ID!
@@ -27,7 +29,8 @@ type Account {
   """
   The account's own number, E.164: the one set through `updateProfile`, or the
   one of an account made before the e-mail sign-up. Null while none is set.
-  Not verified until SMS exists. Never public. Declaring an item and claiming
+  Not verified until SMS exists. Never public: a moderator reading another
+  account gets it masked (`+237••••••••01`). Declaring an item and claiming
   a listing need one (`accounts.errors.phone-required`).
   """
   phone: String
@@ -37,12 +40,15 @@ type Account {
   "0 to 100; moderation weighs reports and claims with it."
   trustScore: Int!
   finderBadge: Boolean!
-  "When a moderator suspended the account, or Clavix disabled it; null when neither. A suspended account passes no guard (`accounts.errors.suspended`)."
+  """
+  When a moderator suspended the account, or Clavix disabled it; null when
+  neither. A suspended account passes no guard (`accounts.errors.suspended`).
+  """
   suspendedAt: DateTime
   """
   The account's own e-mail address, once one is saved. Shown to its holder
-  only, like the phone; never public. The notices' e-mail copies go to it when
-  it is verified (spec §5.6).
+  only; null for a moderator reading another account; never public. The
+  notices' e-mail copies go to it when it is verified (spec §5.6).
   """
   email: EmailAddress
   """

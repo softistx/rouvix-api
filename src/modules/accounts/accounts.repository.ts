@@ -1,4 +1,6 @@
 import type { AppMongo } from "@/config/db";
+import { normalizePhone } from "@/shared/phone";
+import { escapeRegex } from "@/shared/regex";
 
 // A person as the API reads them: the app's profile row, keyed by the Clavix
 // `sub`. The identity itself (credentials, sessions) is Clavix's.
@@ -75,6 +77,46 @@ export class AccountsRepository {
   async find(id: string): Promise<AccountUser | null> {
     const row = await this.db.accounts.findById(id);
     return row === undefined ? null : userOf(row);
+  }
+
+  // One page of the accounts whose name contains `term` (any case) or whose
+  // phone is `term` as a whole number, newest first; every account when
+  // `term` is null. A phone is matched whole, never by a part of its digits.
+  // Erasing deletes the row, and the page still drops a `sub` that has a
+  // tombstone, whatever a row may hold.
+  async search(options: {
+    term: string | null;
+    first: number;
+    after: string | null;
+  }) {
+    const phone = options.term === null ? null : normalizePhone(options.term);
+    const matches =
+      options.term === null
+        ? []
+        : [
+            { name: { $regex: escapeRegex(options.term), $options: "i" } },
+            ...(phone === null
+              ? []
+              : [{ contactPhone: phone }, { provenPhone: phone }]),
+          ];
+    const filter = matches.length > 0 ? { $or: matches } : {};
+    const [page, total] = await Promise.all([
+      this.db.accounts.paginateByCursor({
+        filter,
+        limit: options.first,
+        after: options.after,
+        orderBy: "createdAt",
+        direction: "desc",
+      }),
+      this.db.accounts.count(filter),
+    ]);
+    const erased = new Set(
+      (await this.db.erasedSubs.raw.distinct("_id", {
+        _id: { $in: page.items.map((row) => row._id) as never },
+      })) as string[],
+    );
+    const items = page.items.filter((row) => !erased.has(row._id));
+    return { page: { ...page, items: items.map(userOf) }, total };
   }
 
   async findByEmail(email: string): Promise<AccountUser | null> {

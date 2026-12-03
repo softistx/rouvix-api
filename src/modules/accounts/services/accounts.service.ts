@@ -1,7 +1,10 @@
-import { PLATFORM, type Viewer } from "@/auth/access";
+import { PLATFORM, type Viewer, viewerOf } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
+import { toConnection } from "@/shared/pagination";
 import { unknownCountry } from "../accounts.errors";
 import { countryOf, type GlobalRole, rolesOf } from "../accounts.utils";
+
+type PageRequest = { first: number; after: string | null | undefined };
 
 // The accounts: the app's profiles keyed by the Clavix `sub`, with the
 // platform's roles over them. An account is made by the first request of a
@@ -22,6 +25,31 @@ export class AccountsService {
 
   find(id: string) {
     return this.auth.accounts.find(id);
+  }
+
+  // The account of `id` as the API reads a person, or null when it names none
+  // or its `sub` was erased.
+  async lookup(id: string): Promise<Viewer | null> {
+    const [user, erased] = await Promise.all([
+      this.auth.accounts.find(id),
+      this.auth.accounts.isErased(id),
+    ]);
+    return user === null || erased ? null : viewerOf(user);
+  }
+
+  // One page of the accounts matching `term` (name or phone digits), as a
+  // connection. Who may read it is the caller's guard.
+  async search(term: string | null, page: PageRequest) {
+    const { page: found, total } = await this.auth.accounts.search({
+      term,
+      first: page.first,
+      after: page.after ?? null,
+    });
+    return toConnection(
+      page.after,
+      { ...found, items: found.items.map((user) => viewerOf(user)) },
+      total,
+    );
   }
 
   // The moderation suspension, on the account's row (`suspendedAt`): what every

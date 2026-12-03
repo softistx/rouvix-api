@@ -6,6 +6,10 @@ import { TRUST_START } from "./moderation.rules";
 export const isObjectIdText = (value: string) =>
   /^[0-9a-f]{24}$/i.test(value) && ObjectId.isValid(value);
 
+// What `moderators` returns: the account's id, the account read on demand
+// (`Moderator.account`).
+export type ModeratorRef = { id: string };
+
 // The page of a queue as `{ first, after }`.
 export type PageRequest = { first: number; after: string | null | undefined };
 

@@ -102,9 +102,11 @@ directive @listSize(
 ) on FIELD_DEFINITION
 
 """
-An account, as its holder sees it. Reachable through `Viewer.account` only, and
-so only ever the signed-in account's own: its phone number is returned to
-nobody else (spec §8; `accounts.schema.spec.ts` walks the schema for it).
+An account, as its holder sees it. Reachable through `Viewer.account` and
+`updateProfile` (the caller's own), and through the moderators' lookups
+(`moderationAccount`, `moderationAccounts`, `Moderator.account`), where the
+phone is masked and the e-mail null. The phone number is returned in full to
+its holder only (spec §8; `accounts.schema.spec.ts` walks the schema for it).
 """
 type Account {
   """ISO 3166-1 alpha-2."""
@@ -117,8 +119,8 @@ type Account {
   displayName: String
   """
   The account's own e-mail address, once one is saved. Shown to its holder
-  only, like the phone; never public. The notices' e-mail copies go to it when
-  it is verified (spec §5.6).
+  only; null for a moderator reading another account; never public. The
+  notices' e-mail copies go to it when it is verified (spec §5.6).
   """
   email: EmailAddress
   """
@@ -133,16 +135,28 @@ type Account {
   """
   The account's own number, E.164: the one set through `updateProfile`, or the
   one of an account made before the e-mail sign-up. Null while none is set.
-  Not verified until SMS exists. Never public. Declaring an item and claiming
+  Not verified until SMS exists. Never public: a moderator reading another
+  account gets it masked (`+237••••••••01`). Declaring an item and claiming
   a listing need one (`accounts.errors.phone-required`).
   """
   phone: String
   """
-  When a moderator suspended the account, or Clavix disabled it; null when neither. A suspended account passes no guard (`accounts.errors.suspended`).
+  When a moderator suspended the account, or Clavix disabled it; null when
+  neither. A suspended account passes no guard (`accounts.errors.suspended`).
   """
   suspendedAt: DateTime
   """0 to 100; moderation weighs reports and claims with it."""
   trustScore: Int!
+}
+
+type AccountConnection {
+  edges: [AccountEdge!]! @listSize(assumedSize: 50)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type AccountEdge {
+  node: Account!
 }
 
 """The filter of a saved search, as it was given."""
@@ -1115,6 +1129,8 @@ type MessageEdge {
 
 """An account the platform named a moderator."""
 type Moderator {
+  """Who the moderator is."""
+  account: Account!
   id: ID!
 }
 
@@ -1906,6 +1922,19 @@ type Query {
   The threshold and weights in force. Needs the platform admin (403 `auth.errors.forbidden`).
   """
   matchingSettings: MatchingSettings!
+  """
+  One account with its trust score and suspension; the phone masked, no e-mail.
+  `moderation.errors.account-not-found` for an unknown or erased id. Moderators
+  and the platform admin only.
+  """
+  moderationAccount(id: ID!): Account!
+  """
+  The accounts whose name contains `search` (any case) or whose phone is
+  `search` as a whole number (`+237 6 00 00 00 01`, never a part of it), the
+  newest first; every account without `search`. The phone comes masked and the
+  e-mail never. Moderators and the platform admin only.
+  """
+  moderationAccounts(after: String, first: Int = 20 @constraint(min: 1, max: 50), search: String @constraint(maxLength: 100)): AccountConnection!
   """The accounts named moderators. The platform admin only."""
   moderators: [Moderator!]!
   """
