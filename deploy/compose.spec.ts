@@ -66,7 +66,10 @@ describe("the deploy compose file, identity", () => {
         "/run/secrets/rouvix-webhook-secret",
       );
       const mounts = services[name]?.volumes ?? [];
-      for (const file of ["rouvix-machine-client", "rouvix-webhook-secret"]) {
+      for (const file of [
+        "rouvix-machine-client-secret:",
+        "rouvix-webhook-secret:",
+      ]) {
         expect(
           mounts.some(
             (m) =>

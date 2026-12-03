@@ -402,7 +402,7 @@ services:
       <<: *api-env
       MONGO_URI: mongodb://${MONGO_MIGRATE_USER:-rx_migrate}:${MONGO_MIGRATE_PASSWORD:?}@rouvix-mongo:27017/${MONGO_DATABASE:-rouvix}?replicaSet=rs0&authSource=admin
     volumes:
-      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-machine-client:/run/secrets/rouvix-machine-client:ro
+      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-machine-client-secret:/run/secrets/rouvix-machine-client:ro
       - ${HOME}/.config/secrets/rouvix-clavix/rouvix-webhook-secret:/run/secrets/rouvix-webhook-secret:ro
     command:
       [
@@ -436,7 +436,7 @@ services:
       BUMAIL_KEY_FILE: /run/secrets/bumail-key
     volumes:
       - ./secrets/bumail-key:/run/secrets/bumail-key:ro
-      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-machine-client:/run/secrets/rouvix-machine-client:ro
+      - ${HOME}/.config/secrets/rouvix-clavix/rouvix-machine-client-secret:/run/secrets/rouvix-machine-client:ro
       - ${HOME}/.config/secrets/rouvix-clavix/rouvix-webhook-secret:/run/secrets/rouvix-webhook-secret:ro
     # The image's own HEALTHCHECK (bash, a request on /ready every 30 s) stands:
     # nothing to run per check but the shell.
