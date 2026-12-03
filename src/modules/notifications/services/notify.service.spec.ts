@@ -15,10 +15,10 @@ beforeEach(async () => {
 
 async function recipient() {
   const me = await listingsAs(kit, 1);
-  await kit.auth.accounts.setEmailVerified(me.account, false);
+  await kit.auth.accounts.update(me.account, { emailVerified: false });
   const verify = async (email = "person@example.test") => {
     await kit.auth.accounts.update(me.account.id, { email });
-    await kit.auth.accounts.setEmailVerified(me.account, true);
+    await kit.auth.accounts.update(me.account, { emailVerified: true });
   };
   const settings = (input: Parameters<typeof me.services.settings.update>[1]) =>
     me.services.settings.update(me.viewer, input);
@@ -202,7 +202,7 @@ describe("notify", () => {
     await subscribe(1);
     await settings({ emailCopies: true });
     await kit.auth.accounts.update(me.account.id, {
-      suspendedAt: new Date(kit.clock.now()).toISOString(),
+      suspendedAt: new Date(kit.clock.now()),
     });
     expect(await notify({ kind: "MESSAGE" })).not.toBeNull();
     expect(kit.push.sent).toEqual([]);

@@ -53,14 +53,19 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 
 ## Auth, roles and tenancy
 
-- Janus holds the accounts (one `user` type, login field `email`; `phone` is a legacy optional unique field) and the relations:
-  `platform:main#admins|moderators`, `organisation:<id>#admins|agents`. Roles are relations,
+- **Identity is Clavix's** (owner decision 2026-12-03, migration from embedded janus, #44): the API verifies Clavix
+  access tokens (`@softistx/alxia-clavix`, `src/config/clavix.ts`; `sub` is the former janus user id); sign-in, sign-up, password,
+  second factor and sessions live there. The app's own profile is the `accounts` collection, keyed by `sub` (made on the first request
+  of an unknown `sub` from the token's `email`, `name` and `locale` claims; `2026-12-03-accounts-from-janus` copies the janus users).
+  Janus keeps only the relations: `platform:main#admins|moderators`, `organisation:<id>#admins|agents`. Roles are relations,
   never fields. `src/auth/access.ts` is the `Access` port (`janusAccess` in production,
   `denyAll` by default at `createBase`); the guards in `src/auth/guards.ts` are the only code
   that asks it, and each is called first in a resolver (through the module's `support.ts`).
-- A suspended account (`suspendedAt`) cannot sign in (`confirmSignInCode` revokes the session it opened); a
-  session opened before the suspension still reads `viewer`, which tells it, and passes no guard
-  (`requireUser`: `accounts.errors.suspended`, 403).
+- A suspended account (`suspendedAt`, moderation) or a disabled one (`disabledAt`, Clavix's `user.disabled` webhook, lifted by
+  `user.enabled`) passes no guard (`requireUser`: `accounts.errors.suspended`, 403); `viewer` still tells it. `user.deleted` tombstones the
+  sub (`erasedSubs`: sub and date only, so a still-valid token gets 401 and makes no row), erases the `accounts` row and revokes the
+  platform and organisation roles (`organisation:<id>#admins|agents`). The janus-to-accounts migration skips a user with no e-mail
+  (a legacy phone-only account; production holds none). The webhooks are `POST /webhooks/clavix` (`src/config/clavix-webhooks.ts`, secret file mode 0600).
 - An organisation's guard answers `organisations.errors.organisation-not-found` (404) both for
   an unknown slug and for one the viewer is no member of, then 403 for an agent calling an admin
   operation. Organisation-owned collections declare `tenantField` first and are read and
@@ -87,46 +92,15 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   accepted only against `provenPhone`; a `contactPhone` equal to it gets `invitation-invalid`. The creator's
   member row keeps its e-mail, never `contactPhone`. No mail leaves for an invitation: the token is returned
   to the administrator.
-- **Sign-up and sign-in** (`modules/accounts`, owner decision 2026-12-01: no SMS yet): janus's e-mail and
-  password identifier (`password: { login: "email" }`, a required `email`). `signUpWithEmail(email, displayName)` takes
-  **no password** and opens no session: it creates a passwordless account and mails the verification link; a taken
-  address gets a "somebody tried" mail and the same answer. `verifyEmail(token)` proves the address
-  as a **first proof** (janus `firstProof: true`, against pre-hijack: someone signing up with an address
-  that is not theirs). A genuine owner has no password to lose: the answer `VerifyEmailResult { verified,
-  passwordResetRequired, passwordToken }` carries, for an account without a password, a fresh single-use
-  reset token (`accounts.resetPassword.request`, not mailed), and the verify page shows « Choisissez votre
-  mot de passe » inline and calls `resetPassword(passwordToken, password)`, then `signInWithPassword`
-  (`passwordToken` is null when the account already holds a password). A squatter never gets a session.
-  `requestEmailVerification` mails a new link and stays for `admin:create` accounts only (a sign-up resends through a second `signUpWithEmail`; `accounts.errors.email-missing` for an account with no e-mail). A second sign-up for a still unverified address mails a fresh link; for a proved one, the somebody-tried mail, whose button opens `${UI_URL}/forgot-password`. A throttled reset token leaves `passwordToken` null (the page then asks the mailed reset link), `requestPasswordReset` mails a reset link (the same answer
-  for any address) and `resetPassword(token, password)` replaces the password, ends every session and proves
-  the address. The links are `${UI_URL}/verify-email?token=` and `/reset-password?token=`; the UI posts the
-  token (never a GET). Janus prepares each mail in the request (it counts the address and looks nobody up)
-  and `CredentialsService` sends it in the background through `auth.background.run`, each with an
-  `idempotencyKey`; the anonymous operations count the client address first (sign-in: `credentials-client`,
-  `credentials-email`; sign-up: `sign-up-client`, `sign-up-email`; reset: `reset-client`, `reset-email`;
-  links: `token-client`; `src/throttle/sign-in.ts`: fail CLOSED, `throttle.errors.too-many`), each action
-  with budgets of its own so one cannot starve another.
-  Refusals go through `fromCredentials` (`accounts.errors.credentials-invalid`, one answer for an unknown
-  address, no password and a wrong password; `password-too-short`; `link-invalid`). An unverified address
-  signs in but cannot declare, claim, create an organisation or invite (`accounts.errors.email-not-verified`),
-  and declaring or claiming also needs a phone (`accounts.errors.phone-required`): `requireDeclarant` and
-  `requireVerified` (`src/auth/guards.ts`).
-  The phone is a profile field (`updateProfile(phone)`, stored as `contactPhone`: not unique, not verified
-  until SMS exists, +237 rules); `Viewer.phone` is `contactPhone ?? phone ?? null`.
-- **Legacy phone accounts get no path** (owner decision 2026-12-01; production holds no real phone
-  account, so none is migrated or upgraded): an account with no e-mail cannot sign in by password and
-  `requestEmailVerification` answers `accounts.errors.email-missing` for one; it is recreated, not converted.
-  The phone-code operations (`requestSignInCode` / `confirmSignInCode`, `sign-in-client`, `sign-in-phone`,
-  `sign-in-confirm`; a number nobody holds is sent no SMS and a code never makes an account) stay as they
-  were for an account that holds a janus `phone`, are not extended, and give no security weight to
-  `contactPhone`. `DISPLAY_NAME_REQUIRED` stays for an account with no name; a suspended account's session
-  is revoked (`accounts.errors.suspended`). The first admin is made with
-  `bun run admin:create <email> [--phone] [--name] [--country]` (no password: `requestPasswordReset`).
-  `findOrCreateByEmail` (`accounts.janus.ts`) is the only place that needs a lookup by address.
-- Specs sign in through the real flow (`signInWithPassword` and the mailed links of
-  `test/e2e/accounts.credentials.e2e.spec.ts`; `signInWithCode`, `test/sign-in.ts`, for the legacy phone account,
-  the code read from the fake `SmsSender`) where the sign-in is the point; the others open a session with janus's `signInProven`
-  (`signedIn`, `test/fixtures.ts`) for speed.
+- **Sign-up and sign-in are Clavix's**: no password, e-mail-link or phone-code mutation remains (`requestSignInCode`,
+  `confirmSignInCode`, `signUpWithEmail`, `signInWithPassword`, the verification and reset mutations are gone; the codes stay in the
+  inventory and the migrations). `Viewer.emailVerified` is the token's `email_verified` (kept on the row for background mail copies).
+  A phone is a profile field (`updateProfile(phone)`, `contactPhone`: not unique, not verified, +237 rules); `Viewer.phone` is
+  `contactPhone ?? provenPhone`, and a legacy `provenPhone` (carried over from janus) is the only phone that proves anything.
+  The first admin is made with `bun run admin:create <email> [--phone] [--name] [--country]` (Clavix's machine client makes the user
+  by e-mail, then the row and the platform role).
+- Specs open a session with a token a local issuer signs (`test/clavix.ts`: `mintToken`, `signedIn` in `test/fixtures.ts`), never a
+  sign-in flow; the webhooks are signed with `webhookSecret` (Standard Webhooks).
 
 ## Ports
 
@@ -225,7 +199,7 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
 
 - `notifications` (`src/modules/notifications`) holds an account's own `notifications` (a notice: its
   kind and the listing it is about, never a title, a number or ID data), `accountSettings` (defaults
-  until the first `updateSettings`; the language is janus's) and `pushSubscriptions` (endpoint and keys,
+  until the first `updateSettings`; the language is the account row's) and `pushSubscriptions` (endpoint and keys,
   secrets of the device: never returned). Every operation is the signed-in account's own.
 - The later slices tell an account something through `ctx.services.notifier.notify(accountId,
   { kind: MATCH | MESSAGE | CLAIM, listingId? })`, and nothing else: the words, the preview and the path
@@ -233,7 +207,7 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   on, in the background, and never to a suspended account. A push carries no item detail unless
   `pushPreviews` is on, and then only an object's own title (`previewOf`: never an ID document's, never
   an object with a blurred copy, never a title with six digits in a row); the mail follows the same
-  rule and goes to a verified address only (`Account.email` and `emailVerified`, proved by the mailed link).
+  rule and goes to a verified address only (`Account.email` and `emailVerified`, proved by the Clavix token's `email_verified`).
   `notifications.schema.spec.ts` and `notify.service.spec.ts` hold it.
 - Web Push has no production adapter: no in-house package signs and encrypts a push, and the API writes no
   cryptography. `VAPID_*` set in production stops the process; unset, `subscribePush` answers
@@ -252,7 +226,7 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   conditional write filtered on the status it leaves; the losing call gets `report-not-open` or the
   module's 409. Notices, trust events, safe-place drops and audit lines follow the main write through
   `quietly` and are logged, never thrown.
-- A suspension is `suspendedAt` on the janus account (mirrored, reverted when the mirror fails); a
+- A suspension is `suspendedAt` on the `accounts` row; a
   moderator or the platform admin is never suspended by a moderator (`Access.isStaff`).
 - The trust score (0 to 100) is rouvix's own: counters in `trustScores`, then `trustScoreOf`. The
   `TrustEvents` port is passed to claims, handovers and reviews explicitly, never defaulted.

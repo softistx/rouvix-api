@@ -11,6 +11,7 @@ type Service = {
   environment?: Record<string, string>;
   networks?: string[];
   read_only?: boolean;
+  volumes?: string[];
 };
 
 const load = async (path: string) => {
@@ -49,6 +50,35 @@ describe.each(Object.entries(files))("the %s compose file", (_, path) => {
       })
       .map(([name]) => name);
     expect(heavy).toEqual([]);
+  });
+});
+
+describe("the deploy compose file, identity", () => {
+  test("api and api-migrate read the Clavix secret files, read-only", async () => {
+    const services = Object.fromEntries(await load(files.deploy));
+    for (const name of ["api", "api-migrate"]) {
+      const env = services[name]?.environment ?? {};
+      expect(env["CLAVIX_ISSUER"]).toBeDefined();
+      expect(env["CLAVIX_MACHINE_SECRET_FILE"]).toBe(
+        "/run/secrets/rouvix-machine-client",
+      );
+      expect(env["CLAVIX_WEBHOOK_SECRET_FILE"]).toBe(
+        "/run/secrets/rouvix-webhook-secret",
+      );
+      const mounts = services[name]?.volumes ?? [];
+      for (const file of [
+        "rouvix-machine-client-secret:",
+        "rouvix-webhook-secret:",
+      ]) {
+        expect(
+          mounts.some(
+            (m) =>
+              m.includes(`.config/secrets/rouvix-clavix/${file}`) &&
+              m.endsWith(":ro"),
+          ),
+        ).toBe(true);
+      }
+    }
   });
 });
 

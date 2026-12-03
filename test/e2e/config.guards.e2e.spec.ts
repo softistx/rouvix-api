@@ -89,7 +89,7 @@ describe("who may edit", () => {
     );
     const owner = await admin();
     await kit.auth.accounts.update(owner.account, {
-      suspendedAt: "2026-11-26T10:00:00.000Z",
+      suspendedAt: new Date("2026-11-26T10:00:00.000Z"),
     });
     expect(codeOf(await createPlace(owner.token))).toBe(
       "accounts.errors.suspended",

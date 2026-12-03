@@ -77,7 +77,7 @@ describe("validation and guards", () => {
     ).toBe("auth.errors.unauthenticated");
     const { account, token } = await signedIn(kit);
     await kit.auth.accounts.update(account, {
-      suspendedAt: "2026-11-27T10:00:00.000Z",
+      suspendedAt: new Date("2026-11-27T10:00:00.000Z"),
     });
     expect(
       codeOf(

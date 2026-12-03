@@ -47,11 +47,11 @@ export class ProfileService {
       Object.keys(patch).length === 0
         ? user
         : await this.auth.accounts.update(user, patch);
-    return {
-      ...viewerOf(written),
-      ...(viewer.sessionExpiresAt !== undefined && {
-        sessionExpiresAt: viewer.sessionExpiresAt,
-      }),
-    };
+    if (written === null)
+      throw fail("auth.errors.unauthenticated", { status: 401 });
+    return viewerOf(written, {
+      emailVerified: viewer.emailVerified,
+      expiresAt: viewer.sessionExpiresAt ?? new Date(),
+    });
   }
 }

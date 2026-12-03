@@ -15,102 +15,6 @@ export const limits = {
     per: 60_000,
     burst: 40,
   }),
-  // A code asked for one number: 6 an hour, 3 at once (a retyped number, a
-  // lost SMS), whoever asks.
-  "sign-in-phone": defineRateLimit({
-    name: "sign-in-phone",
-    key: (p: { key: string }) => p.key,
-    limit: 6,
-    per: 3_600_000,
-    burst: 3,
-  }),
-  // The codes one address asks for, whatever the numbers: 20 an hour, 8 at
-  // once. An SMS costs money and nobody pays it but us.
-  "sign-in-client": defineRateLimit({
-    name: "sign-in-client",
-    key: (p: { key: string }) => p.key,
-    limit: 20,
-    per: 3_600_000,
-    burst: 8,
-  }),
-  // The codes one address tries: 60 per 15 minutes, 20 at once. janus's own
-  // five attempts per code are the other bound.
-  "sign-in-confirm": defineRateLimit({
-    name: "sign-in-confirm",
-    key: (p: { key: string }) => p.key,
-    limit: 60,
-    per: 900_000,
-    burst: 20,
-  }),
-  // The codes tried against one number, whatever the addresses: 30 per 15
-  // minutes, 10 at once. A guesser rotating addresses still meets this one.
-  "sign-in-confirm-phone": defineRateLimit({
-    name: "sign-in-confirm-phone",
-    key: (p: { key: string }) => p.key,
-    limit: 30,
-    per: 900_000,
-    burst: 10,
-  }),
-  // The password checks and the mails of one address's sign-up, sign-in and
-  // link requests: 30 per 15 minutes, 10 at once. Each is a hash (and often a
-  // mail), so the address is the first bound.
-  "credentials-client": defineRateLimit({
-    name: "credentials-client",
-    key: (p: { key: string }) => p.key,
-    limit: 30,
-    per: 900_000,
-    burst: 10,
-  }),
-  // The same operations against one e-mail address, whatever the client
-  // addresses: 10 per 15 minutes, 5 at once. A password guess or a mail flood
-  // aimed at one account rotating addresses still meets this one.
-  "credentials-email": defineRateLimit({
-    name: "credentials-email",
-    key: (p: { key: string }) => p.key,
-    limit: 10,
-    per: 900_000,
-    burst: 5,
-  }),
-  // The sign-up and the reset request have budgets of their own, apart from the
-  // sign-in's: both mail a link, so an address meets 5 per 15 minutes, 3 at
-  // once, and a client address 30 per 15 minutes, 10 at once.
-  "sign-up-client": defineRateLimit({
-    name: "sign-up-client",
-    key: (p: { key: string }) => p.key,
-    limit: 30,
-    per: 900_000,
-    burst: 10,
-  }),
-  "sign-up-email": defineRateLimit({
-    name: "sign-up-email",
-    key: (p: { key: string }) => p.key,
-    limit: 5,
-    per: 900_000,
-    burst: 3,
-  }),
-  "reset-client": defineRateLimit({
-    name: "reset-client",
-    key: (p: { key: string }) => p.key,
-    limit: 30,
-    per: 900_000,
-    burst: 10,
-  }),
-  "reset-email": defineRateLimit({
-    name: "reset-email",
-    key: (p: { key: string }) => p.key,
-    limit: 5,
-    per: 900_000,
-    burst: 3,
-  }),
-  // The links one address redeems (verify an e-mail, reset a password): 30 per
-  // 15 minutes, 10 at once. The tokens are long and random: the bound is load.
-  "token-client": defineRateLimit({
-    name: "token-client",
-    key: (p: { key: string }) => p.key,
-    limit: 30,
-    per: 900_000,
-    burst: 10,
-  }),
   // The alerts one account saves: 20 a day, 10 at once. A document alert tests
   // a name and an ending against the found documents, so rotating guesses
   // must stay slow (spec §5.8).
@@ -191,17 +95,6 @@ export const limits = {
 
 // The scopes that refuse when the counter cannot answer.
 export const failClosed: ReadonlySet<ThrottleScope> = new Set([
-  "sign-in-phone",
-  "sign-in-client",
-  "sign-in-confirm",
-  "sign-in-confirm-phone",
-  "credentials-client",
-  "credentials-email",
-  "sign-up-client",
-  "sign-up-email",
-  "reset-client",
-  "reset-email",
-  "token-client",
   "alert-write",
   "claim-write",
   "message-write",
@@ -262,20 +155,6 @@ export function boundCounters(
 ): Record<ThrottleScope, Counter> {
   return {
     "visitor-read": bindRateLimit(client, limits["visitor-read"]),
-    "sign-in-phone": bindRateLimit(client, limits["sign-in-phone"]),
-    "sign-in-client": bindRateLimit(client, limits["sign-in-client"]),
-    "sign-in-confirm": bindRateLimit(client, limits["sign-in-confirm"]),
-    "sign-in-confirm-phone": bindRateLimit(
-      client,
-      limits["sign-in-confirm-phone"],
-    ),
-    "credentials-client": bindRateLimit(client, limits["credentials-client"]),
-    "credentials-email": bindRateLimit(client, limits["credentials-email"]),
-    "sign-up-client": bindRateLimit(client, limits["sign-up-client"]),
-    "sign-up-email": bindRateLimit(client, limits["sign-up-email"]),
-    "reset-client": bindRateLimit(client, limits["reset-client"]),
-    "reset-email": bindRateLimit(client, limits["reset-email"]),
-    "token-client": bindRateLimit(client, limits["token-client"]),
     "alert-write": bindRateLimit(client, limits["alert-write"]),
     "claim-write": bindRateLimit(client, limits["claim-write"]),
     "message-write": bindRateLimit(client, limits["message-write"]),

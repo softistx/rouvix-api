@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  CredentialError,
-  MailThrottledError,
-  StoreFailure,
-  TokenError,
-  UserInactiveError,
-  UserInvalidError,
-} from "@softistx/janus";
-import {
   channelUnavailable,
   codeExpired,
   codeInvalid,
@@ -15,8 +7,6 @@ import {
   credentialsInvalid,
   emailMissing,
   emailNotVerified,
-  fromCredentials,
-  fromJanus,
   invalidPhone,
   linkInvalid,
   passwordTooShort,
@@ -86,56 +76,6 @@ describe("refusals", () => {
   });
 });
 
-describe("fromJanus", () => {
-  const error = (
-    reason: "TOKEN_UNKNOWN" | "TOKEN_SPENT" | "TOKEN_EXPIRED" | "TOKEN_STALE",
-  ) => new TokenError(reason, "a message");
-
-  test("a wrong code keeps its attempts, a spent, unknown or expired one is code-expired", () => {
-    const wrong = new TokenError("CODE_INVALID", "wrong", { attemptsLeft: 2 });
-    expect(fromJanus(wrong)).toMatchObject({
-      extensions: {
-        code: "accounts.errors.code-invalid",
-        params: { attemptsLeft: 2 },
-      },
-    });
-    for (const reason of [
-      "TOKEN_UNKNOWN",
-      "TOKEN_SPENT",
-      "TOKEN_EXPIRED",
-      "TOKEN_STALE",
-    ] as const) {
-      expect(fromJanus(error(reason))).toMatchObject({
-        extensions: { code: "accounts.errors.code-expired" },
-      });
-    }
-  });
-
-  test("the number's throttle is the 429, a bad number the 400, an inactive account the 403", () => {
-    expect(
-      fromJanus(new MailThrottledError("too many", { retryAfter: 90 })),
-    ).toMatchObject({
-      extensions: {
-        code: "throttle.errors.too-many",
-        params: { retryAfter: 90, minutes: 2 },
-      },
-    });
-    expect(fromJanus(new UserInvalidError("bad"))).toMatchObject({
-      extensions: { code: "accounts.errors.invalid-phone" },
-    });
-    expect(fromJanus(new UserInactiveError("gone"))).toMatchObject({
-      extensions: { code: "accounts.errors.suspended" },
-    });
-  });
-
-  test("a store that cannot answer, and anything else, is rethrown as it is", () => {
-    const store = new StoreFailure("down");
-    expect(fromJanus(store)).toBe(store);
-    const other = new Error("boom");
-    expect(fromJanus(other)).toBe(other);
-  });
-});
-
 describe("the e-mail and password refusals", () => {
   test("declaring and claiming need a phone (403 on `phone`) and a proved address (403)", () => {
     expect(phoneRequired().extensions).toMatchObject({
@@ -173,40 +113,5 @@ describe("the e-mail and password refusals", () => {
       field: "token",
       http: { status: 400 },
     });
-  });
-});
-
-describe("fromCredentials", () => {
-  test("maps janus's refusals, rethrows a store failure and anything else", () => {
-    expect(
-      fromCredentials(new CredentialError("PASSWORD_TOO_SHORT", "short")),
-    ).toMatchObject({
-      extensions: { code: "accounts.errors.password-too-short" },
-    });
-    expect(
-      fromCredentials(new CredentialError("CREDENTIALS_INVALID", "no")),
-    ).toMatchObject({
-      extensions: { code: "accounts.errors.credentials-invalid" },
-    });
-    expect(
-      fromCredentials(
-        new CredentialError("CREDENTIALS_INVALID", "slow down", {
-          retryAfter: 30,
-        }),
-      ),
-    ).toMatchObject({
-      extensions: { code: "throttle.errors.too-many" },
-    });
-    expect(
-      fromCredentials(new TokenError("TOKEN_SPENT", "spent")),
-    ).toMatchObject({ extensions: { code: "accounts.errors.link-invalid" } });
-    expect(
-      fromCredentials(new MailThrottledError("too many", { retryAfter: 90 })),
-    ).toMatchObject({ extensions: { code: "throttle.errors.too-many" } });
-    expect(fromCredentials(new UserInactiveError("gone"))).toMatchObject({
-      extensions: { code: "accounts.errors.suspended" },
-    });
-    const store = new StoreFailure("down");
-    expect(fromCredentials(store)).toBe(store);
   });
 });

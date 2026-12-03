@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { type AuthApp, authApp } from "~/auth";
+import { mintToken } from "~/clavix";
 import { codeOf } from "~/codes";
 import { clearDatabase, resetConfig } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
@@ -130,7 +131,7 @@ describe("guards", () => {
   test("a suspended account is refused", async () => {
     const { account, token } = await signedIn(kit);
     await kit.auth.accounts.update(account.id, {
-      suspendedAt: new Date(kit.clock.now()).toISOString(),
+      suspendedAt: new Date(kit.clock.now()),
     });
     const client = kit.client(token);
     expect(codeOf(await client.query(NOTIFICATIONS_QUERY))).toBe(
@@ -150,9 +151,8 @@ describe("guards", () => {
 
 describe("settings", () => {
   test("the defaults, then the fields saved, and the address verification state", async () => {
-    const { account, token } = await signedIn(kit);
+    const { account, token } = await signedIn(kit, { verified: false });
     const client = kit.client(token);
-    await kit.auth.accounts.setEmailVerified(account, false);
     const first = await client.query(SETTINGS_QUERY);
     expect(first.errors).toBeUndefined();
     expect(first.data?.viewer).toEqual({
@@ -181,8 +181,14 @@ describe("settings", () => {
     await kit.auth.accounts.update(account.id, {
       email: "person@example.test",
     });
-    await kit.auth.accounts.setEmailVerified(account, true);
-    const again = await client.query(SETTINGS_QUERY);
+    const proved = kit.client(
+      await mintToken({
+        sub: account.id,
+        email: "person@example.test",
+        emailVerified: true,
+      }),
+    );
+    const again = await proved.query(SETTINGS_QUERY);
     expect(again.data?.viewer?.settings).toMatchObject({
       locale: "EN",
       notifyMatch: false,

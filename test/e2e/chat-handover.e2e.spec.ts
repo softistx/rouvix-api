@@ -194,7 +194,7 @@ describe("an accepted claim", () => {
         .query(THREAD, { variables: { id: conversationId } });
       const raw = JSON.stringify([mine, thread]);
       expect(raw).not.toContain(other.viewer.id);
-      expect(raw).not.toContain(other.account.phone ?? "+237");
+      expect(raw).not.toContain(other.account.provenPhone ?? "+237");
       expect(raw).not.toMatch(/\+?237\s?\d{6,}/);
       expect(thread.data?.conversation.other).toEqual({
         displayName: expect.any(String),

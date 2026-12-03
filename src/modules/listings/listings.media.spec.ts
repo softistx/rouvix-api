@@ -44,7 +44,7 @@ describe("the upload", () => {
     expect(noClient.status).toBe(403);
     const { account, token } = await signedIn(kit);
     await kit.auth.accounts.update(account, {
-      suspendedAt: "2026-11-27T10:00:00.000Z",
+      suspendedAt: new Date("2026-11-27T10:00:00.000Z"),
     });
     expect((await uploadPhoto(kit, token, bytes)).status).toBe(403);
     expect(kit.storage.objects.size).toBe(0);

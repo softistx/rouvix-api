@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { type Viewer, viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
-import { findOrCreateByEmail } from "@/modules/accounts/accounts.janus";
 import { scoped } from "@/tenancy";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
@@ -227,18 +226,16 @@ describe("accept", () => {
       expiresAt: invitation.expiresAt,
     });
     // A verified account that only typed the number on its profile.
-    const typed = await findOrCreateByEmail(kit.auth.accounts, {
-      email: "typed@rouvix.test",
-      contactPhone: number,
-      name: "Typed",
-      locale: "fr",
-      countryCode: "CM",
-      trustScore: 0,
-      finderBadge: false,
-      suspendedAt: null,
-    });
+    const typed = await kit.auth.accounts.upsertFromClaims(
+      crypto.randomUUID(),
+      { email: "typed@rouvix.test", name: "Typed", locale: "fr" },
+    );
     const squatter = viewerOf(
-      await kit.auth.accounts.setEmailVerified(typed?.account as never, true),
+      (await kit.auth.accounts.update(typed, {
+        contactPhone: number,
+        countryCode: "CM",
+        emailVerified: true,
+      })) as never,
     );
     expect(squatter.phone).toBe(number);
     expect(squatter.provenPhone).toBeNull();
