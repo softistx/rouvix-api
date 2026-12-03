@@ -24,6 +24,14 @@ export const moderationResolvers: Resolvers = {
       const { audit } = await moderatorServices(ctx);
       return audit.list({ first, after });
     },
+    moderationAccounts: async (_, { search, first, after }, ctx) => {
+      const { moderation } = await moderatorServices(ctx);
+      return moderation.accounts(search, { first, after });
+    },
+    moderationAccount: async (_, { id }, ctx) => {
+      const { moderation } = await moderatorServices(ctx);
+      return moderation.account(id);
+    },
     moderators: async (_, __, ctx) => {
       const { moderation } = await adminOnlyServices(ctx);
       return (await moderation.moderators()).map((id) => ({ id }));
@@ -97,6 +105,11 @@ export const moderationResolvers: Resolvers = {
       await moderation.setModerator(viewer, accountId, false);
       return true;
     },
+  },
+  Moderator: {
+    // Reached through `moderators`, whose guard (the platform admin) has run.
+    account: (moderator, _, ctx) =>
+      ctx.services.moderation.account(moderator.id),
   },
   Report: {
     id: (report) => report._id.toHexString(),

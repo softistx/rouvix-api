@@ -67,12 +67,21 @@ describe("phone numbers in the schema", () => {
     expect(args).not.toContain("phone");
   });
 
-  test("Account is reachable through Viewer.account and updateProfile only, both the caller's own", () => {
-    // `updateProfile` answers the caller's own account, as `Viewer.account` does.
-    expect(fieldsReturning(typeMap["Account"] as GraphQLNamedType)).toEqual([
-      "Viewer.account",
-      "Mutation.updateProfile",
-    ]);
+  test("Account is reachable through the caller's own account and the moderators' lookups only", () => {
+    // `updateProfile` answers the caller's own account, as `Viewer.account` does;
+    // the lookups read another account with the phone masked and no e-mail
+    // (`test/e2e/moderation.accounts.e2e.spec.ts` runs them).
+    expect(
+      fieldsReturning(typeMap["Account"] as GraphQLNamedType).sort(),
+    ).toEqual(
+      [
+        "AccountEdge.node",
+        "Moderator.account",
+        "Mutation.updateProfile",
+        "Query.moderationAccount",
+        "Viewer.account",
+      ].sort(),
+    );
   });
 
   test("Viewer is reachable through Query.viewer only", () => {

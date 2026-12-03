@@ -81,7 +81,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   (grant, reject, revoke; the last two drop the safe-place flag). Every register change
   is noted in the audit log.
 - A phone number never leaves the API whole but to its holder (`Account.phone`, reachable
-  through `Viewer.account` only); everywhere else it is masked (`maskPhone`).
+  through `Viewer.account`; the moderators' account lookups read it masked and get no e-mail); everywhere else it is masked (`maskPhone`).
   `accounts.schema.spec.ts` guards it.
 - **Invitations are by e-mail** (`inviteMember(slug, email, role)`, which needs a verified e-mail:
   `requireVerified`, as `createOrganisation`). The token is `<organisationId>.<32 random bytes>`, only its

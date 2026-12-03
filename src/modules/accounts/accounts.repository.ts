@@ -1,4 +1,5 @@
 import type { AppMongo } from "@/config/db";
+import { escapeRegex } from "@/shared/regex";
 
 // A person as the API reads them: the app's profile row, keyed by the Clavix
 // `sub`. The identity itself (credentials, sessions) is Clavix's.
@@ -75,6 +76,45 @@ export class AccountsRepository {
   async find(id: string): Promise<AccountUser | null> {
     const row = await this.db.accounts.findById(id);
     return row === undefined ? null : userOf(row);
+  }
+
+  // One page of the accounts whose name contains `term` (any case) or whose
+  // phone holds its digits, newest first; every account when `term` is null.
+  // The erased `sub`s are never in it, whatever a row may still hold.
+  async search(options: {
+    term: string | null;
+    first: number;
+    after: string | null;
+  }) {
+    const erased = (await this.db.erasedSubs.raw.distinct("_id")) as string[];
+    const digits = options.term?.replace(/\D/g, "") ?? "";
+    const matches =
+      options.term === null
+        ? []
+        : [
+            { name: { $regex: escapeRegex(options.term), $options: "i" } },
+            ...(digits.length >= 3
+              ? [
+                  { contactPhone: { $regex: digits } },
+                  { provenPhone: { $regex: digits } },
+                ]
+              : []),
+          ];
+    const filter = {
+      _id: { $nin: erased },
+      ...(matches.length > 0 ? { $or: matches } : {}),
+    };
+    const [page, total] = await Promise.all([
+      this.db.accounts.paginateByCursor({
+        filter,
+        limit: options.first,
+        after: options.after,
+        orderBy: "createdAt",
+        direction: "desc",
+      }),
+      this.db.accounts.count(filter),
+    ]);
+    return { page: { ...page, items: page.items.map(userOf) }, total };
   }
 
   async findByEmail(email: string): Promise<AccountUser | null> {

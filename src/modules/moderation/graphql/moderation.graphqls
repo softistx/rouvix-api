@@ -93,6 +93,18 @@ type AuditEntryConnection {
 "An account the platform named a moderator."
 type Moderator {
   id: ID!
+  "Who the moderator is."
+  account: Account!
+}
+
+type AccountEdge {
+  node: Account!
+}
+
+type AccountConnection {
+  edges: [AccountEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
 }
 
 extend type Query {
@@ -114,6 +126,22 @@ extend type Query {
   ): AuditEntryConnection!
   "The accounts named moderators. The platform admin only."
   moderators: [Moderator!]!
+  """
+  The accounts whose name contains `search` (any case) or whose phone holds
+  its digits, the newest first; every account without `search`. The phone
+  comes masked and the e-mail never. Moderators and the platform admin only.
+  """
+  moderationAccounts(
+    search: String @constraint(maxLength: 100)
+    first: Int = 20 @constraint(min: 1, max: 50)
+    after: String
+  ): AccountConnection!
+  """
+  One account with its trust score and suspension; the phone masked, no e-mail.
+  `moderation.errors.account-not-found` for an unknown or erased id. Moderators
+  and the platform admin only.
+  """
+  moderationAccount(id: ID!): Account!
 }
 
 extend type Mutation {
