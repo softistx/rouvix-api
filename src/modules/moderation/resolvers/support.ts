@@ -21,7 +21,11 @@ export async function reporterServices(ctx: Context) {
 // The same for the platform admin's: naming and removing moderators.
 export async function adminOnlyServices(ctx: Context) {
   const viewer = await requirePlatformAdmin(ctx);
-  return { viewer, moderation: ctx.services.moderation };
+  return {
+    viewer,
+    moderation: ctx.services.moderation,
+    moderationAccounts: ctx.services.moderationAccounts,
+  };
 }
 
 // A report on a listing, an account or an organisation goes to the queue; one

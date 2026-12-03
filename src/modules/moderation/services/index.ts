@@ -5,6 +5,7 @@ export {
   type AuditWriter,
 } from "./audit-log.service";
 export { ModerationService } from "./moderation.service";
+export { ModerationAccountsService } from "./moderation-accounts.service";
 export {
   type NewReport,
   type ReportDocument,

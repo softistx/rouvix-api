@@ -102,7 +102,7 @@ type AccountEdge {
 }
 
 type AccountConnection {
-  edges: [AccountEdge!]! @listSize(assumedSize: 100)
+  edges: [AccountEdge!]! @listSize(assumedSize: 50)
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -127,9 +127,10 @@ extend type Query {
   "The accounts named moderators. The platform admin only."
   moderators: [Moderator!]!
   """
-  The accounts whose name contains `search` (any case) or whose phone holds
-  its digits, the newest first; every account without `search`. The phone
-  comes masked and the e-mail never. Moderators and the platform admin only.
+  The accounts whose name contains `search` (any case) or whose phone is
+  `search` as a whole number (`+237 6 00 00 00 01`, never a part of it), the
+  newest first; every account without `search`. The phone comes masked and the
+  e-mail never. Moderators and the platform admin only.
   """
   moderationAccounts(
     search: String @constraint(maxLength: 100)

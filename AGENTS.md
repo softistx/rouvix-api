@@ -80,9 +80,15 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   through `HandoversService.confirm`. The moderators' decision on a verification request is `OrganisationVerification`
   (grant, reject, revoke; the last two drop the safe-place flag). Every register change
   is noted in the audit log.
-- A phone number never leaves the API whole but to its holder (`Account.phone`, reachable
-  through `Viewer.account`; the moderators' account lookups read it masked and get no e-mail); everywhere else it is masked (`maskPhone`).
-  `accounts.schema.spec.ts` guards it.
+- A phone number never leaves the API whole but to its holder
+  (`Account.phone`, reachable through `Viewer.account`; the moderators' account
+  lookups read it masked and get no e-mail); everywhere else it is masked
+  (`maskPhone`). `accounts.schema.spec.ts` guards it.
+- **Moderators look accounts up by name (contains, any case) or by a whole
+  phone number** (`moderationAccounts`): the number is normalised to E.164
+  (`normalizePhone`) and matched by equality, never by part of its digits, so
+  the search cannot be used to guess a number digit by digit. `first` is capped
+  at 50.
 - **Invitations are by e-mail** (`inviteMember(slug, email, role)`, which needs a verified e-mail:
   `requireVerified`, as `createOrganisation`). The token is `<organisationId>.<32 random bytes>`, only its
   sha256 is stored, 7 days. `acceptMembership` needs `viewer.emailVerified` and the viewer's e-mail equal

@@ -25,16 +25,16 @@ export const moderationResolvers: Resolvers = {
       return audit.list({ first, after });
     },
     moderationAccounts: async (_, { search, first, after }, ctx) => {
-      const { moderation } = await moderatorServices(ctx);
-      return moderation.accounts(search, { first, after });
+      const { moderationAccounts } = await moderatorServices(ctx);
+      return moderationAccounts.accounts(search, { first, after });
     },
     moderationAccount: async (_, { id }, ctx) => {
-      const { moderation } = await moderatorServices(ctx);
-      return moderation.account(id);
+      const { moderationAccounts } = await moderatorServices(ctx);
+      return moderationAccounts.account(id);
     },
     moderators: async (_, __, ctx) => {
-      const { moderation } = await adminOnlyServices(ctx);
-      return (await moderation.moderators()).map((id) => ({ id }));
+      const { moderationAccounts } = await adminOnlyServices(ctx);
+      return (await moderationAccounts.moderators()).map((id) => ({ id }));
     },
   },
   Mutation: {
@@ -109,7 +109,7 @@ export const moderationResolvers: Resolvers = {
   Moderator: {
     // Reached through `moderators`, whose guard (the platform admin) has run.
     account: (moderator, _, ctx) =>
-      ctx.services.moderation.account(moderator.id),
+      ctx.services.moderationAccounts.account(moderator.id),
   },
   Report: {
     id: (report) => report._id.toHexString(),

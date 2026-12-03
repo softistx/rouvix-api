@@ -11,7 +11,6 @@ import {
   staffAccount,
 } from "../moderation.errors";
 import { noteIssues, reasonIssues } from "../moderation.rules";
-import type { PageRequest } from "../moderation.utils";
 import type { AuditWriter } from "./audit-log.service";
 import type { ReportDocument, ReportsService } from "./reports.service";
 import type { SuspensionsService } from "./suspensions.service";
@@ -24,10 +23,7 @@ export interface ModerationDeps {
   audit: AuditWriter;
   access: Pick<Access, "moderators" | "setModerator" | "isStaff">;
   listings: Pick<ListingsService, "remove">;
-  accounts: Pick<
-    AccountsService,
-    "find" | "setSuspended" | "lookup" | "search"
-  >;
+  accounts: Pick<AccountsService, "find" | "setSuspended">;
   notifier: Pick<NotifyService, "notify">;
   verification: Pick<OrganisationVerification, "grant" | "reject" | "revoke">;
 }
@@ -148,24 +144,6 @@ export class ModerationService {
       targetType: "account",
       targetId: accountId,
     });
-  }
-
-  // The accounts whose name or phone matches `term`, for a moderator to find
-  // who a report or a complaint is about. A blank `term` lists them all.
-  accounts(term: string | null | undefined, page: PageRequest) {
-    const text = term?.trim() ?? "";
-    return this.deps.accounts.search(text === "" ? null : text, page);
-  }
-
-  // One account, `account-not-found` for an unknown or erased id.
-  async account(id: string) {
-    const found = await this.deps.accounts.lookup(id);
-    if (found === null) throw accountNotFound();
-    return found;
-  }
-
-  moderators() {
-    return this.deps.access.moderators();
   }
 
   // The organisation's verification: granted, rejected or revoked, each a

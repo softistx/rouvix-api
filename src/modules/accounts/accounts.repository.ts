@@ -1,4 +1,5 @@
 import type { AppMongo } from "@/config/db";
+import { normalizePhone } from "@/shared/phone";
 import { escapeRegex } from "@/shared/regex";
 
 // A person as the API reads them: the app's profile row, keyed by the Clavix
@@ -79,31 +80,26 @@ export class AccountsRepository {
   }
 
   // One page of the accounts whose name contains `term` (any case) or whose
-  // phone holds its digits, newest first; every account when `term` is null.
-  // The erased `sub`s are never in it, whatever a row may still hold.
+  // phone is `term` as a whole number, newest first; every account when
+  // `term` is null. A phone is matched whole, never by a part of its digits.
+  // Erasing deletes the row, and the page still drops a `sub` that has a
+  // tombstone, whatever a row may hold.
   async search(options: {
     term: string | null;
     first: number;
     after: string | null;
   }) {
-    const erased = (await this.db.erasedSubs.raw.distinct("_id")) as string[];
-    const digits = options.term?.replace(/\D/g, "") ?? "";
+    const phone = options.term === null ? null : normalizePhone(options.term);
     const matches =
       options.term === null
         ? []
         : [
             { name: { $regex: escapeRegex(options.term), $options: "i" } },
-            ...(digits.length >= 3
-              ? [
-                  { contactPhone: { $regex: digits } },
-                  { provenPhone: { $regex: digits } },
-                ]
-              : []),
+            ...(phone === null
+              ? []
+              : [{ contactPhone: phone }, { provenPhone: phone }]),
           ];
-    const filter = {
-      _id: { $nin: erased },
-      ...(matches.length > 0 ? { $or: matches } : {}),
-    };
+    const filter = matches.length > 0 ? { $or: matches } : {};
     const [page, total] = await Promise.all([
       this.db.accounts.paginateByCursor({
         filter,
@@ -114,7 +110,13 @@ export class AccountsRepository {
       }),
       this.db.accounts.count(filter),
     ]);
-    return { page: { ...page, items: page.items.map(userOf) }, total };
+    const erased = new Set(
+      (await this.db.erasedSubs.raw.distinct("_id", {
+        _id: { $in: page.items.map((row) => row._id) as never },
+      })) as string[],
+    );
+    const items = page.items.filter((row) => !erased.has(row._id));
+    return { page: { ...page, items: items.map(userOf) }, total };
   }
 
   async findByEmail(email: string): Promise<AccountUser | null> {

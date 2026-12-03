@@ -40,12 +40,15 @@ type Account {
   "0 to 100; moderation weighs reports and claims with it."
   trustScore: Int!
   finderBadge: Boolean!
-  "When a moderator suspended the account, or Clavix disabled it; null when neither. A suspended account passes no guard (`accounts.errors.suspended`)."
+  """
+  When a moderator suspended the account, or Clavix disabled it; null when
+  neither. A suspended account passes no guard (`accounts.errors.suspended`).
+  """
   suspendedAt: DateTime
   """
   The account's own e-mail address, once one is saved. Shown to its holder
-  only; null for a moderator reading another account; never public. The notices' e-mail copies go to it when
-  it is verified (spec §5.6).
+  only; null for a moderator reading another account; never public. The
+  notices' e-mail copies go to it when it is verified (spec §5.6).
   """
   email: EmailAddress
   """

@@ -102,16 +102,19 @@ describe("the search", () => {
     expect(await names("nobody")).toEqual([]);
   });
 
-  test("finds a phone by its digits, spaces and plus ignored", async () => {
+  test("finds a phone by its whole number only, never by part of it", async () => {
     const mod = await staff(9, "moderators");
     const target = await signedIn(kit, { phone: fakeE164(31), name: "Fatou" });
     await signedIn(kit, { phone: fakeE164(32), name: "Samuel" });
-    const found = await search(mod.token, { search: "+237 6 00 00 00 31" });
-    expect(found.data?.moderationAccounts.edges.map((e) => e.node.id)).toEqual([
-      target.account.id,
-    ]);
-    const partial = await search(mod.token, { search: "00 00 32" });
-    expect(partial.data?.moderationAccounts.totalCount).toBe(1);
+    const ids = async (text: string) =>
+      (
+        await search(mod.token, { search: text })
+      ).data?.moderationAccounts.edges.map((e) => e.node.id);
+    expect(await ids("+237 6 00 00 00 31")).toEqual([target.account.id]);
+    expect(await ids("+237600000031")).toEqual([target.account.id]);
+    for (const part of ["00 00 32", "+237 6 00 00 00 3", "600000031", "31"]) {
+      expect(await ids(part)).toEqual([]);
+    }
   });
 
   test("pages with a cursor and counts every match", async () => {
@@ -192,10 +195,11 @@ describe("an unknown or erased account", () => {
     // The tombstone alone is enough, even when a row is still there.
     await kit.auth.accounts.tombstone(gone.account.id, new Date());
     const list = await search(mod.token, { search: "Erased" });
-    expect(list.data?.moderationAccounts.totalCount).toBe(0);
-    expect(
-      (await search(mod.token, {})).data?.moderationAccounts.totalCount,
-    ).toBe(1);
+    expect(list.data?.moderationAccounts.edges).toEqual([]);
+    const all = await search(mod.token, {});
+    expect(all.data?.moderationAccounts.edges.map((e) => e.node.id)).toEqual([
+      mod.account.id,
+    ]);
     for (const id of [gone.account.id, crypto.randomUUID()]) {
       const one = await kit.client(mod.token).query(ACCOUNT_QUERY, {
         variables: { id },
@@ -225,6 +229,24 @@ describe("Moderator.account", () => {
       },
     ]);
     expect(JSON.stringify(result)).not.toContain(fakeE164(9));
+  });
+
+  test("skips a moderator whose account was erased, the relation left in place", async () => {
+    const mod = await staff(9, "moderators");
+    const gone = await staff(11, "moderators");
+    const admin = await staff(10, "admins");
+    await kit.auth.accounts.tombstone(gone.account.id, new Date());
+    await kit.auth.accounts.delete(gone.account.id);
+    expect(
+      await kit.auth.permissions.can(
+        { type: "user", id: gone.account.id },
+        "moderate",
+        PLATFORM,
+      ),
+    ).toBe(true);
+    const result = await kit.client(admin.token).query(MODERATORS_QUERY);
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.moderators.map((m) => m.id)).toEqual([mod.account.id]);
   });
 
   test("stays the platform admin's alone", async () => {

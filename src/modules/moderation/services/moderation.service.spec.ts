@@ -11,7 +11,6 @@ import { SuspensionsService } from "./suspensions.service";
 const MOD = { id: "01944444-4444-7444-8444-444444444444" } as Viewer;
 const FINDER = "01966666-6666-7666-8666-666666666666";
 const REPORTER = "01977777-7777-7777-8777-777777777777";
-const KNOWN = "01999999-9999-7999-8999-999999999999";
 const STAFF = "01988888-8888-7888-8888-888888888888";
 
 let calls: string[];
@@ -63,11 +62,6 @@ beforeEach(async () => {
     },
     accounts: {
       find: async (id: string) => ({ id }) as never,
-      lookup: async (id: string) => (id === KNOWN ? ({ id } as Viewer) : null),
-      search: async (term: string | null) => {
-        calls.push(`search:${term}`);
-        return undefined as never;
-      },
       setSuspended: async () => {
         if (setSuspendedFails) throw new Error("janus down");
       },
@@ -278,22 +272,5 @@ describe("decideVerification", () => {
       null,
     );
     expect(calls).toContain("audit:organisation.grant");
-  });
-});
-
-describe("the account lookups", () => {
-  test("account answers a known id and refuses an unknown or erased one", async () => {
-    expect((await service.account(KNOWN)).id).toBe(KNOWN);
-    const error = await refusal(service.account(STAFF));
-    expect(error.extensions["code"]).toBe(
-      "moderation.errors.account-not-found",
-    );
-  });
-
-  test("accounts trims the search and lists every account when it is blank", async () => {
-    await service.accounts("  awa ", { first: 20, after: null });
-    await service.accounts("   ", { first: 20, after: null });
-    await service.accounts(undefined, { first: 20, after: null });
-    expect(calls).toEqual(["search:awa", "search:null", "search:null"]);
   });
 });

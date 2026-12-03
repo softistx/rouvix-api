@@ -6,6 +6,7 @@ export {
   type AuditEntry,
   AuditLog,
   type AuditWriter,
+  ModerationAccountsService,
   ModerationService,
   type NewReport,
   type ReportDocument,
