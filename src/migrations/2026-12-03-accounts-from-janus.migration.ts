@@ -34,8 +34,15 @@ type User = {
   updatedAt: Date;
 };
 
-const when = (value: string | null | undefined) =>
-  value ? new Date(value) : null;
+// A date only when the value parses to one.
+const when = (value: string | null | undefined) => {
+  const date = value ? new Date(value) : null;
+  return date !== null && !Number.isNaN(date.getTime()) ? date : null;
+};
+
+// The name as `upsertFromClaims` stores it: trimmed, null when empty, 120 at most.
+const nameOf = (value: unknown) =>
+  typeof value === "string" ? value.trim().slice(0, 120) || null : null;
 
 export const accountsFromJanus = defineMigration({
   id,
@@ -55,7 +62,7 @@ export const accountsFromJanus = defineMigration({
             update: {
               $setOnInsert: {
                 email: (user.fields.email as string).trim().toLowerCase(),
-                name: user.fields.name ?? null,
+                name: nameOf(user.fields.name),
                 locale: user.fields.locale === "en" ? "en" : "fr",
                 countryCode: user.fields.countryCode ?? null,
                 contactPhone: user.fields.contactPhone ?? null,

@@ -19,15 +19,41 @@ export class AccountEventsService {
     await this.auth.accounts.update(sub, { disabledAt: null });
   }
 
-  // The account is deleted at Clavix: the profile row goes, and the platform
+  // The account is deleted at Clavix: the sub is tombstoned (a token still
+  // valid is refused), the profile row goes, and the platform and organisation
   // roles with it. What other modules keep about the person (listings, claims,
-  // organisation memberships) stays under their own retention.
-  async erase(sub: string) {
+  // member rows) stays under their own retention.
+  async erase(sub: string, at = new Date()) {
     const holder = { type: "user", id: sub } as const;
-    await Promise.all([
+    await this.auth.accounts.tombstone(sub, at);
+    const revokes = [
       this.auth.permissions.revoke(PLATFORM, "admins", holder),
       this.auth.permissions.revoke(PLATFORM, "moderators", holder),
-    ]);
+    ];
+    for (const id of await this.organisationsOf(holder)) {
+      const organisation = { type: "organisation", id } as const;
+      revokes.push(
+        this.auth.permissions.revoke(organisation, "admins", holder),
+        this.auth.permissions.revoke(organisation, "agents", holder),
+      );
+    }
+    await Promise.all(revokes);
     await this.auth.accounts.delete(sub);
+  }
+
+  // The organisations the person administers or works for, all pages.
+  private async organisationsOf(holder: { type: "user"; id: string }) {
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page: { items: readonly string[]; nextCursor: string | null } =
+        await this.auth.permissions.list(holder, "work", "organisation", {
+          limit: 100,
+          ...(cursor !== undefined && { after: cursor }),
+        });
+      ids.push(...page.items);
+      if (page.nextCursor === null) return ids;
+      cursor = page.nextCursor;
+    }
   }
 }

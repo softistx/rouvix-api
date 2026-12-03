@@ -40,7 +40,8 @@ export function clavixViewerOf(auth: Pick<Auth, "accounts">) {
     if (known === null && email === undefined) return null;
     const name = claimOf(principal, "name");
     const locale = claimOf(principal, "locale")?.startsWith("en") ? "en" : "fr";
-    const verified = principal.claims["email_verified"] === true;
+    const claimed = principal.claims["email_verified"];
+    if (await auth.accounts.isErased(principal.subject)) return null;
     let account =
       known ??
       (await auth.accounts.upsertFromClaims(principal.subject, {
@@ -49,9 +50,16 @@ export function clavixViewerOf(auth: Pick<Auth, "accounts">) {
         locale,
       }));
     // The address and its proof are the token's together: a changed address
-    // never reads as verified under the old one.
+    // never reads as verified under the old one. An absent claim leaves the
+    // stored proof alone, unless the address moved (then it is not proved).
     const moved =
       email !== undefined && email.trim().toLowerCase() !== account.email;
+    const verified =
+      typeof claimed === "boolean"
+        ? claimed
+        : moved
+          ? false
+          : account.emailVerified;
     if (moved || account.emailVerified !== verified) {
       account =
         (await auth.accounts.update(account, {

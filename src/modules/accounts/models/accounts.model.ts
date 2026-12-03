@@ -41,3 +41,15 @@ export const accounts = defineCollection({
   timestamps: true,
   indexes: [{ key: { email: 1 }, name: "accounts_email" }],
 });
+
+// The `sub`s Clavix deleted (`user.deleted`): only the sub and when, no personal
+// data. A token still valid after the deletion is refused instead of making
+// the row again.
+export const erasedSubs = defineCollection({
+  name: "erasedSubs",
+  schema: z.object({
+    _id: accountId,
+    erasedAt: z.date(),
+  }),
+  timestamps: true,
+});

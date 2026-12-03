@@ -10,7 +10,7 @@ import {
   redisWebhookStatusOrderStore,
 } from "@softistx/alxia-redis";
 import type { Auth } from "@/auth/auth";
-import { AccountEventsService } from "@/modules/accounts/services/account-events.service";
+import { AccountEventsService } from "@/modules/accounts";
 import { redis } from "./redis";
 
 // Clavix's user webhooks (POST /webhooks/clavix, Standard Webhooks): the

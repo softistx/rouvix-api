@@ -26,7 +26,7 @@
 // src/config/janus-sync.ts). `accounts` is the profile of a person, keyed by
 // their Clavix `sub`: a person's own, never an organisation's.
 
-export { accounts } from "./accounts/models";
+export { accounts, erasedSubs } from "./accounts/models";
 export { aiUsage } from "./ai/models";
 export { alertHits, savedAlerts } from "./alerts/models";
 export { claimAttempts, claims } from "./claims/models";

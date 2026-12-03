@@ -68,7 +68,9 @@ const userOf = (row: NonNullable<Row>): AccountUser => ({
 // made by `upsertFromClaims` (the first request of a `sub`), by the dated
 // migration, or by `bun run admin:create`.
 export class AccountsRepository {
-  constructor(private readonly db: Pick<AppMongo["db"], "accounts">) {}
+  constructor(
+    private readonly db: Pick<AppMongo["db"], "accounts" | "erasedSubs">,
+  ) {}
 
   async find(id: string): Promise<AccountUser | null> {
     const row = await this.db.accounts.findById(id);
@@ -137,5 +139,19 @@ export class AccountsRepository {
       _id: id as never,
     });
     return deletedCount > 0;
+  }
+
+  // `user.deleted`: remember the sub, so a token still valid never makes the
+  // row again.
+  async tombstone(id: string, at: Date): Promise<void> {
+    await this.db.erasedSubs.raw.updateOne(
+      { _id: id as never },
+      { $setOnInsert: { erasedAt: at, createdAt: at, updatedAt: at } },
+      { upsert: true },
+    );
+  }
+
+  async isErased(id: string): Promise<boolean> {
+    return (await this.db.erasedSubs.findById(id)) !== undefined;
   }
 }

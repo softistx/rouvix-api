@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { ClavixPrincipal } from "@softistx/alxia-clavix";
+import { AccountEventsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { mintToken } from "~/clavix";
 import { clearDatabase } from "~/db";
@@ -139,5 +140,29 @@ describe("the /graphql route", () => {
       );
       expect(response.status).toBe(401);
     }
+  });
+
+  test("deleted, then the same token gets 401 and no row", async () => {
+    const { account } = await signedIn(kit);
+    const read = clavixViewerOf(kit.auth);
+    await new AccountEventsService(kit.auth).erase(account.id);
+    const again = await read(principal(account.id, { email: account.email }));
+    expect(again).toBeNull();
+    expect(await kit.auth.accounts.find(account.id)).toBeNull();
+    expect(await kit.auth.accounts.count()).toBe(0);
+  });
+
+  test("an absent email_verified keeps the stored proof, unless the address moved", async () => {
+    const { account } = await signedIn(kit);
+    const read = clavixViewerOf(kit.auth);
+    await read(
+      principal(account.id, { email: account.email, email_verified: true }),
+    );
+    const kept = await read(principal(account.id, { email: account.email }));
+    expect(kept?.emailVerified).toBe(true);
+    const moved = await read(
+      principal(account.id, { email: "moved@rouvix.test" }),
+    );
+    expect(moved?.emailVerified).toBe(false);
   });
 });

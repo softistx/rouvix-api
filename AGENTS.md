@@ -62,8 +62,10 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   `denyAll` by default at `createBase`); the guards in `src/auth/guards.ts` are the only code
   that asks it, and each is called first in a resolver (through the module's `support.ts`).
 - A suspended account (`suspendedAt`, moderation) or a disabled one (`disabledAt`, Clavix's `user.disabled` webhook, lifted by
-  `user.enabled`) passes no guard (`requireUser`: `accounts.errors.suspended`, 403); `viewer` still tells it. `user.deleted` erases the
-  `accounts` row and the platform roles. The webhooks are `POST /webhooks/clavix` (`src/config/clavix-webhooks.ts`, secret file mode 0600).
+  `user.enabled`) passes no guard (`requireUser`: `accounts.errors.suspended`, 403); `viewer` still tells it. `user.deleted` tombstones the
+  sub (`erasedSubs`: sub and date only, so a still-valid token gets 401 and makes no row), erases the `accounts` row and revokes the
+  platform and organisation roles (`organisation:<id>#admins|agents`). The janus-to-accounts migration skips a user with no e-mail
+  (a legacy phone-only account; production holds none). The webhooks are `POST /webhooks/clavix` (`src/config/clavix-webhooks.ts`, secret file mode 0600).
 - An organisation's guard answers `organisations.errors.organisation-not-found` (404) both for
   an unknown slug and for one the viewer is no member of, then 403 for an agent calling an admin
   operation. Organisation-owned collections declare `tenantField` first and are read and

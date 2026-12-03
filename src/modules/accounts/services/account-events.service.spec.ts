@@ -44,4 +44,20 @@ describe("AccountEventsService", () => {
       false,
     );
   });
+
+  test("erase tombstones the sub and revokes the organisation roles", async () => {
+    const { account } = await signedIn(kit);
+    const holder = { type: "user", id: account.id } as const;
+    const org = { type: "organisation", id: crypto.randomUUID() } as const;
+    const other = { type: "organisation", id: crypto.randomUUID() } as const;
+    await kit.auth.permissions.grant(org, "admins", holder);
+    await kit.auth.permissions.grant(other, "agents", holder);
+    await events.erase(account.id);
+    expect(await kit.auth.accounts.isErased(account.id)).toBe(true);
+    for (const target of [org, other]) {
+      expect(await kit.auth.permissions.can(holder, "work", target)).toBe(
+        false,
+      );
+    }
+  });
 });
