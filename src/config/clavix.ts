@@ -4,6 +4,11 @@ import {
   memoryDpopReplayStore,
 } from "@softistx/alxia-clavix";
 import { clavixEnv } from "@softistx/alxia-clavix/env";
+import {
+  CLAVIX_USERS_READ_SCOPE,
+  type ClavixMachine,
+  clavixMachine,
+} from "@softistx/alxia-clavix/machine";
 import { redisDpopReplayStore } from "@softistx/alxia-redis";
 import { type Viewer, viewerOf } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
@@ -29,29 +34,117 @@ const claimOf = (principal: Pick<ClavixPrincipal, "claims">, name: string) => {
   return typeof value === "string" && value !== "" ? value : undefined;
 };
 
+// What Clavix knows of a user. Access tokens carry no `email`, `email_verified`
+// or `name` (they belong to the profile), so the app reads them through the
+// machine client (`clavix:users.read`). `null`: Clavix has no such user.
+export interface ClavixProfile {
+  email: string;
+  emailVerified: boolean;
+  name: string | null;
+}
+export type ProfileOf = (sub: string) => Promise<ClavixProfile | null>;
+
+// The machine client is built on first use, once per process.
+export function clavixProfileOf(): ProfileOf {
+  let machine: ClavixMachine | undefined;
+  return async (sub) => {
+    machine ??= clavixMachine.fromEnv(clavixEnv({ resource: true }), {
+      scope: CLAVIX_USERS_READ_SCOPE,
+    });
+    const user = await machine.user({ id: sub });
+    return user === null
+      ? null
+      : {
+          email: user.email,
+          emailVerified: user.emailVerified,
+          name: user.name,
+        };
+  };
+}
+
+// A known `sub`'s profile is read again at most once per minute.
+export const PROFILE_REFRESH_MS = 60_000;
+
 // The principal's account as the API's viewer. The row of an unknown `sub` is
-// made from the token's claims (`email`, `name`, `locale`); a token with no
-// `email` for a `sub` the app has never seen is refused (401 `inactive`): there
-// is no address to open the account with. `email_verified` is the token's.
-export function clavixViewerOf(auth: Pick<Auth, "accounts">) {
+// made from the profile Clavix holds (`profileOf`), or from the token's claims
+// when it carries an `email`; a user Clavix does not know, or one with no
+// address, is refused (401). A failing Clavix throws (onError logs it, no row
+// is made). A known `sub` keeps its stored address unless a claim or the
+// refreshed profile says otherwise; a failed refresh never refuses the request.
+export function clavixViewerOf(
+  auth: Pick<Auth, "accounts">,
+  ports: { profileOf: ProfileOf; now: () => number },
+) {
+  const refreshed = new Map<string, number>();
+  const refreshDue = (sub: string) => {
+    const now = ports.now();
+    const last = refreshed.get(sub);
+    if (last !== undefined && now - last < PROFILE_REFRESH_MS) return false;
+    if (refreshed.size > 1000) {
+      for (const [key, at] of refreshed) {
+        if (now - at >= PROFILE_REFRESH_MS) refreshed.delete(key);
+      }
+    }
+    refreshed.set(sub, now);
+    return true;
+  };
   return async (principal: ClavixPrincipal): Promise<Viewer | null> => {
+    const sub = principal.subject;
     const email = claimOf(principal, "email");
-    const known = await auth.accounts.find(principal.subject);
-    if (known === null && email === undefined) return null;
+    const known = await auth.accounts.find(sub);
     const name = claimOf(principal, "name");
     const locale = claimOf(principal, "locale")?.startsWith("en") ? "en" : "fr";
     const claimed = principal.claims["email_verified"];
-    if (await auth.accounts.isErased(principal.subject)) return null;
-    let account =
-      known ??
-      (await auth.accounts.upsertFromClaims(principal.subject, {
-        email: email ?? "",
-        name,
+    let account: NonNullable<typeof known>;
+    if (known === null) {
+      if (await auth.accounts.isErased(sub)) return null;
+      const profile =
+        email === undefined ? await ports.profileOf(sub) : undefined;
+      if (profile === null) return null;
+      const address = email ?? profile?.email;
+      if (address === undefined || address.trim() === "") return null;
+      refreshed.set(sub, ports.now());
+      account = await auth.accounts.upsertFromClaims(sub, {
+        email: address,
+        name: name ?? profile?.name ?? undefined,
         locale,
-      }));
-    // The address and its proof are the token's together: a changed address
-    // never reads as verified under the old one. An absent claim leaves the
-    // stored proof alone, unless the address moved (then it is not proved).
+      });
+      if (
+        profile !== undefined &&
+        account.emailVerified !== profile.emailVerified
+      ) {
+        account =
+          (await auth.accounts.update(account, {
+            emailVerified: profile.emailVerified,
+          })) ?? account;
+      }
+    } else {
+      account = known;
+      if (email === undefined && refreshDue(sub)) {
+        try {
+          const profile = await ports.profileOf(sub);
+          const address = profile?.email.trim().toLowerCase();
+          if (
+            profile !== null &&
+            address !== undefined &&
+            address !== "" &&
+            (address !== account.email ||
+              profile.emailVerified !== account.emailVerified)
+          ) {
+            account =
+              (await auth.accounts.update(account, {
+                email: address,
+                emailVerified: profile.emailVerified,
+              })) ?? account;
+          }
+        } catch (error) {
+          console.error("clavix profile refresh failed", error);
+        }
+      }
+    }
+    // A claim, when the token carries one, beats the stored address and proof;
+    // a changed address never reads as verified under the old one. An absent
+    // claim leaves the stored proof alone, unless the address moved.
     const moved =
       email !== undefined && email.trim().toLowerCase() !== account.email;
     const verified =
@@ -75,7 +168,10 @@ export function clavixViewerOf(auth: Pick<Auth, "accounts">) {
   };
 }
 
-export function clavixViewer(auth: Pick<Auth, "accounts">) {
+export function clavixViewer(
+  auth: Pick<Auth, "accounts">,
+  profileOf: ProfileOf,
+) {
   const settings = clavixEnv({ resource: true });
   return clavixResource<Viewer>({
     issuer: settings.issuer,
@@ -87,7 +183,7 @@ export function clavixViewer(auth: Pick<Auth, "accounts">) {
       ? redisDpopReplayStore(redis.client, { name: "rouvix:dpop" })
       : memoryDpopReplayStore(),
     carries: clavixRoutes,
-    viewerOf: clavixViewerOf(auth),
+    viewerOf: clavixViewerOf(auth, { profileOf, now: Date.now }),
     onError: (error) => console.error("clavix viewer failed", error),
   });
 }

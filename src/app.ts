@@ -6,7 +6,7 @@ import { janusAccess } from "./auth/access";
 import type { Auth } from "./auth/auth";
 import { serverDescriber, serverEmbedder } from "./config/ai";
 import { serverAuth } from "./config/auth";
-import { clavixViewer } from "./config/clavix";
+import { clavixProfileOf, clavixViewer } from "./config/clavix";
 import { clavixWebhookPlugin } from "./config/clavix-webhooks";
 import { mongo } from "./config/db";
 import { env } from "./config/env";
@@ -97,7 +97,8 @@ export function createApp(options: AppOptions = {}) {
   // The viewer is the account of a Clavix access token; a spec's own
   // `resolveViewer` takes its place.
   const clavix =
-    options.clavix ?? (options.resolveViewer ? undefined : clavixViewer(auth));
+    options.clavix ??
+    (options.resolveViewer ? undefined : clavixViewer(auth, clavixProfileOf()));
   const audit = new AuditLog(mongo, now);
   const deps = {
     mongo,
