@@ -199,7 +199,7 @@ describe("an organisation's item claimed by a citizen", () => {
       admin.account.id,
       agent.viewer.phone,
       admin.viewer.phone,
-      agent.account.name,
+      kit.names.get(agent.account.id),
     ]) {
       expect(raw).not.toContain(String(secret));
     }

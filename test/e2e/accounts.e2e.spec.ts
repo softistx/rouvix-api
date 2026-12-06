@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import type { ClavixProfile } from "@/config/clavix";
 import { AccountsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
@@ -97,7 +98,6 @@ describe("viewer", () => {
       sub: crypto.randomUUID(),
       email: fakeEmail(fakeE164(7)),
       phone: fakeE164(7),
-      name: "Owner",
     });
     const { token } = await signedIn(kit, { phone: fakeE164(7) });
     const result = await kit.client(token).query(VIEWER_QUERY);
@@ -253,7 +253,9 @@ describe("the Clavix profile photo", () => {
 
   test("hasPicture follows the account and /media/avatar streams the bytes, never the URL", async () => {
     const fetched: string[] = [];
+    const profiles: Record<string, ClavixProfile> = {};
     kit = authApp({
+      profileOf: async (sub) => profiles[sub] ?? null,
       readPicture: (async (url: string) => {
         fetched.push(url);
         return new Response(png, { headers: { "content-type": "image/png" } });
@@ -263,11 +265,16 @@ describe("the Clavix profile photo", () => {
     expect((await read(kit, token)).status).toBe(404);
     const before = await kit.client(token).query(VIEWER_QUERY);
     expect(before.data?.viewer?.account.hasPicture).toBe(false);
-    await kit.auth.accounts.update(account, {
+    // Clavix's profile changed; its webhook drops the cached identity.
+    profiles[account.id] = {
+      email: account.email,
+      emailVerified: true,
+      name: "Ada Lovelace",
       givenName: "Ada",
       familyName: "Lovelace",
-      pictureUrl: "https://clavix.test/ada.png",
-    });
+      picture: "https://clavix.test/ada.png",
+    };
+    kit.identity.forget(account.id);
     const after = await kit.client(token).query(VIEWER_QUERY);
     expect(after.data?.viewer?.account).toMatchObject({
       givenName: "Ada",

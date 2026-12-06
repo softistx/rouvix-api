@@ -19,7 +19,10 @@ export const accountResolvers: Resolvers = {
     roles: (viewer, _, ctx) => ctx.services.accounts.roles(viewer),
   },
   Account: {
-    displayName: (account) => account.name,
+    // The identity is Clavix's, read live (cached 5 minutes): another account's
+    // name is read this way for the moderators' lookups.
+    displayName: async (account, _, ctx) =>
+      (await ctx.services.identity.of(account.id)).name,
     // Only the holder reads the number and the address in full. `Account` is
     // otherwise reached through the moderators' lookups (guarded), which read
     // the number masked and no address.
@@ -30,14 +33,26 @@ export const accountResolvers: Resolvers = {
     email: (account, _, ctx) =>
       ctx.viewer?.id === account.id ? account.email : null,
     // Another account's name parts and photo are not read through this type.
-    givenName: (account, _, ctx) =>
-      ctx.viewer?.id === account.id ? account.givenName : null,
-    familyName: (account, _, ctx) =>
-      ctx.viewer?.id === account.id ? account.familyName : null,
-    hasPicture: (account, _, ctx) =>
-      ctx.viewer?.id === account.id && account.pictureUrl !== null,
+    givenName: async (account, _, ctx) =>
+      ctx.viewer?.id === account.id
+        ? (await ctx.services.identity.of(account.id)).givenName
+        : null,
+    familyName: async (account, _, ctx) =>
+      ctx.viewer?.id === account.id
+        ? (await ctx.services.identity.of(account.id)).familyName
+        : null,
+    hasPicture: async (account, _, ctx) =>
+      ctx.viewer?.id === account.id &&
+      (await ctx.services.identity.of(account.id)).pictureUrl !== null,
     trustScore: (account, _, ctx) => ctx.services.trust.scoreOf(account.id),
     emailVerified: (account) => account.emailVerified,
-    locale: (account) => (account.locale === "en" ? "EN" : "FR"),
+    // Clavix's locale when it holds one, else the app's own.
+    locale: async (account, _, ctx) => {
+      const held =
+        ctx.viewer?.id === account.id
+          ? (await ctx.services.identity.of(account.id)).locale
+          : null;
+      return (held ?? account.locale) === "en" ? "EN" : "FR";
+    },
   },
 };

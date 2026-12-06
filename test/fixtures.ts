@@ -29,9 +29,9 @@ export async function accountOf(
   if (known !== null) return known;
   const made = await kit.auth.accounts.upsertFromClaims(crypto.randomUUID(), {
     email,
-    name,
     locale: "fr",
   });
+  kit.names.set(made.id, name);
   return kit.auth.accounts.update(made, {
     contactPhone: e164,
     provenPhone: e164,
@@ -59,7 +59,6 @@ export async function signedIn(
   const token = await mintToken({
     sub: account.id,
     email: account.email,
-    ...(account.name !== null && { name: account.name }),
     emailVerified: options.verified ?? true,
   });
   return { account, token, phone };

@@ -1,6 +1,5 @@
 import type { AppMongo } from "@/config/db";
 import { normalizePhone } from "@/shared/phone";
-import { escapeRegex } from "@/shared/regex";
 
 // A person as the API reads them: the app's profile row, keyed by the Clavix
 // `sub`. The identity itself (credentials, sessions) is Clavix's.
@@ -8,11 +7,6 @@ export interface AccountUser {
   id: string;
   type: "user";
   email: string;
-  name: string | null;
-  givenName: string | null;
-  familyName: string | null;
-  // The picture's URL at Clavix: server side only, never in the schema.
-  pictureUrl: string | null;
   locale: "fr" | "en";
   countryCode: string | null;
   contactPhone: string | null;
@@ -31,10 +25,6 @@ export type AccountPatch = Partial<
   Pick<
     AccountUser,
     | "email"
-    | "name"
-    | "givenName"
-    | "familyName"
-    | "pictureUrl"
     | "locale"
     | "countryCode"
     | "contactPhone"
@@ -50,10 +40,6 @@ export type AccountPatch = Partial<
 // What a first request creates a row from: the token's claims.
 export interface AccountSeed {
   email: string;
-  name?: string | null | undefined;
-  givenName?: string | null | undefined;
-  familyName?: string | null | undefined;
-  pictureUrl?: string | null | undefined;
   locale?: "fr" | "en" | undefined;
 }
 
@@ -63,10 +49,6 @@ const userOf = (row: NonNullable<Row>): AccountUser => ({
   id: row._id,
   type: "user",
   email: row.email,
-  name: row.name,
-  givenName: row.givenName,
-  familyName: row.familyName,
-  pictureUrl: row.pictureUrl,
   locale: row.locale,
   countryCode: row.countryCode,
   contactPhone: row.contactPhone,
@@ -92,8 +74,7 @@ export class AccountsRepository {
     return row === undefined ? null : userOf(row);
   }
 
-  // One page of the accounts whose name contains `term` (any case) or whose
-  // phone is `term` as a whole number, newest first; every account when
+  // One page of the accounts whose phone is `term` as a whole number, newest first; every account when
   // `term` is null. A phone is matched whole, never by a part of its digits.
   // Erasing deletes the row, and the page still drops a `sub` that has a
   // tombstone, whatever a row may hold.
@@ -103,16 +84,14 @@ export class AccountsRepository {
     after: string | null;
   }) {
     const phone = options.term === null ? null : normalizePhone(options.term);
-    const matches =
+    // A name is Clavix's, not searched here: a term that is no phone number
+    // finds nobody.
+    const filter =
       options.term === null
-        ? []
-        : [
-            { name: { $regex: escapeRegex(options.term), $options: "i" } },
-            ...(phone === null
-              ? []
-              : [{ contactPhone: phone }, { provenPhone: phone }]),
-          ];
-    const filter = matches.length > 0 ? { $or: matches } : {};
+        ? {}
+        : phone === null
+          ? { _id: { $in: [] as never[] } }
+          : { $or: [{ contactPhone: phone }, { provenPhone: phone }] };
     const [page, total] = await Promise.all([
       this.db.accounts.paginateByCursor({
         filter,
@@ -167,10 +146,6 @@ export class AccountsRepository {
       {
         $setOnInsert: {
           email: seed.email.trim().toLowerCase(),
-          name: seed.name?.trim() || null,
-          givenName: seed.givenName?.trim() || null,
-          familyName: seed.familyName?.trim() || null,
-          pictureUrl: seed.pictureUrl || null,
           locale: seed.locale ?? "fr",
           countryCode: null,
           contactPhone: null,

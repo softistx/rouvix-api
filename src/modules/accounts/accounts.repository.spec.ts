@@ -8,7 +8,7 @@ beforeEach(async () => {
   kit = authApp();
 });
 
-const claims = { email: "Who@Rouvix.test", name: "Who", locale: "fr" as const };
+const claims = { email: "Who@Rouvix.test", locale: "fr" as const };
 
 describe("AccountsRepository", () => {
   test("upsertFromClaims makes the row once and never overwrites it", async () => {
@@ -16,10 +16,10 @@ describe("AccountsRepository", () => {
     const first = await kit.auth.accounts.upsertFromClaims(sub, claims);
     const again = await kit.auth.accounts.upsertFromClaims(sub, {
       ...claims,
-      name: "Other",
+      email: "other@rouvix.test",
     });
     expect(first.email).toBe("who@rouvix.test");
-    expect(again.name).toBe("Who");
+    expect(again.email).toBe("who@rouvix.test");
     expect(await kit.auth.accounts.count()).toBe(1);
   });
 
@@ -31,6 +31,6 @@ describe("AccountsRepository", () => {
     );
     await kit.auth.accounts.delete(sub);
     expect(await kit.auth.accounts.find(sub)).toBeNull();
-    expect(await kit.auth.accounts.update(sub, { name: "x" })).toBeNull();
+    expect(await kit.auth.accounts.update(sub, { trustScore: 1 })).toBeNull();
   });
 });

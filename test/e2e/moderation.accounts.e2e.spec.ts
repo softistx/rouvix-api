@@ -86,20 +86,16 @@ describe("the guard", () => {
 });
 
 describe("the search", () => {
-  test("finds a name in any case, by prefix or inside, and takes a dot literally", async () => {
+  test("never searches a name: the name is Clavix's, not stored here", async () => {
     const mod = await staff(9, "moderators");
     await signedIn(kit, { phone: fakeE164(21), name: "Awa Mballa" });
-    await signedIn(kit, { phone: fakeE164(22), name: "Paul Tawa" });
-    await signedIn(kit, { phone: fakeE164(23), name: "A.B Dupont" });
     const names = async (text: string) =>
       (await search(mod.token, { search: text })).data?.moderationAccounts.edges
         .map((e) => e.node.displayName)
         .sort();
-    expect(await names("AWA")).toEqual(["Awa Mballa", "Paul Tawa"]);
-    expect(await names("mballa")).toEqual(["Awa Mballa"]);
-    expect(await names("a.b")).toEqual(["A.B Dupont"]);
+    expect(await names("Awa")).toEqual([]);
     expect(await names(".*")).toEqual([]);
-    expect(await names("nobody")).toEqual([]);
+    expect(await names("+237 6 00 00 00 21")).toEqual(["Awa Mballa"]);
   });
 
   test("finds a phone by its whole number only, never by part of it", async () => {
@@ -117,7 +113,7 @@ describe("the search", () => {
     }
   });
 
-  test("pages with a cursor and counts every match", async () => {
+  test("pages with a cursor and counts every account", async () => {
     const mod = await staff(9, "moderators");
     for (let n = 40; n < 45; n++) {
       await signedIn(kit, { phone: fakeE164(n), name: `Page ${n}` });
@@ -128,28 +124,28 @@ describe("the search", () => {
     for (;;) {
       const result: Awaited<ReturnType<typeof search>> = await search(
         mod.token,
-        { search: "Page", first: 2, after },
+        { first: 2, after },
       );
       const connection = result.data?.moderationAccounts;
-      expect(connection?.totalCount).toBe(5);
+      expect(connection?.totalCount).toBe(6);
       seen.push(...(connection?.edges.map((e) => e.node.id) ?? []));
       pages += 1;
       if (!connection?.pageInfo.hasNextPage) break;
       after = connection.pageInfo.endCursor ?? null;
     }
     expect(pages).toBe(3);
-    expect(new Set(seen).size).toBe(5);
+    expect(new Set(seen).size).toBe(6);
   });
 });
 
 describe("what a moderator reads of another account", () => {
   test("the phone masked, no e-mail, the trust score and suspension kept", async () => {
     const mod = await staff(9, "moderators");
-    const other = await signedIn(kit, { phone: fakeE164(51), name: "Odile" });
+    const phone = fakeE164(51);
+    const other = await signedIn(kit, { phone, name: "Odile" });
     const suspendedAt = new Date("2026-12-01T09:00:00Z");
     await kit.auth.accounts.update(other.account, { suspendedAt });
-    const phone = fakeE164(51);
-    const list = await search(mod.token, { search: "Odile" });
+    const list = await search(mod.token, { search: phone });
     const one = await kit.client(mod.token).query(ACCOUNT_QUERY, {
       variables: { id: other.account.id },
     });
@@ -194,7 +190,7 @@ describe("an unknown or erased account", () => {
     });
     // The tombstone alone is enough, even when a row is still there.
     await kit.auth.accounts.tombstone(gone.account.id, new Date());
-    const list = await search(mod.token, { search: "Erased" });
+    const list = await search(mod.token, { search: fakeE164(61) });
     expect(list.data?.moderationAccounts.edges).toEqual([]);
     const all = await search(mod.token, {});
     expect(all.data?.moderationAccounts.edges.map((e) => e.node.id)).toEqual([

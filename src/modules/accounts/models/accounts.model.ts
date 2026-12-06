@@ -15,13 +15,9 @@ export const accounts = defineCollection({
   schema: z.object({
     _id: accountId,
     email: z.string().min(3),
-    name: z.string().trim().min(1).max(120).nullable().default(null),
-    // Clavix's profile (`user.profileUpdated`, `user.avatarChanged`): the given
-    // and family names, and the picture's URL on Clavix. The URL stays on the
-    // server (`GET /media/avatar` streams the bytes); the browser never gets it.
-    givenName: z.string().trim().min(1).max(120).nullable().default(null),
-    familyName: z.string().trim().min(1).max(120).nullable().default(null),
-    pictureUrl: z.string().url().max(2048).nullable().default(null),
+    // No name, given or family name or photo URL: the identity is Clavix's,
+    // read live (owner rule 2026-12-06). Rows written before still hold the old
+    // fields, which are no longer read.
     locale: z.enum(["fr", "en"]).default("fr"),
     countryCode: z
       .string()

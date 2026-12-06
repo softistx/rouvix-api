@@ -113,8 +113,9 @@ type Account {
   countryCode: String!
   createdAt: DateTime!
   """
-  The name the account gave at its first sign-in; null while it has not
-  (`updateProfile` names it).
+  The name Clavix holds for the account, read live (cached 5 minutes); null
+  while it has none or Clavix cannot be reached. The app stores no name and
+  `updateProfile` cannot change it.
   """
   displayName: String
   """
@@ -2465,8 +2466,6 @@ input UpdateOrganisationInput {
 
 """What `updateProfile` changes: a field left out stays as it is."""
 input UpdateProfileInput {
-  """Not blank, 60 characters at most."""
-  displayName: String @constraint(minLength: 1, maxLength: 60, pattern: "\\S")
   locale: Language
   """
   The account's contact number, in international form (`+237 6 00 00 00 00`;

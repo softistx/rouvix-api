@@ -29,6 +29,7 @@ import { graphqlOptions, type ReportUnexpected } from "./http/graphql-endpoint";
 import { mediaApp } from "./http/media";
 import { noStoreMiddleware } from "./http/no-store";
 import { mailerFromEnv } from "./mail/from-env";
+import { type IdentityDirectory, identityDirectory } from "./modules/accounts";
 import { embeddingRanker } from "./modules/ai";
 import { ListingEmbeddings } from "./modules/listings";
 import { AuditLog } from "./modules/moderation";
@@ -67,6 +68,9 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   webhooks?: ReturnType<typeof clavixWebhookPlugin>;
   // Reads the Clavix picture of `GET /media/avatar`; a spec gives its own.
   readPicture?: typeof fetch;
+  // The people's names and photos, read live from Clavix (cached 5 minutes);
+  // a spec gives its own, shared with its webhook plugin.
+  identity?: IdentityDirectory;
 };
 
 // The app's entry point, where the ports are defaulted to the server's own
@@ -98,9 +102,12 @@ export function createApp(options: AppOptions = {}) {
   const access = options.access ?? janusAccess(auth);
   // The viewer is the account of a Clavix access token; a spec's own
   // `resolveViewer` takes its place.
+  const profileOf = clavixProfileOf();
+  const identity =
+    options.identity ?? identityDirectory({ read: profileOf, now: Date.now });
   const clavix =
     options.clavix ??
-    (options.resolveViewer ? undefined : clavixViewer(auth, clavixProfileOf()));
+    (options.resolveViewer ? undefined : clavixViewer(auth, profileOf));
   const audit = new AuditLog(mongo, now);
   const deps = {
     mongo,
@@ -109,6 +116,7 @@ export function createApp(options: AppOptions = {}) {
     mailer,
     push,
     mail: { from, uiUrl: env.UI_URL },
+    identity,
     geocoder,
     media,
     ocr,
@@ -154,7 +162,7 @@ export function createApp(options: AppOptions = {}) {
     proxySecret: options.proxySecret ?? env.PROXY_SECRET,
   })
     .plugin(probes(cataloguesReady, clavix?.ready))
-    .plugin(options.webhooks ?? clavixWebhookPlugin(auth))
+    .plugin(options.webhooks ?? clavixWebhookPlugin(auth, { identity }))
     .use("/graphql", noStoreMiddleware)
     .plugin((app) => graphql(app, graphqlOptions(deps, options.onUnexpected)))
     .plugin(
@@ -164,6 +172,7 @@ export function createApp(options: AppOptions = {}) {
           access,
           now,
           audit,
+          identity,
           ...(options.readPicture && { readPicture: options.readPicture }),
         },
         media,

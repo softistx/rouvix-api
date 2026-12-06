@@ -15,32 +15,22 @@ beforeEach(async () => {
 });
 
 describe("update", () => {
-  test("writes the name, trimmed, and the language, and answers the account", async () => {
-    const { account } = await signedIn(kit, { name: "Old" });
+  test("writes the language, and answers the account", async () => {
+    const { account } = await signedIn(kit);
     const viewer = viewerOf(account);
-    const updated = await profile.update(viewer, {
-      displayName: "  Aïcha ",
-      locale: "EN",
-    });
-    expect(updated).toMatchObject({
-      id: account.id,
-      name: "Aïcha",
-      locale: "en",
-    });
+    const updated = await profile.update(viewer, { locale: "EN" });
+    expect(updated).toMatchObject({ id: account.id, locale: "en" });
     expect(await kit.auth.accounts.find(account.id)).toMatchObject({
-      name: "Aïcha",
       locale: "en",
     });
   });
 
   test("a field left out, null or blank stays as it is", async () => {
-    const { account } = await signedIn(kit, { name: "Aïcha" });
+    const { account } = await signedIn(kit);
     const viewer = viewerOf(account);
-    await profile.update(viewer, { displayName: null, locale: null });
-    await profile.update(viewer, { displayName: "   " });
+    await profile.update(viewer, { locale: null });
     await profile.update(viewer, {});
     expect(await kit.auth.accounts.find(account.id)).toMatchObject({
-      name: "Aïcha",
       locale: "fr",
     });
   });
@@ -79,7 +69,7 @@ describe("update", () => {
     const sessionExpiresAt = new Date(kit.clock.now().getTime() + 1000);
     const updated = await profile.update(
       { ...viewerOf(account), sessionExpiresAt },
-      { displayName: "A" },
+      { locale: "EN" },
     );
     expect(updated.sessionExpiresAt).toEqual(sessionExpiresAt);
   });

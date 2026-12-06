@@ -7,6 +7,7 @@ import type { ProfileOf } from "@/config/clavix";
 import { clavixWebhookPlugin } from "@/config/clavix-webhooks";
 import { mongo } from "@/config/db";
 import { clientHeader } from "@/http/csrf";
+import { identityDirectory } from "@/modules/accounts";
 import { localRedactor } from "@/redactor";
 import type { Throttle } from "@/throttle";
 import { ephemeralIdVault } from "@/vault";
@@ -45,12 +46,25 @@ export function authApp(
   const redactor = localRedactor();
   const vault = ephemeralIdVault();
   const auth = createAuth({ db: mongo.db, clock });
+  // The names the specs give their people, as Clavix would hold them
+  // (`signedIn`, `accountOf`); a spec's own `profileOf` takes their place.
+  const names = new Map<string, string>();
+  const identity = identityDirectory({
+    read:
+      options.profileOf ??
+      (async (sub) => {
+        const name = names.get(sub);
+        return name === undefined ? null : { name };
+      }),
+    now: Date.now,
+  });
   const app = createApp({
     auth,
+    identity,
     clavix: testResource(auth),
     webhooks: clavixWebhookPlugin(auth, {
       secret: webhookSecret,
-      ...(options.profileOf && { profileOf: options.profileOf }),
+      identity,
     }),
     sms,
     mailer,
@@ -79,6 +93,8 @@ export function authApp(
     });
   return {
     auth,
+    identity,
+    names,
     app,
     mailer,
     sms,

@@ -10,7 +10,10 @@ export async function adminCreate(
   argv: readonly string[],
   accounts: Pick<AccountsService, "ensurePlatformAdmin">,
   machine: {
-    ensureUserByEmail(input: { email: string }): Promise<{ sub: string }>;
+    ensureUserByEmail(input: {
+      email: string;
+      name?: string;
+    }): Promise<{ sub: string }>;
   },
   log: (line: string) => void = console.log,
 ): Promise<number> {
@@ -22,9 +25,12 @@ export async function adminCreate(
   try {
     const { sub } = await machine.ensureUserByEmail({
       email: parsed.args.email,
+      name: parsed.args.name,
     });
     const { account, created } = await accounts.ensurePlatformAdmin({
-      ...parsed.args,
+      email: parsed.args.email,
+      phone: parsed.args.phone,
+      countryCode: parsed.args.countryCode,
       sub,
     });
     log(

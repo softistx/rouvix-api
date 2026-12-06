@@ -6,6 +6,7 @@ import type { AppMongo } from "@/config/db";
 import type { ObjectDescriber } from "@/describer";
 import type { Embedder } from "@/embedder";
 import type { Geocoder } from "@/geocoder";
+import type { IdentityDirectory } from "@/modules/accounts";
 import type { Ocr } from "@/ocr";
 import type { PushSender } from "@/push";
 import type { ImageRedactor } from "@/redactor";
@@ -69,6 +70,9 @@ export interface ServiceDeps {
   // address mails leave from and the UI's base URL its links start with.
   push: PushSender;
   mail: { from: Address; uiUrl: string };
+  // The people's names and photos, read live from Clavix (cached 5 minutes),
+  // passed explicitly: the app stores none.
+  identity: IdentityDirectory;
 }
 
 const pause = (ms: number) =>

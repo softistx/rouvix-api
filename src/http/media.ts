@@ -2,6 +2,7 @@ import { definePlugin } from "@softistx/alxia";
 import { type MediaBucket, mediaRoutes } from "@softistx/alxia-media";
 import type { Access, Viewer } from "../auth/access";
 import type { AppMongo } from "../config/db";
+import type { IdentityDirectory } from "../modules/accounts";
 import { ClaimMedia, claimKinds } from "../modules/claims";
 import {
   type ChatMediaRequirements,
@@ -32,6 +33,8 @@ export const mediaApp = (
     access: Access;
     now: Now;
     audit: AuditWriter;
+    // The caller's picture URL, read live from Clavix.
+    identity: Pick<IdentityDirectory, "of">;
     // Reads the Clavix picture of `GET /media/avatar`; a spec gives its own.
     readPicture?: typeof fetch;
   },
@@ -58,9 +61,10 @@ export const mediaApp = (
         })
         // The caller's own profile photo, from Clavix, streamed (never a URL).
         .get(`${MEDIA_PREFIX}/avatar`, async ({ viewer, reply }) => {
-          const avatar = viewer
-            ? await readAvatar(viewer, deps.readPicture)
+          const url = viewer
+            ? (await deps.identity.of(viewer.id)).pictureUrl
             : null;
+          const avatar = await readAvatar(url, deps.readPicture);
           return avatar === null
             ? reply(404, undefined, {
                 headers: { "cache-control": "no-store" },

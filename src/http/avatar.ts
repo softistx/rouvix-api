@@ -1,8 +1,6 @@
-import type { Viewer } from "@/auth/access";
-
 // The account's profile photo, served from the API's own origin: the photo
-// lives at Clavix (`accounts.pictureUrl`, kept by the `user.avatarChanged`
-// webhook), and the browser never talks to Clavix's media origin (strict CSP).
+// lives at Clavix and its URL is read live (`IdentityDirectory`, cached 5
+// minutes, cleared by the `user.avatarChanged` webhook); and the browser never talks to Clavix's media origin (strict CSP).
 // The bytes are read server side and streamed; `GET /media/avatar` answers the
 // signed-in caller's own photo, 404 when there is none.
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
@@ -20,11 +18,10 @@ export type Avatar = { bytes: Uint8Array; type: string };
 // The caller's picture bytes, or null (none, not https, not an image, too big,
 // unreachable): the route answers 404 then.
 export async function readAvatar(
-  viewer: Pick<Viewer, "pictureUrl"> | null,
+  url: string | null,
   read: typeof fetch = fetch,
 ): Promise<Avatar | null> {
-  const url = viewer?.pictureUrl;
-  if (url === null || url === undefined) return null;
+  if (url === null) return null;
   // Only an https picture, never followed to another place (no SSRF hop).
   if (!url.startsWith("https://")) return null;
   try {

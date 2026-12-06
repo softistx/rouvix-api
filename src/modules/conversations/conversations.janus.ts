@@ -1,10 +1,11 @@
 import type { Auth } from "@/auth/auth";
+import type { IdentityDirectory } from "../accounts";
 
 // What the chat asks of janus: the display name of a side (never the phone),
 // its finder badge, and its trust score. Ports, passed explicitly to the
 // services, so a spec gives its own.
 export interface Directory {
-  // The display name an account chose, or null when it never set one.
+  // The display name Clavix holds, or null when none (or unreachable).
   profile(
     accountId: string,
   ): Promise<{ displayName: string | null; finderBadge: boolean } | null>;
@@ -17,12 +18,16 @@ export interface TrustScores {
   isLow(accountId: string): Promise<boolean>;
 }
 
-export const janusDirectory = (auth: Pick<Auth, "accounts">): Directory => ({
+export const janusDirectory = (
+  auth: Pick<Auth, "accounts">,
+  identity: Pick<IdentityDirectory, "of">,
+): Directory => ({
   async profile(accountId) {
     const account = await auth.accounts.find(accountId);
-    return account === null
-      ? null
-      : { displayName: account.name, finderBadge: account.finderBadge };
+    if (account === null) return null;
+    // The name is Clavix's, read live (cached 5 minutes), never stored.
+    const { name } = await identity.of(accountId);
+    return { displayName: name, finderBadge: account.finderBadge };
   },
   async setFinderBadge(accountId, badge) {
     const account = await auth.accounts.find(accountId);

@@ -145,40 +145,47 @@ describe("POST /webhooks/clavix", () => {
     ...extra,
   });
 
-  test("user.profileUpdated and user.avatarChanged re-read the user and update the account", async () => {
+  test("the profile events drop the cached identity, so the next read is live", async () => {
     const { account } = await signedIn(kit);
     profiles[account.id] = profile();
-    expect(
-      (await deliver(event("user.profileUpdated", account.id))).status,
-    ).toBe(200);
-    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
+    expect(await kit.identity.of(account.id)).toMatchObject({
       name: "Ada Lovelace",
       givenName: "Ada",
-      familyName: "Lovelace",
       locale: "en",
       pictureUrl: "https://clavix.test/avatars/ada.png",
     });
     profiles[account.id] = profile({ picture: "https://clavix.test/new.png" });
-    expect(
-      (await deliver(event("user.avatarChanged", account.id))).status,
-    ).toBe(200);
-    expect((await kit.auth.accounts.find(account.id))?.pictureUrl).toBe(
-      "https://clavix.test/new.png",
+    // Cached for up to 5 minutes until Clavix says it changed.
+    expect((await kit.identity.of(account.id)).pictureUrl).toBe(
+      "https://clavix.test/avatars/ada.png",
     );
+    for (const type of ["user.avatarChanged", "user.profileUpdated"]) {
+      profiles[account.id] = profile({
+        picture: `https://clavix.test/${type}.png`,
+      });
+      expect((await deliver(event(type, account.id))).status).toBe(200);
+      expect((await kit.identity.of(account.id)).pictureUrl).toBe(
+        `https://clavix.test/${type}.png`,
+      );
+    }
   });
 
-  test("user.avatarRemoved clears the picture and keeps the rest", async () => {
+  test("user.avatarRemoved shows no picture and keeps the names", async () => {
     const { account } = await signedIn(kit);
     profiles[account.id] = profile();
-    await deliver(event("user.profileUpdated", account.id));
+    await kit.identity.of(account.id);
     profiles[account.id] = profile({ picture: null });
     expect(
       (await deliver(event("user.avatarRemoved", account.id))).status,
     ).toBe(200);
-    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
+    expect(await kit.identity.of(account.id)).toMatchObject({
       pictureUrl: null,
       givenName: "Ada",
     });
+    // Nothing of the profile is stored on the account.
+    const row = await kit.auth.accounts.find(account.id);
+    expect(row).not.toHaveProperty("givenName");
+    expect(row).not.toHaveProperty("pictureUrl");
   });
 
   test("a profile event never makes a user.disabled look stale", async () => {
