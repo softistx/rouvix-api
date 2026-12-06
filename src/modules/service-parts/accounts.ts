@@ -19,6 +19,7 @@ export function accountServices(
 ) {
   const relations = new OrganisationRelations(deps.auth);
   return {
+    identity: deps.identity,
     accounts: new AccountsService(deps.auth),
     profile: new ProfileService(deps.auth),
     organisations: new OrganisationsService(mongo, deps.auth, relations, {

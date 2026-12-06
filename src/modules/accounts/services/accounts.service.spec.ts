@@ -22,7 +22,6 @@ describe("ensurePlatformAdmin", () => {
       sub,
       email: "owner@rouvix.test",
       phone: fakeE164(1),
-      name: "Owner",
     });
     expect(first.created).toBe(true);
     expect(first.account).toMatchObject({
@@ -35,11 +34,9 @@ describe("ensurePlatformAdmin", () => {
       sub,
       email: "owner@rouvix.test",
       phone: fakeE164(1),
-      name: "Other name",
     });
     expect(again.created).toBe(false);
     expect(again.account.id).toBe(first.account.id);
-    expect(again.account.name).toBe("Owner");
     expect(await kit.auth.accounts.count()).toBe(1);
   });
 
@@ -48,7 +45,6 @@ describe("ensurePlatformAdmin", () => {
     await accounts.ensurePlatformAdmin({
       sub: account.id,
       email: fakeEmail(fakeE164(2)),
-      name: "Ignored",
     });
     expect(await accounts.roles(viewerOf(account))).toEqual([
       "USER",
@@ -63,7 +59,6 @@ describe("ensurePlatformAdmin", () => {
         sub: crypto.randomUUID(),
         email: "fr@rouvix.test",
         phone: "+33600000078",
-        name: "Admin",
       }),
     );
     expect(error.extensions["code"]).toBe("accounts.errors.unknown-country");
@@ -71,7 +66,6 @@ describe("ensurePlatformAdmin", () => {
       sub: crypto.randomUUID(),
       email: "fr@rouvix.test",
       phone: "+33600000078",
-      name: "Admin",
       countryCode: "FR",
     });
     expect(made.account.countryCode).toBe("FR");

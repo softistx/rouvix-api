@@ -8,35 +8,28 @@ const answering = (init: { body?: BodyInit; type?: string; status?: number }) =>
       status: init.status ?? 200,
       headers: { "content-type": init.type ?? "image/png" },
     })) as unknown as typeof fetch;
-const viewer = { pictureUrl: "https://clavix.test/a.png" };
+const url = "https://clavix.test/a.png";
 
 describe("readAvatar", () => {
-  test("reads the picture of the viewer", async () => {
-    const avatar = await readAvatar(viewer, answering({}));
+  test("reads the picture at its URL", async () => {
+    const avatar = await readAvatar(url, answering({}));
     expect(avatar?.type).toBe("image/png");
     expect(avatar?.bytes.byteLength).toBe(4);
   });
 
-  test("none without a picture, a viewer or an https URL", async () => {
-    expect(await readAvatar({ pictureUrl: null }, answering({}))).toBeNull();
-    expect(await readAvatar(null, answering({}))).toBeNull();
+  test("none without a picture or an https URL", async () => {
     expect(
-      await readAvatar(
-        { pictureUrl: "http://clavix.test/a.png" },
-        answering({}),
-      ),
+      await readAvatar("http://clavix.test/a.png", answering({})),
     ).toBeNull();
   });
 
   test("none for a redirect, a failure, a non-image or an oversize file", async () => {
-    expect(await readAvatar(viewer, answering({ status: 302 }))).toBeNull();
-    expect(await readAvatar(viewer, answering({ status: 500 }))).toBeNull();
-    expect(
-      await readAvatar(viewer, answering({ type: "text/html" })),
-    ).toBeNull();
+    expect(await readAvatar(url, answering({ status: 302 }))).toBeNull();
+    expect(await readAvatar(url, answering({ status: 500 }))).toBeNull();
+    expect(await readAvatar(url, answering({ type: "text/html" }))).toBeNull();
     expect(
       await readAvatar(
-        viewer,
+        url,
         answering({ body: new Uint8Array(AVATAR_MAX_BYTES + 1) }),
       ),
     ).toBeNull();
@@ -46,6 +39,6 @@ describe("readAvatar", () => {
     const down = (async () => {
       throw new Error("down");
     }) as unknown as typeof fetch;
-    expect(await readAvatar(viewer, down)).toBeNull();
+    expect(await readAvatar(url, down)).toBeNull();
   });
 });

@@ -19,10 +19,6 @@ const organisation = { _id: new ObjectId(), slug: "mairie" };
 const viewer = (suspendedAt: Date | null = null): Viewer => ({
   id: "01933333-3333-7333-8333-333333333333",
   type: "user",
-  name: "Test",
-  givenName: null,
-  familyName: null,
-  pictureUrl: null,
   phone: "+237600000001",
   provenPhone: null,
   locale: "fr",

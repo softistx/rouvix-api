@@ -35,7 +35,7 @@ export function chatServices(
   const conversations = new ConversationsService(mongo, {
     access,
     organisations,
-    directory: janusDirectory(deps.auth),
+    directory: janusDirectory(deps.auth, deps.identity),
     uploads: listings,
     trust,
     reports: parts.reports,
@@ -60,7 +60,7 @@ export function chatServices(
   });
   const reviews = new ReviewsService(mongo, {
     access,
-    directory: janusDirectory(deps.auth),
+    directory: janusDirectory(deps.auth, deps.identity),
     trust,
     now: deps.now,
   });

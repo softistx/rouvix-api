@@ -9,10 +9,6 @@ export function systemViewer(now: Now): Viewer {
   return {
     id: SYSTEM_ACTOR,
     type: "user",
-    name: null,
-    givenName: null,
-    familyName: null,
-    pictureUrl: null,
     phone: "",
     provenPhone: null,
     locale: "fr",

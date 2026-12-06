@@ -66,7 +66,6 @@ export class AccountsService {
   async ensurePlatformAdmin(options: {
     sub: string;
     email: string;
-    name: string;
     phone?: string | undefined;
     countryCode?: string | undefined;
   }) {
@@ -78,7 +77,6 @@ export class AccountsService {
     const created = existing === null;
     await this.auth.accounts.upsertFromClaims(options.sub, {
       email: options.email,
-      name: options.name,
     });
     const account = await this.auth.accounts.update(options.sub, {
       ...(created && { countryCode }),

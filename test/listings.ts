@@ -32,6 +32,7 @@ export async function listingsAs(
     sms: kit.sms,
     mailer: kit.mailer,
     push: kit.push,
+    identity: kit.identity,
     mail: { from: "no-reply@rouvix.test", uiUrl: "http://localhost:5173" },
     geocoder: kit.geocoder,
     media: kit.storage.bucket,

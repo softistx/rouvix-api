@@ -1,5 +1,6 @@
 import type { MediaBucket } from "@softistx/alxia-media";
 import type { Address, Mailer } from "@softistx/mail";
+import type { IdentityDirectory } from "@/modules/accounts";
 import type { Viewer } from "../auth/access";
 import type { Auth } from "../auth/auth";
 import type { AppMongo } from "../config/db";
@@ -25,6 +26,7 @@ export interface ContextDeps {
   mailer: Mailer;
   push: PushSender;
   mail: { from: Address; uiUrl: string };
+  identity: IdentityDirectory;
   geocoder: Geocoder;
   media: MediaBucket;
   ocr: Ocr;

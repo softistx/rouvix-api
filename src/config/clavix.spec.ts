@@ -62,7 +62,7 @@ describe("clavixViewerOf", () => {
     expect(await kit.auth.accounts.count()).toBe(1);
   });
 
-  test("takes the names and the picture from the claims of a new account", async () => {
+  test("stores no name, names or picture: the identity is read live", async () => {
     const sub = crypto.randomUUID();
     await viewerOf(clavix().profileOf)(
       principal(sub, {
@@ -73,15 +73,14 @@ describe("clavixViewerOf", () => {
         picture: "https://clavix.test/p.png",
       }),
     );
-    expect(await kit.auth.accounts.find(sub)).toMatchObject({
-      name: "Pat Doe",
-      givenName: "Pat",
-      familyName: "Doe",
-      pictureUrl: "https://clavix.test/p.png",
-    });
+    const row = await kit.auth.accounts.find(sub);
+    expect(row).toMatchObject({ email: "p@rouvix.test" });
+    for (const field of ["name", "givenName", "familyName", "pictureUrl"]) {
+      expect(row).not.toHaveProperty(field);
+    }
   });
 
-  test("a known sub follows Clavix's name, names and picture on its refresh", async () => {
+  test("the refresh of a known sub copies no name, names or picture", async () => {
     const { account } = await signedIn(kit);
     const { profileOf } = clavix({
       [account.id]: {
@@ -94,12 +93,10 @@ describe("clavixViewerOf", () => {
       },
     });
     await viewerOf(profileOf)(principal(account.id, {}));
-    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
-      name: "Renamed",
-      givenName: "Re",
-      familyName: "Named",
-      pictureUrl: "https://clavix.test/r.png",
-    });
+    const row = await kit.auth.accounts.find(account.id);
+    for (const field of ["name", "givenName", "familyName", "pictureUrl"]) {
+      expect(row).not.toHaveProperty(field);
+    }
   });
 
   test("a changed address follows the token and never reads as verified under the old one", async () => {

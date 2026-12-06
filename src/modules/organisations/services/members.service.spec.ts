@@ -228,7 +228,7 @@ describe("accept", () => {
     // A verified account that only typed the number on its profile.
     const typed = await kit.auth.accounts.upsertFromClaims(
       crypto.randomUUID(),
-      { email: "typed@rouvix.test", name: "Typed", locale: "fr" },
+      { email: "typed@rouvix.test", locale: "fr" },
     );
     const squatter = viewerOf(
       (await kit.auth.accounts.update(typed, {

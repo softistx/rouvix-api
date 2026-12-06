@@ -24,7 +24,7 @@ export function rolesOf(held: {
 }
 
 // What Clavix says of a person's profile; a field left out (`undefined`) is
-// not known and never touches the row, `null` means unset at Clavix.
+// not known, `null` means unset at Clavix.
 export interface ClavixProfileFields {
   name?: string | null | undefined;
   givenName?: string | null | undefined;
@@ -33,44 +33,46 @@ export interface ClavixProfileFields {
   picture?: string | null | undefined;
 }
 
-// The fields of `account` that Clavix's profile changes: the account follows
-// Clavix's name, given and family names, locale and picture. A name or locale
-// Clavix does not hold (null) leaves the app's own; a given or family name or a
-// picture Clavix no longer holds is cleared. Empty when nothing differs.
-export function profilePatchOf(
-  account: {
-    name: string | null;
-    givenName: string | null;
-    familyName: string | null;
-    pictureUrl: string | null;
-    locale: "fr" | "en";
-  },
-  profile: ClavixProfileFields,
-) {
-  const patch: {
-    name?: string;
-    givenName?: string | null;
-    familyName?: string | null;
-    pictureUrl?: string | null;
-    locale?: "fr" | "en";
-  } = {};
-  const name = profile.name?.trim();
-  if (name && name !== account.name) patch.name = name;
-  const given = profile.givenName;
-  if (given !== undefined && (given?.trim() || null) !== account.givenName) {
-    patch.givenName = given?.trim() || null;
-  }
-  const family = profile.familyName;
-  if (family !== undefined && (family?.trim() || null) !== account.familyName) {
-    patch.familyName = family?.trim() || null;
-  }
-  const picture = profile.picture;
-  if (picture !== undefined && (picture || null) !== account.pictureUrl) {
-    patch.pictureUrl = picture || null;
-  }
-  if (profile.locale) {
-    const locale = profile.locale.startsWith("en") ? "en" : "fr";
-    if (locale !== account.locale) patch.locale = locale;
-  }
-  return patch;
+// A person's identity as Clavix holds it, read live and never stored by the
+// app: every field null when unknown or when Clavix could not be read.
+export interface Identity {
+  name: string | null;
+  givenName: string | null;
+  familyName: string | null;
+  locale: "fr" | "en" | null;
+  // The picture's URL at Clavix: server side only, never in the schema.
+  pictureUrl: string | null;
 }
+
+export const NO_IDENTITY: Identity = {
+  name: null,
+  givenName: null,
+  familyName: null,
+  locale: null,
+  pictureUrl: null,
+};
+
+const trimmed = (value: string | null | undefined) => value?.trim() || null;
+
+// The identity a Clavix profile gives (`null`: Clavix knows no such user).
+export function identityOf(profile: ClavixProfileFields | null): Identity {
+  if (profile === null) return NO_IDENTITY;
+  return {
+    name: trimmed(profile.name),
+    givenName: trimmed(profile.givenName),
+    familyName: trimmed(profile.familyName),
+    locale: profile.locale
+      ? profile.locale.startsWith("en")
+        ? "en"
+        : "fr"
+      : null,
+    pictureUrl: profile.picture || null,
+  };
+}
+
+// The cache's entry for `at`, or undefined once it is `ttlMs` old.
+export const freshEntry = <T>(
+  entry: { at: number; value: T } | undefined,
+  now: number,
+  ttlMs: number,
+) => (entry !== undefined && now - entry.at < ttlMs ? entry.value : undefined);

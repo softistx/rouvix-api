@@ -12,7 +12,6 @@ import {
 import { redisDpopReplayStore } from "@softistx/alxia-redis";
 import { type Viewer, viewerOf } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
-import { profilePatchOf } from "@/modules/accounts";
 import { redis } from "./redis";
 
 // The Clavix resource server: /graphql and /media read their viewer from a
@@ -50,7 +49,9 @@ export interface ClavixProfile {
 }
 export type ProfileOf = (sub: string) => Promise<ClavixProfile | null>;
 
-// The machine client is built on first use, once per process.
+// The machine client is built on first use, once per process. The same read
+// serves the viewer (address and proof) and the `IdentityDirectory` (name and
+// photo, read live, never stored).
 export function clavixProfileOf(): ProfileOf {
   let machine: ClavixMachine | undefined;
   return async (sub) => {
@@ -102,7 +103,6 @@ export function clavixViewerOf(
     const sub = principal.subject;
     const email = claimOf(principal, "email");
     const known = await auth.accounts.find(sub);
-    const name = claimOf(principal, "name");
     const locale = claimOf(principal, "locale")?.startsWith("en") ? "en" : "fr";
     const claimed = principal.claims["email_verified"];
     let account: NonNullable<typeof known>;
@@ -116,10 +116,6 @@ export function clavixViewerOf(
       refreshed.set(sub, ports.now());
       account = await auth.accounts.upsertFromClaims(sub, {
         email: address,
-        name: name ?? profile?.name ?? undefined,
-        givenName: claimOf(principal, "given_name") ?? profile?.givenName,
-        familyName: claimOf(principal, "family_name") ?? profile?.familyName,
-        pictureUrl: claimOf(principal, "picture") ?? profile?.picture,
         locale,
       });
       if (
@@ -149,12 +145,6 @@ export function clavixViewerOf(
                 email: address,
                 emailVerified: profile.emailVerified,
               })) ?? account;
-          }
-          // The account follows Clavix's name, names, locale and picture.
-          const patch =
-            profile === null ? {} : profilePatchOf(account, profile);
-          if (Object.keys(patch).length > 0) {
-            account = (await auth.accounts.update(account, patch)) ?? account;
           }
         } catch (error) {
           console.error("clavix profile refresh failed", error);
