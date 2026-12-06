@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { janusAccess, PLATFORM, viewerOf } from "@/auth/access";
+import type { ClavixProfile } from "@/config/clavix";
 import { type AuthApp, authApp } from "~/auth";
 import { webhookSecret } from "~/clavix";
 import { clearDatabase } from "~/db";
 import { signedIn } from "~/fixtures";
 
+// Clavix's profile of each sub, as the machine client answers it (null: unknown).
+let profiles: Record<string, ClavixProfile | null> = {};
 let kit: AuthApp;
 beforeEach(async () => {
   await clearDatabase();
-  kit = authApp();
+  profiles = {};
+  kit = authApp({ profileOf: async (sub) => profiles[sub] ?? null });
 });
 
 // A delivery as Clavix signs it (Standard Webhooks): v1,HMAC-SHA256 of
@@ -128,5 +132,64 @@ describe("POST /webhooks/clavix", () => {
     const response = await deliver(event("user.deleted", crypto.randomUUID()));
     expect(response.status).toBe(200);
     expect(await kit.auth.accounts.find(account.id)).not.toBeNull();
+  });
+
+  const profile = (extra: Partial<ClavixProfile> = {}): ClavixProfile => ({
+    email: "ada@rouvix.test",
+    emailVerified: true,
+    name: "Ada Lovelace",
+    givenName: "Ada",
+    familyName: "Lovelace",
+    locale: "en-GB",
+    picture: "https://clavix.test/avatars/ada.png",
+    ...extra,
+  });
+
+  test("user.profileUpdated and user.avatarChanged re-read the user and update the account", async () => {
+    const { account } = await signedIn(kit);
+    profiles[account.id] = profile();
+    expect(
+      (await deliver(event("user.profileUpdated", account.id))).status,
+    ).toBe(200);
+    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
+      name: "Ada Lovelace",
+      givenName: "Ada",
+      familyName: "Lovelace",
+      locale: "en",
+      pictureUrl: "https://clavix.test/avatars/ada.png",
+    });
+    profiles[account.id] = profile({ picture: "https://clavix.test/new.png" });
+    expect(
+      (await deliver(event("user.avatarChanged", account.id))).status,
+    ).toBe(200);
+    expect((await kit.auth.accounts.find(account.id))?.pictureUrl).toBe(
+      "https://clavix.test/new.png",
+    );
+  });
+
+  test("user.avatarRemoved clears the picture and keeps the rest", async () => {
+    const { account } = await signedIn(kit);
+    profiles[account.id] = profile();
+    await deliver(event("user.profileUpdated", account.id));
+    profiles[account.id] = profile({ picture: null });
+    expect(
+      (await deliver(event("user.avatarRemoved", account.id))).status,
+    ).toBe(200);
+    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
+      pictureUrl: null,
+      givenName: "Ada",
+    });
+  });
+
+  test("a profile event never makes a user.disabled look stale", async () => {
+    const { account } = await signedIn(kit);
+    profiles[account.id] = profile();
+    await deliver(
+      event("user.disabled", account.id, new Date(Date.now() - 1000)),
+    );
+    await deliver(event("user.profileUpdated", account.id, new Date(0)));
+    expect(
+      (await kit.auth.accounts.find(account.id))?.disabledAt,
+    ).not.toBeNull();
   });
 });

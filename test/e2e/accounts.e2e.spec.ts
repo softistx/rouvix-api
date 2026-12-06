@@ -16,6 +16,9 @@ const VIEWER_QUERY = graphql(`
       account {
         id
         displayName
+        givenName
+        familyName
+        hasPicture
         phone
         locale
         countryCode
@@ -233,5 +236,53 @@ describe("a refusal is worded in the request's language", () => {
     expect(codeOf(result)).toBe("organisations.errors.slug-taken");
     expect(result.status).toBe(409);
     expect(result.errors?.[0]?.message).toContain("mairie");
+  });
+});
+
+describe("the Clavix profile photo", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const read = (kit: AuthApp, token: string | null) =>
+    kit.app.fetch(
+      new Request("http://localhost/media/avatar", {
+        headers: {
+          "x-rouvix-client": "spec",
+          ...(token && { authorization: `Bearer ${token}` }),
+        },
+      }),
+    );
+
+  test("hasPicture follows the account and /media/avatar streams the bytes, never the URL", async () => {
+    const fetched: string[] = [];
+    kit = authApp({
+      readPicture: (async (url: string) => {
+        fetched.push(url);
+        return new Response(png, { headers: { "content-type": "image/png" } });
+      }) as unknown as typeof fetch,
+    });
+    const { account, token } = await signedIn(kit);
+    expect((await read(kit, token)).status).toBe(404);
+    const before = await kit.client(token).query(VIEWER_QUERY);
+    expect(before.data?.viewer?.account.hasPicture).toBe(false);
+    await kit.auth.accounts.update(account, {
+      givenName: "Ada",
+      familyName: "Lovelace",
+      pictureUrl: "https://clavix.test/ada.png",
+    });
+    const after = await kit.client(token).query(VIEWER_QUERY);
+    expect(after.data?.viewer?.account).toMatchObject({
+      givenName: "Ada",
+      familyName: "Lovelace",
+      hasPicture: true,
+    });
+    const response = await read(kit, token);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(png);
+    expect(fetched).toEqual(["https://clavix.test/ada.png"]);
+    expect(JSON.stringify(after)).not.toContain("clavix.test");
+  });
+
+  test("an anonymous request has no photo", async () => {
+    expect((await read(kit, null)).status).toBe(404);
   });
 });

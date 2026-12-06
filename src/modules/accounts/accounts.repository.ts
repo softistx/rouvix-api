@@ -9,6 +9,10 @@ export interface AccountUser {
   type: "user";
   email: string;
   name: string | null;
+  givenName: string | null;
+  familyName: string | null;
+  // The picture's URL at Clavix: server side only, never in the schema.
+  pictureUrl: string | null;
   locale: "fr" | "en";
   countryCode: string | null;
   contactPhone: string | null;
@@ -28,6 +32,9 @@ export type AccountPatch = Partial<
     AccountUser,
     | "email"
     | "name"
+    | "givenName"
+    | "familyName"
+    | "pictureUrl"
     | "locale"
     | "countryCode"
     | "contactPhone"
@@ -44,6 +51,9 @@ export type AccountPatch = Partial<
 export interface AccountSeed {
   email: string;
   name?: string | null | undefined;
+  givenName?: string | null | undefined;
+  familyName?: string | null | undefined;
+  pictureUrl?: string | null | undefined;
   locale?: "fr" | "en" | undefined;
 }
 
@@ -54,6 +64,9 @@ const userOf = (row: NonNullable<Row>): AccountUser => ({
   type: "user",
   email: row.email,
   name: row.name,
+  givenName: row.givenName,
+  familyName: row.familyName,
+  pictureUrl: row.pictureUrl,
   locale: row.locale,
   countryCode: row.countryCode,
   contactPhone: row.contactPhone,
@@ -155,6 +168,9 @@ export class AccountsRepository {
         $setOnInsert: {
           email: seed.email.trim().toLowerCase(),
           name: seed.name?.trim() || null,
+          givenName: seed.givenName?.trim() || null,
+          familyName: seed.familyName?.trim() || null,
+          pictureUrl: seed.pictureUrl || null,
           locale: seed.locale ?? "fr",
           countryCode: null,
           contactPhone: null,

@@ -1,5 +1,6 @@
 import { PLATFORM } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
+import { profilePatchOf } from "../accounts.utils";
 
 // What Clavix's user webhooks mean for the app (`user.disabled`,
 // `user.enabled`, `user.deleted`): the identity is Clavix's, the profile and
@@ -17,6 +18,24 @@ export class AccountEventsService {
   // Clavix enabled the user again: only the disabling it set is lifted.
   async enable(sub: string) {
     await this.auth.accounts.update(sub, { disabledAt: null });
+  }
+
+  // `user.profileUpdated`, `user.avatarChanged`, `user.avatarRemoved`: the
+  // events carry identifiers only, so the caller re-reads the user at Clavix
+  // and gives the profile here; the account follows it (an avatar removed
+  // arrives as `picture: null`). `null`: Clavix no longer knows the user
+  // (`user.deleted` handles it).
+  async refreshProfile(
+    sub: string,
+    profile: Parameters<typeof profilePatchOf>[1] | null,
+  ) {
+    if (profile === null) return;
+    const account = await this.auth.accounts.find(sub);
+    if (account === null) return;
+    const patch = profilePatchOf(account, profile);
+    if (Object.keys(patch).length > 0) {
+      await this.auth.accounts.update(account, patch);
+    }
   }
 
   // The account is deleted at Clavix: the sub is tombstoned (a token still

@@ -11,6 +11,11 @@ export interface Viewer {
   type: AccountType;
   // The display name: null until the first sign-in's name is given.
   name: string | null;
+  // Clavix's profile (the account follows it); the picture's URL is server
+  // side only, read by `GET /media/avatar`.
+  givenName: string | null;
+  familyName: string | null;
+  pictureUrl: string | null;
   // The profile's phone (or the legacy sign-in number), null until given: it
   // is required only to declare or claim.
   phone: string | null;
@@ -122,6 +127,9 @@ export const viewerOf = (
   id: user.id,
   type: user.type,
   name: user.name,
+  givenName: user.givenName,
+  familyName: user.familyName,
+  pictureUrl: user.pictureUrl,
   phone: user.contactPhone ?? user.provenPhone,
   provenPhone: user.provenPhone,
   locale: user.locale,

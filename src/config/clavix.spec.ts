@@ -62,6 +62,46 @@ describe("clavixViewerOf", () => {
     expect(await kit.auth.accounts.count()).toBe(1);
   });
 
+  test("takes the names and the picture from the claims of a new account", async () => {
+    const sub = crypto.randomUUID();
+    await viewerOf(clavix().profileOf)(
+      principal(sub, {
+        email: "p@rouvix.test",
+        name: "Pat Doe",
+        given_name: "Pat",
+        family_name: "Doe",
+        picture: "https://clavix.test/p.png",
+      }),
+    );
+    expect(await kit.auth.accounts.find(sub)).toMatchObject({
+      name: "Pat Doe",
+      givenName: "Pat",
+      familyName: "Doe",
+      pictureUrl: "https://clavix.test/p.png",
+    });
+  });
+
+  test("a known sub follows Clavix's name, names and picture on its refresh", async () => {
+    const { account } = await signedIn(kit);
+    const { profileOf } = clavix({
+      [account.id]: {
+        email: account.email,
+        emailVerified: true,
+        name: "Renamed",
+        givenName: "Re",
+        familyName: "Named",
+        picture: "https://clavix.test/r.png",
+      },
+    });
+    await viewerOf(profileOf)(principal(account.id, {}));
+    expect(await kit.auth.accounts.find(account.id)).toMatchObject({
+      name: "Renamed",
+      givenName: "Re",
+      familyName: "Named",
+      pictureUrl: "https://clavix.test/r.png",
+    });
+  });
+
   test("a changed address follows the token and never reads as verified under the old one", async () => {
     const read = viewerOf(clavix().profileOf);
     const sub = crypto.randomUUID();
