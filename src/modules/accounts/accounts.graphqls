@@ -45,10 +45,16 @@ type Account {
   familyName: String
   """
   Whether the account has a profile photo. The photo's bytes are served by the
-  holder's own `GET /media/avatar` (the BFF proxies it on its `/media`); the
-  Clavix URL never leaves the API. Of another account it is always false.
+  holder's own `GET /media/avatar/<pictureKey>` (the BFF proxies it on its
+  `/media`); the Clavix URL never leaves the API. Of another account it is
+  always false.
   """
   hasPicture: Boolean!
+  """
+  The key of the holder's own photo, served at `GET /media/avatar/<key>`; null
+  when there is none, and always null for another account.
+  """
+  pictureKey: String
   locale: Language!
   "ISO 3166-1 alpha-2."
   countryCode: String!

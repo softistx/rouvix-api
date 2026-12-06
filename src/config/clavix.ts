@@ -44,7 +44,7 @@ export interface ClavixProfile {
   givenName?: string | null;
   familyName?: string | null;
   locale?: string | null;
-  // The picture's URL at Clavix: read server side only (`GET /media/avatar`).
+  // The picture's URL at Clavix: read server side only (`GET /media/avatar/:key`).
   picture?: string | null;
 }
 export type ProfileOf = (sub: string) => Promise<ClavixProfile | null>;

@@ -66,7 +66,7 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   onUnexpected?: ReportUnexpected;
   // Clavix's user webhooks; a spec gives its own secret and stores.
   webhooks?: ReturnType<typeof clavixWebhookPlugin>;
-  // Reads the Clavix picture of `GET /media/avatar`; a spec gives its own.
+  // Reads the Clavix picture of `GET /media/avatar/:key`; a spec gives its own.
   readPicture?: typeof fetch;
   // The people's names and photos, read live from Clavix (cached 5 minutes);
   // a spec gives its own, shared with its webhook plugin.

@@ -2,7 +2,7 @@ import { definePlugin } from "@softistx/alxia";
 import { type MediaBucket, mediaRoutes } from "@softistx/alxia-media";
 import type { Access, Viewer } from "../auth/access";
 import type { AppMongo } from "../config/db";
-import type { IdentityDirectory } from "../modules/accounts";
+import { type IdentityDirectory, pictureKeyOf } from "../modules/accounts";
 import { ClaimMedia, claimKinds } from "../modules/claims";
 import {
   type ChatMediaRequirements,
@@ -35,7 +35,7 @@ export const mediaApp = (
     audit: AuditWriter;
     // The caller's picture URL, read live from Clavix.
     identity: Pick<IdentityDirectory, "of">;
-    // Reads the Clavix picture of `GET /media/avatar`; a spec gives its own.
+    // Reads the Clavix picture of `GET /media/avatar/:key`; a spec gives its own.
     readPicture?: typeof fetch;
   },
   bucket: MediaBucket,
@@ -60,17 +60,25 @@ export const mediaApp = (
           };
         })
         // The caller's own profile photo, from Clavix, streamed (never a URL).
-        .get(`${MEDIA_PREFIX}/avatar`, async ({ viewer, reply }) => {
-          const url = viewer
-            ? (await deps.identity.of(viewer.id)).pictureUrl
-            : null;
-          const avatar = await readAvatar(url, deps.readPicture);
-          return avatar === null
-            ? reply(404, undefined, {
-                headers: { "cache-control": "no-store" },
-              })
-            : reply(200, avatar.bytes, { headers: avatarHeaders(avatar) });
-        })
+        // Served under the picture's key (`/media/avatar/<key>`): another key,
+        // or none held, is a 404.
+        .get(
+          `${MEDIA_PREFIX}/avatar/:key`,
+          async ({ viewer, params, reply }) => {
+            const url = viewer
+              ? (await deps.identity.of(viewer.id)).pictureUrl
+              : null;
+            const avatar =
+              pictureKeyOf(url) === params.key.toLowerCase()
+                ? await readAvatar(url, deps.readPicture)
+                : null;
+            return avatar === null
+              ? reply(404, undefined, {
+                  headers: { "cache-control": "no-store" },
+                })
+              : reply(200, avatar.bytes, { headers: avatarHeaders(avatar) });
+          },
+        )
         .plugin(
           mediaRoutes<ChatMediaRequirements & DocumentRequirements>(
             [
