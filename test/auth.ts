@@ -3,6 +3,7 @@ import { fixedClock } from "@softistx/janus";
 import { createMemoryMailer } from "@softistx/mail";
 import { createApp } from "@/app";
 import { createAuth } from "@/auth/auth";
+import type { ProfileOf } from "@/config/clavix";
 import { clavixWebhookPlugin } from "@/config/clavix-webhooks";
 import { mongo } from "@/config/db";
 import { clientHeader } from "@/http/csrf";
@@ -23,7 +24,15 @@ import { memorySmsSender } from "~/sms";
 // moves; the fake OCR (it reads no word
 // unless told), the real in-process blur and a vault of its own key. Each call
 // builds its own, so a spec moving its clock moves no other's.
-export function authApp(options: { throttle?: Throttle } = {}) {
+export function authApp(
+  options: {
+    throttle?: Throttle;
+    // Clavix's profile of a sub, as the machine client reads it (webhooks).
+    profileOf?: ProfileOf;
+    // Reads the Clavix picture of `GET /media/avatar`.
+    readPicture?: typeof fetch;
+  } = {},
+) {
   const clock = fixedClock(Date.now());
   const mailer = createMemoryMailer();
   const sms = memorySmsSender();
@@ -39,7 +48,10 @@ export function authApp(options: { throttle?: Throttle } = {}) {
   const app = createApp({
     auth,
     clavix: testResource(auth),
-    webhooks: clavixWebhookPlugin(auth, { secret: webhookSecret }),
+    webhooks: clavixWebhookPlugin(auth, {
+      secret: webhookSecret,
+      ...(options.profileOf && { profileOf: options.profileOf }),
+    }),
     sms,
     mailer,
     push,
@@ -51,6 +63,7 @@ export function authApp(options: { throttle?: Throttle } = {}) {
     describer: claude.describer,
     embedder: ollama.embedder,
     ...(options.throttle && { throttle: options.throttle }),
+    ...(options.readPicture && { readPicture: options.readPicture }),
     now: () => new Date(clock.now()),
   });
   // A client sending the access `token` as a bearer, and `language` as

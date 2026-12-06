@@ -12,6 +12,7 @@ import {
 import { redisDpopReplayStore } from "@softistx/alxia-redis";
 import { type Viewer, viewerOf } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
+import { profilePatchOf } from "@/modules/accounts";
 import { redis } from "./redis";
 
 // The Clavix resource server: /graphql and /media read their viewer from a
@@ -41,6 +42,11 @@ export interface ClavixProfile {
   email: string;
   emailVerified: boolean;
   name: string | null;
+  givenName?: string | null;
+  familyName?: string | null;
+  locale?: string | null;
+  // The picture's URL at Clavix: read server side only (`GET /media/avatar`).
+  picture?: string | null;
 }
 export type ProfileOf = (sub: string) => Promise<ClavixProfile | null>;
 
@@ -58,6 +64,10 @@ export function clavixProfileOf(): ProfileOf {
           email: user.email,
           emailVerified: user.emailVerified,
           name: user.name,
+          givenName: user.givenName,
+          familyName: user.familyName,
+          locale: user.locale,
+          picture: user.picture,
         };
   };
 }
@@ -107,6 +117,9 @@ export function clavixViewerOf(
       account = await auth.accounts.upsertFromClaims(sub, {
         email: address,
         name: name ?? profile?.name ?? undefined,
+        givenName: claimOf(principal, "given_name") ?? profile?.givenName,
+        familyName: claimOf(principal, "family_name") ?? profile?.familyName,
+        pictureUrl: claimOf(principal, "picture") ?? profile?.picture,
         locale,
       });
       if (
@@ -136,6 +149,12 @@ export function clavixViewerOf(
                 email: address,
                 emailVerified: profile.emailVerified,
               })) ?? account;
+          }
+          // The account follows Clavix's name, names, locale and picture.
+          const patch =
+            profile === null ? {} : profilePatchOf(account, profile);
+          if (Object.keys(patch).length > 0) {
+            account = (await auth.accounts.update(account, patch)) ?? account;
           }
         } catch (error) {
           console.error("clavix profile refresh failed", error);

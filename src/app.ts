@@ -65,6 +65,8 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   onUnexpected?: ReportUnexpected;
   // Clavix's user webhooks; a spec gives its own secret and stores.
   webhooks?: ReturnType<typeof clavixWebhookPlugin>;
+  // Reads the Clavix picture of `GET /media/avatar`; a spec gives its own.
+  readPicture?: typeof fetch;
 };
 
 // The app's entry point, where the ports are defaulted to the server's own
@@ -155,7 +157,18 @@ export function createApp(options: AppOptions = {}) {
     .plugin(options.webhooks ?? clavixWebhookPlugin(auth))
     .use("/graphql", noStoreMiddleware)
     .plugin((app) => graphql(app, graphqlOptions(deps, options.onUnexpected)))
-    .plugin(mediaApp({ mongo, access, now, audit }, media))
+    .plugin(
+      mediaApp(
+        {
+          mongo,
+          access,
+          now,
+          audit,
+          ...(options.readPicture && { readPicture: options.readPicture }),
+        },
+        media,
+      ),
+    )
     .onStart(() => {
       retention = worker?.();
     })

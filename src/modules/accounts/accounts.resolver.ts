@@ -29,6 +29,13 @@ export const accountResolvers: Resolvers = {
         : maskPhone(account.phone),
     email: (account, _, ctx) =>
       ctx.viewer?.id === account.id ? account.email : null,
+    // Another account's name parts and photo are not read through this type.
+    givenName: (account, _, ctx) =>
+      ctx.viewer?.id === account.id ? account.givenName : null,
+    familyName: (account, _, ctx) =>
+      ctx.viewer?.id === account.id ? account.familyName : null,
+    hasPicture: (account, _, ctx) =>
+      ctx.viewer?.id === account.id && account.pictureUrl !== null,
     trustScore: (account, _, ctx) => ctx.services.trust.scoreOf(account.id),
     emailVerified: (account) => account.emailVerified,
     locale: (account) => (account.locale === "en" ? "EN" : "FR"),

@@ -34,6 +34,20 @@ type Account {
   a listing need one (`accounts.errors.phone-required`).
   """
   phone: String
+  """
+  The given name Clavix holds for the account; null while unset. The account
+  follows Clavix's profile (`user.profileUpdated` webhook, and its refresh at
+  most once per minute).
+  """
+  givenName: String
+  "The family name Clavix holds for the account; null while unset."
+  familyName: String
+  """
+  Whether the account has a profile photo. The photo's bytes are served by the
+  holder's own `GET /media/avatar` (the BFF proxies it on its `/media`); the
+  Clavix URL never leaves the API. Of another account it is always false.
+  """
+  hasPicture: Boolean!
   locale: Language!
   "ISO 3166-1 alpha-2."
   countryCode: String!

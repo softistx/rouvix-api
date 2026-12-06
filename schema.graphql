@@ -129,7 +129,21 @@ type Account {
   (`accounts.errors.email-not-verified`).
   """
   emailVerified: Boolean!
+  """The family name Clavix holds for the account; null while unset."""
+  familyName: String
   finderBadge: Boolean!
+  """
+  The given name Clavix holds for the account; null while unset. The account
+  follows Clavix's profile (`user.profileUpdated` webhook, and its refresh at
+  most once per minute).
+  """
+  givenName: String
+  """
+  Whether the account has a profile photo. The photo's bytes are served by the
+  holder's own `GET /media/avatar` (the BFF proxies it on its `/media`); the
+  Clavix URL never leaves the API. Of another account it is always false.
+  """
+  hasPicture: Boolean!
   id: ID!
   locale: Language!
   """

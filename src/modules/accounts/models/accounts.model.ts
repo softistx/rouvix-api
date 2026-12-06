@@ -16,6 +16,12 @@ export const accounts = defineCollection({
     _id: accountId,
     email: z.string().min(3),
     name: z.string().trim().min(1).max(120).nullable().default(null),
+    // Clavix's profile (`user.profileUpdated`, `user.avatarChanged`): the given
+    // and family names, and the picture's URL on Clavix. The URL stays on the
+    // server (`GET /media/avatar` streams the bytes); the browser never gets it.
+    givenName: z.string().trim().min(1).max(120).nullable().default(null),
+    familyName: z.string().trim().min(1).max(120).nullable().default(null),
+    pictureUrl: z.string().url().max(2048).nullable().default(null),
     locale: z.enum(["fr", "en"]).default("fr"),
     countryCode: z
       .string()
