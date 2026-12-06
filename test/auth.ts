@@ -30,7 +30,7 @@ export function authApp(
     throttle?: Throttle;
     // Clavix's profile of a sub, as the machine client reads it (webhooks).
     profileOf?: ProfileOf;
-    // Reads the Clavix picture of `GET /media/avatar`.
+    // Reads the Clavix picture of `GET /media/avatar/:key`.
     readPicture?: typeof fetch;
   } = {},
 ) {

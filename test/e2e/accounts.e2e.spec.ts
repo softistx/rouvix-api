@@ -20,6 +20,7 @@ const VIEWER_QUERY = graphql(`
         givenName
         familyName
         hasPicture
+        pictureKey
         phone
         locale
         countryCode
@@ -241,9 +242,10 @@ describe("a refusal is worded in the request's language", () => {
 
 describe("the Clavix profile photo", () => {
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-  const read = (kit: AuthApp, token: string | null) =>
+  const key = "0b9f3c1e-5a7d-4e2b-9c11-3f6d8a2e4b70";
+  const read = (kit: AuthApp, token: string | null, at = key) =>
     kit.app.fetch(
-      new Request("http://localhost/media/avatar", {
+      new Request(`http://localhost/media/avatar/${at}`, {
         headers: {
           "x-rouvix-client": "spec",
           ...(token && { authorization: `Bearer ${token}` }),
@@ -265,6 +267,7 @@ describe("the Clavix profile photo", () => {
     expect((await read(kit, token)).status).toBe(404);
     const before = await kit.client(token).query(VIEWER_QUERY);
     expect(before.data?.viewer?.account.hasPicture).toBe(false);
+    expect(before.data?.viewer?.account.pictureKey).toBeNull();
     // Clavix's profile changed; its webhook drops the cached identity.
     profiles[account.id] = {
       email: account.email,
@@ -272,7 +275,7 @@ describe("the Clavix profile photo", () => {
       name: "Ada Lovelace",
       givenName: "Ada",
       familyName: "Lovelace",
-      picture: "https://clavix.test/ada.png",
+      picture: `https://clavix.test/avatars/${key}.png`,
     };
     kit.identity.forget(account.id);
     const after = await kit.client(token).query(VIEWER_QUERY);
@@ -281,11 +284,15 @@ describe("the Clavix profile photo", () => {
       familyName: "Lovelace",
       hasPicture: true,
     });
+    expect(after.data?.viewer?.account.pictureKey).toBe(key);
+    expect(
+      (await read(kit, token, "11111111-2222-4333-8444-555555555555")).status,
+    ).toBe(404);
     const response = await read(kit, token);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(png);
-    expect(fetched).toEqual(["https://clavix.test/ada.png"]);
+    expect(fetched).toEqual([`https://clavix.test/avatars/${key}.png`]);
     expect(JSON.stringify(after)).not.toContain("clavix.test");
   });
 

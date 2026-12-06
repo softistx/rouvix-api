@@ -1,8 +1,8 @@
 // The account's profile photo, served from the API's own origin: the photo
 // lives at Clavix and its URL is read live (`IdentityDirectory`, cached 5
 // minutes, cleared by the `user.avatarChanged` webhook); and the browser never talks to Clavix's media origin (strict CSP).
-// The bytes are read server side and streamed; `GET /media/avatar` answers the
-// signed-in caller's own photo, 404 when there is none.
+// The bytes are read server side and streamed; `GET /media/avatar/:key` answers the
+// signed-in caller's own photo when the key is its picture's, else 404.
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 const AVATAR_TIMEOUT_MS = 5000;
 const IMAGE_TYPES = new Set([

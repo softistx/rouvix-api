@@ -141,8 +141,9 @@ type Account {
   givenName: String
   """
   Whether the account has a profile photo. The photo's bytes are served by the
-  holder's own `GET /media/avatar` (the BFF proxies it on its `/media`); the
-  Clavix URL never leaves the API. Of another account it is always false.
+  holder's own `GET /media/avatar/<pictureKey>` (the BFF proxies it on its
+  `/media`); the Clavix URL never leaves the API. Of another account it is
+  always false.
   """
   hasPicture: Boolean!
   id: ID!
@@ -155,6 +156,11 @@ type Account {
   a listing need one (`accounts.errors.phone-required`).
   """
   phone: String
+  """
+  The key of the holder's own photo, served at `GET /media/avatar/<key>`; null
+  when there is none, and always null for another account.
+  """
+  pictureKey: String
   """
   When a moderator suspended the account, or Clavix disabled it; null when
   neither. A suspended account passes no guard (`accounts.errors.suspended`).
