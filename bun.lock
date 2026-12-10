@@ -34,7 +34,7 @@
         "@softistx/s3": "^0.13.2",
         "graphql": "^17.1.0",
         "mongodb": "^7.10.0",
-        "nodemailer": "^10.6.5",
+        "nodemailer": "^10.6.6",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -630,7 +630,7 @@
 
     "node-releases": ["node-releases@2.0.65", "", {}, "sha512-PfvofsGQ+MiOQIPkX9fU8ELUWmy5zL74CdQaph/ismKszfFkfwXaw0cGiwbwym2hT9k5+mdyl8O5WQ1MD8EHmA=="],
 
-    "nodemailer": ["nodemailer@10.6.5", "", {}, "sha512-1ddDjFAIlMzUZv8U3Sfi8ajJetrJP1GBTDM2b6V6Kz9ootDcuuh/2hH5k59s3W27r6/egwAEU3i8ob9doNiE/g=="],
+    "nodemailer": ["nodemailer@10.6.6", "", {}, "sha512-ExGtgSByaI7csV6iLLlyFGMRo8c9xvVR+p8zvnguI4/ndjIHpAiSlA3mK7G6GGzl6IkCUvdt2ibUnf4SBDOHoA=="],
 
     "normalize-path": ["normalize-path@2.1.1", "", { "dependencies": { "remove-trailing-separator": "^1.0.1" } }, "sha512-3pKJwH184Xo/lnH6oyP1q2pMd7HcypqqmRs91/6/i2CGtWwIKGCkOOMTm/zXbgTEWHw1uNpNi/igc3ePOYHb6w=="],
 
