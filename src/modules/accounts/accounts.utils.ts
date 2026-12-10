@@ -77,20 +77,14 @@ export const freshEntry = <T>(
   ttlMs: number,
 ) => (entry !== undefined && now - entry.at < ttlMs ? entry.value : undefined);
 
-const PICTURE_KEY =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-// The key of a Clavix picture URL: its last path segment, extension stripped
-// and lowercased, when it is a UUID; null otherwise (no URL, or another shape).
-export function pictureKeyOf(url: string | null): string | null {
+// The version of a Clavix picture URL, for the shared route's `?v=`: a stable
+// 31-bit number made from the URL, so a new photo (a new URL) busts the year's
+// cache; null when the account has no picture.
+export function pictureVersionOf(url: string | null): number | null {
   if (url === null) return null;
-  let path: string;
-  try {
-    path = new URL(url).pathname;
-  } catch {
-    return null;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < url.length; index++) {
+    hash = Math.imul(hash ^ url.charCodeAt(index), 0x01000193) >>> 0;
   }
-  const last = path.split("/").filter(Boolean).pop() ?? "";
-  const key = last.replace(/\.[^.]+$/, "").toLowerCase();
-  return PICTURE_KEY.test(key) ? key : null;
+  return hash & 0x7fffffff || 1;
 }

@@ -72,8 +72,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   passed explicitly) reads the user through the machine client (`machine.user({ id: sub })`) and caches it per `sub` for 5 minutes
   at most, in process; a failed read logs and answers empty fields, never an error. `Account.displayName`, `givenName`,
   `familyName`, `hasPicture` and `locale` (Clavix's when it holds one, else the row's) and the other side's name in a chat read it;
-  `GET /media/avatar/:key` (the key is the UUID ending the picture URL, `pictureKey` in GraphQL; any other key is a 404) takes the picture URL from it (the caller's own photo, streamed from Clavix over https, 5 MB, no redirect),
-  never the Clavix URL. `user.profileUpdated`, `user.avatarChanged` and `user.avatarRemoved` only drop that sub's cache entry. There
+  the picture is the shared route `GET /media/accounts/:accountId/picture?v=<pictureVersion>` (`clavixPictureRoute` of `@softistx/alxia-clavix/picture`, `src/http/picture.ts`; `pictureVersion` in GraphQL is a hash of the picture URL; only the caller's own photo, any other account or none is a 404; streamed from Clavix's origin, 2 MiB, never the Clavix URL). `user.profileUpdated`, `user.avatarChanged` and `user.avatarRemoved` only drop that sub's cache entry. There
   is no in-app edit of the name (`UpdateProfileInput` keeps `locale` and `phone`), and moderators find an account by phone, not name.
 - An organisation's guard answers `organisations.errors.organisation-not-found` (404) both for
   an unknown slug and for one the viewer is no member of, then 403 for an agent calling an admin

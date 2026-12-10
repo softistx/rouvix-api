@@ -44,20 +44,30 @@ export interface ClavixProfile {
   givenName?: string | null;
   familyName?: string | null;
   locale?: string | null;
-  // The picture's URL at Clavix: read server side only (`GET /media/avatar/:key`).
+  // The picture's URL at Clavix: read server side only (`GET /media/accounts/:accountId/picture`).
   picture?: string | null;
 }
 export type ProfileOf = (sub: string) => Promise<ClavixProfile | null>;
 
-// The machine client is built on first use, once per process. The same read
-// serves the viewer (address and proof) and the `IdentityDirectory` (name and
-// photo, read live, never stored).
-export function clavixProfileOf(): ProfileOf {
+// The machine client is built on first use, once per process. The same client
+// serves the viewer (address and proof), the `IdentityDirectory` (name and
+// photo, read live, never stored) and the account-picture route.
+export function clavixMachineOf(): Pick<ClavixMachine, "user"> {
   let machine: ClavixMachine | undefined;
+  return {
+    user: (input) => {
+      machine ??= clavixMachine.fromEnv(clavixEnv({ resource: true }), {
+        scope: CLAVIX_USERS_READ_SCOPE,
+      });
+      return machine.user(input);
+    },
+  };
+}
+
+export function clavixProfileOf(
+  machine: Pick<ClavixMachine, "user"> = clavixMachineOf(),
+): ProfileOf {
   return async (sub) => {
-    machine ??= clavixMachine.fromEnv(clavixEnv({ resource: true }), {
-      scope: CLAVIX_USERS_READ_SCOPE,
-    });
     const user = await machine.user({ id: sub });
     return user === null
       ? null

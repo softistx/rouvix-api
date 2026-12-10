@@ -1,7 +1,7 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { maskPhone } from "@/shared/phone";
-import { pictureKeyOf } from "./accounts.utils";
+import { pictureVersionOf } from "./accounts.utils";
 
 // The `Viewer` is the viewer document itself, the `Account` too: `Account` is
 // the caller's own through `Viewer.account`, or another's through the
@@ -45,9 +45,11 @@ export const accountResolvers: Resolvers = {
     hasPicture: async (account, _, ctx) =>
       ctx.viewer?.id === account.id &&
       (await ctx.services.identity.of(account.id)).pictureUrl !== null,
-    pictureKey: async (account, _, ctx) =>
+    pictureVersion: async (account, _, ctx) =>
       ctx.viewer?.id === account.id
-        ? pictureKeyOf((await ctx.services.identity.of(account.id)).pictureUrl)
+        ? pictureVersionOf(
+            (await ctx.services.identity.of(account.id)).pictureUrl,
+          )
         : null,
     trustScore: (account, _, ctx) => ctx.services.trust.scoreOf(account.id),
     emailVerified: (account) => account.emailVerified,

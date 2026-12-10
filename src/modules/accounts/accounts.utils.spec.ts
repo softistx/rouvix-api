@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countryOf, pictureKeyOf, rolesOf } from "./accounts.utils";
+import { countryOf, pictureVersionOf, rolesOf } from "./accounts.utils";
 
 describe("countryOf", () => {
   test("reads Cameroon from +237 and nothing from an unserved dial code", () => {
@@ -25,17 +25,16 @@ describe("rolesOf", () => {
   });
 });
 
-describe("pictureKeyOf", () => {
-  const key = "0b9f3c1e-5a7d-4e2b-9c11-3f6d8a2e4b70";
-  test("reads the UUID ending the path, extension and query ignored, lowercased", () => {
-    expect(pictureKeyOf(`https://m.clavix.test/a/${key}`)).toBe(key);
-    expect(
-      pictureKeyOf(`https://m.clavix.test/a/${key.toUpperCase()}.png?v=2`),
-    ).toBe(key);
+describe("pictureVersionOf", () => {
+  test("is stable for a URL and changes with it", () => {
+    const first = pictureVersionOf("https://m.clavix.test/a/one.png");
+    expect(first).toBe(pictureVersionOf("https://m.clavix.test/a/one.png"));
+    expect(first).not.toBe(pictureVersionOf("https://m.clavix.test/a/two.png"));
   });
-  test("is null without a URL or without a UUID", () => {
-    expect(pictureKeyOf(null)).toBeNull();
-    expect(pictureKeyOf("https://clavix.test/ada.png")).toBeNull();
-    expect(pictureKeyOf("not a url")).toBeNull();
+  test("is a positive integer the route accepts, or null with no picture", () => {
+    const version = pictureVersionOf("https://m.clavix.test/a/one.png");
+    expect(String(version)).toMatch(/^\d{1,10}$/);
+    expect(version).toBeGreaterThan(0);
+    expect(pictureVersionOf(null)).toBeNull();
   });
 });

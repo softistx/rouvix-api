@@ -1,8 +1,11 @@
 import { definePlugin } from "@softistx/alxia";
+import {
+  type ClavixPictureHandler,
+  clavixPictureRoute,
+} from "@softistx/alxia-clavix/picture";
 import { type MediaBucket, mediaRoutes } from "@softistx/alxia-media";
 import type { Access, Viewer } from "../auth/access";
 import type { AppMongo } from "../config/db";
-import { type IdentityDirectory, pictureKeyOf } from "../modules/accounts";
 import { ClaimMedia, claimKinds } from "../modules/claims";
 import {
   type ChatMediaRequirements,
@@ -17,8 +20,8 @@ import {
   organisationKinds,
 } from "../modules/organisations";
 import type { Now } from "../shared/dates";
-import { avatarHeaders, readAvatar } from "./avatar";
 import { requireClientMiddleware } from "./csrf";
+import { type PictureAuthorize, pictureAuthorizer } from "./picture";
 
 export const MEDIA_PREFIX = "/media";
 
@@ -33,18 +36,19 @@ export const mediaApp = (
     access: Access;
     now: Now;
     audit: AuditWriter;
-    // The caller's picture URL, read live from Clavix.
-    identity: Pick<IdentityDirectory, "of">;
-    // Reads the Clavix picture of `GET /media/avatar/:key`; a spec gives its own.
-    readPicture?: typeof fetch;
+    // `GET /media/accounts/:accountId/picture`, built from its authorizer
+    // (`picture.ts`), which this plugin feeds with the request's viewer.
+    picture: (authorize: PictureAuthorize) => ClavixPictureHandler;
   },
   bucket: MediaBucket,
 ) =>
   definePlugin<{ viewer: Viewer | null }>()((app) => {
+    const pictures = pictureAuthorizer();
     return (
       app
         .use(MEDIA_PREFIX, requireClientMiddleware)
-        .derive(({ viewer }) => {
+        .derive(({ viewer, request }) => {
+          pictures.remember(request, viewer);
           const options = {
             viewer,
             access: deps.access,
@@ -59,26 +63,8 @@ export const mediaApp = (
             organisationMedia: new OrganisationMedia(options),
           };
         })
-        // The caller's own profile photo, from Clavix, streamed (never a URL).
-        // Served under the picture's key (`/media/avatar/<key>`): another key,
-        // or none held, is a 404.
-        .get(
-          `${MEDIA_PREFIX}/avatar/:key`,
-          async ({ viewer, params, reply }) => {
-            const url = viewer
-              ? (await deps.identity.of(viewer.id)).pictureUrl
-              : null;
-            const avatar =
-              pictureKeyOf(url) === params.key.toLowerCase()
-                ? await readAvatar(url, deps.readPicture)
-                : null;
-            return avatar === null
-              ? reply(404, undefined, {
-                  headers: { "cache-control": "no-store" },
-                })
-              : reply(200, avatar.bytes, { headers: avatarHeaders(avatar) });
-          },
-        )
+        // The account's Clavix picture, shared route, the caller's own only.
+        .plugin(clavixPictureRoute(deps.picture(pictures.authorize)))
         .plugin(
           mediaRoutes<ChatMediaRequirements & DocumentRequirements>(
             [

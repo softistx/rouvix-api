@@ -30,7 +30,7 @@ export function authApp(
     throttle?: Throttle;
     // Clavix's profile of a sub, as the machine client reads it (webhooks).
     profileOf?: ProfileOf;
-    // Reads the Clavix picture of `GET /media/avatar/:key`.
+    // Reads the Clavix picture of `GET /media/accounts/:accountId/picture`.
     readPicture?: typeof fetch;
   } = {},
 ) {
@@ -77,7 +77,23 @@ export function authApp(
     describer: claude.describer,
     embedder: ollama.embedder,
     ...(options.throttle && { throttle: options.throttle }),
-    ...(options.readPicture && { readPicture: options.readPicture }),
+    ...(options.readPicture && {
+      picture: {
+        machine: {
+          user: async (input) => {
+            const id = "id" in input ? input.id : "";
+            const profile = options.profileOf
+              ? await options.profileOf(id)
+              : null;
+            return profile === null || !options.profileOf
+              ? null
+              : ({ ...profile, id } as never);
+          },
+        },
+        issuer: "https://clavix.test",
+        fetch: options.readPicture,
+      },
+    }),
     now: () => new Date(clock.now()),
   });
   // A client sending the access `token` as a bearer, and `language` as
