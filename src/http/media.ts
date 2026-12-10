@@ -21,7 +21,7 @@ import {
 } from "../modules/organisations";
 import type { Now } from "../shared/dates";
 import { requireClientMiddleware } from "./csrf";
-import { type PictureAuthorize, pictureAuthorizer } from "./picture";
+import type { PictureContext } from "./picture";
 
 export const MEDIA_PREFIX = "/media";
 
@@ -36,19 +36,17 @@ export const mediaApp = (
     access: Access;
     now: Now;
     audit: AuditWriter;
-    // `GET /media/accounts/:accountId/picture`, built from its authorizer
-    // (`picture.ts`), which this plugin feeds with the request's viewer.
-    picture: (authorize: PictureAuthorize) => ClavixPictureHandler;
+    // `GET /media/accounts/:accountId/picture` (`picture.ts`); its `authorize`
+    // reads the viewer from the route's context.
+    picture: ClavixPictureHandler<PictureContext>;
   },
   bucket: MediaBucket,
 ) =>
   definePlugin<{ viewer: Viewer | null }>()((app) => {
-    const pictures = pictureAuthorizer();
     return (
       app
         .use(MEDIA_PREFIX, requireClientMiddleware)
-        .derive(({ viewer, request }) => {
-          pictures.remember(request, viewer);
+        .derive(({ viewer }) => {
           const options = {
             viewer,
             access: deps.access,
@@ -64,7 +62,7 @@ export const mediaApp = (
           };
         })
         // The account's Clavix picture, shared route, the caller's own only.
-        .plugin(clavixPictureRoute(deps.picture(pictures.authorize)))
+        .plugin(clavixPictureRoute(deps.picture))
         .plugin(
           mediaRoutes<ChatMediaRequirements & DocumentRequirements>(
             [

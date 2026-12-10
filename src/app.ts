@@ -184,12 +184,10 @@ export function createApp(options: AppOptions = {}) {
           access,
           now,
           audit,
-          picture: (authorize) =>
-            lazyPictureHandler(
-              options.picture?.machine ?? machine,
-              authorize,
-              options.picture,
-            ),
+          picture: lazyPictureHandler(
+            options.picture?.machine ?? machine,
+            options.picture,
+          ),
         },
         media,
       ),

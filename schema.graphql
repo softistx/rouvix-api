@@ -162,7 +162,7 @@ type Account {
   the year-long cache never shows an old one); null when there is none, and
   always null for another account.
   """
-  pictureVersion: Int
+  pictureVersion: String
   """
   When a moderator suspended the account, or Clavix disabled it; null when
   neither. A suspended account passes no guard (`accounts.errors.suspended`).

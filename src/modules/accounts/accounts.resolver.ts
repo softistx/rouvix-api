@@ -1,7 +1,7 @@
+import { pictureVersionOf } from "@softistx/alxia-clavix/picture";
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { maskPhone } from "@/shared/phone";
-import { pictureVersionOf } from "./accounts.utils";
 
 // The `Viewer` is the viewer document itself, the `Account` too: `Account` is
 // the caller's own through `Viewer.account`, or another's through the

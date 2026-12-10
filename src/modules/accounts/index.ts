@@ -13,7 +13,6 @@ export {
   type Identity,
   identityOf,
   NO_IDENTITY,
-  pictureVersionOf,
 } from "./accounts.utils";
 export {
   AccountEventsService,
