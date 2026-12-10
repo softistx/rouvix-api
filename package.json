@@ -30,7 +30,7 @@
     "@softistx/ai-core": "^0.9.2",
     "@softistx/ai-ollama": "^0.5.3",
     "@softistx/alxia": "^0.29.1",
-    "@softistx/alxia-clavix": "^0.9.3",
+    "@softistx/alxia-clavix": "^0.10.0",
     "@softistx/alxia-env": "^0.6.1",
     "@softistx/alxia-graphql": "^0.21.2",
     "@softistx/alxia-i18n": "^0.7.2",

@@ -20,7 +20,7 @@ const VIEWER_QUERY = graphql(`
         givenName
         familyName
         hasPicture
-        pictureKey
+        pictureVersion
         phone
         locale
         countryCode
@@ -243,9 +243,9 @@ describe("a refusal is worded in the request's language", () => {
 describe("the Clavix profile photo", () => {
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
   const key = "0b9f3c1e-5a7d-4e2b-9c11-3f6d8a2e4b70";
-  const read = (kit: AuthApp, token: string | null, at = key) =>
+  const read = (kit: AuthApp, token: string | null, id: string) =>
     kit.app.fetch(
-      new Request(`http://localhost/media/avatar/${at}`, {
+      new Request(`http://localhost/media/accounts/${id}/picture`, {
         headers: {
           "x-rouvix-client": "spec",
           ...(token && { authorization: `Bearer ${token}` }),
@@ -253,21 +253,21 @@ describe("the Clavix profile photo", () => {
       }),
     );
 
-  test("hasPicture follows the account and /media/avatar streams the bytes, never the URL", async () => {
+  test("hasPicture follows the account and /media/accounts/:id/picture streams the bytes, never the URL", async () => {
     const fetched: string[] = [];
     const profiles: Record<string, ClavixProfile> = {};
     kit = authApp({
       profileOf: async (sub) => profiles[sub] ?? null,
-      readPicture: (async (url: string) => {
-        fetched.push(url);
+      readPicture: (async (url: string | URL) => {
+        fetched.push(String(url));
         return new Response(png, { headers: { "content-type": "image/png" } });
       }) as unknown as typeof fetch,
     });
     const { account, token } = await signedIn(kit);
-    expect((await read(kit, token)).status).toBe(404);
+    expect((await read(kit, token, account.id)).status).toBe(404);
     const before = await kit.client(token).query(VIEWER_QUERY);
     expect(before.data?.viewer?.account.hasPicture).toBe(false);
-    expect(before.data?.viewer?.account.pictureKey).toBeNull();
+    expect(before.data?.viewer?.account.pictureVersion).toBeNull();
     // Clavix's profile changed; its webhook drops the cached identity.
     profiles[account.id] = {
       email: account.email,
@@ -284,11 +284,9 @@ describe("the Clavix profile photo", () => {
       familyName: "Lovelace",
       hasPicture: true,
     });
-    expect(after.data?.viewer?.account.pictureKey).toBe(key);
-    expect(
-      (await read(kit, token, "11111111-2222-4333-8444-555555555555")).status,
-    ).toBe(404);
-    const response = await read(kit, token);
+    expect(after.data?.viewer?.account.pictureVersion).toBeGreaterThan(0);
+    expect((await read(kit, token, "someone-else")).status).toBe(404);
+    const response = await read(kit, token, account.id);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(png);
@@ -297,6 +295,6 @@ describe("the Clavix profile photo", () => {
   });
 
   test("an anonymous request has no photo", async () => {
-    expect((await read(kit, null)).status).toBe(404);
+    expect((await read(kit, null, "anyone")).status).toBe(404);
   });
 });

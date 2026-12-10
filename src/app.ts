@@ -1,4 +1,5 @@
 import { health } from "@softistx/alxia";
+import type { ClavixMachine } from "@softistx/alxia-clavix/machine";
 import { graphql } from "@softistx/alxia-graphql";
 import type { MediaBucket } from "@softistx/alxia-media";
 import type { Mailer } from "@softistx/mail";
@@ -6,7 +7,11 @@ import { janusAccess } from "./auth/access";
 import type { Auth } from "./auth/auth";
 import { serverDescriber, serverEmbedder } from "./config/ai";
 import { serverAuth } from "./config/auth";
-import { clavixProfileOf, clavixViewer } from "./config/clavix";
+import {
+  clavixMachineOf,
+  clavixProfileOf,
+  clavixViewer,
+} from "./config/clavix";
 import { clavixWebhookPlugin } from "./config/clavix-webhooks";
 import { mongo } from "./config/db";
 import { env } from "./config/env";
@@ -28,6 +33,7 @@ import { type BaseOptions, createBase } from "./http/context";
 import { graphqlOptions, type ReportUnexpected } from "./http/graphql-endpoint";
 import { mediaApp } from "./http/media";
 import { noStoreMiddleware } from "./http/no-store";
+import { lazyPictureHandler } from "./http/picture";
 import { mailerFromEnv } from "./mail/from-env";
 import { type IdentityDirectory, identityDirectory } from "./modules/accounts";
 import { embeddingRanker } from "./modules/ai";
@@ -66,8 +72,13 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   onUnexpected?: ReportUnexpected;
   // Clavix's user webhooks; a spec gives its own secret and stores.
   webhooks?: ReturnType<typeof clavixWebhookPlugin>;
-  // Reads the Clavix picture of `GET /media/avatar/:key`; a spec gives its own.
-  readPicture?: typeof fetch;
+  // The machine client, issuer and fetch behind `GET /media/accounts/:accountId/picture`;
+  // a spec gives its own.
+  picture?: {
+    machine: Pick<ClavixMachine, "user">;
+    issuer: string;
+    fetch?: typeof fetch;
+  };
   // The people's names and photos, read live from Clavix (cached 5 minutes);
   // a spec gives its own, shared with its webhook plugin.
   identity?: IdentityDirectory;
@@ -102,7 +113,8 @@ export function createApp(options: AppOptions = {}) {
   const access = options.access ?? janusAccess(auth);
   // The viewer is the account of a Clavix access token; a spec's own
   // `resolveViewer` takes its place.
-  const profileOf = clavixProfileOf();
+  const machine = clavixMachineOf();
+  const profileOf = clavixProfileOf(machine);
   const identity =
     options.identity ?? identityDirectory({ read: profileOf, now: Date.now });
   const clavix =
@@ -172,8 +184,12 @@ export function createApp(options: AppOptions = {}) {
           access,
           now,
           audit,
-          identity,
-          ...(options.readPicture && { readPicture: options.readPicture }),
+          picture: (authorize) =>
+            lazyPictureHandler(
+              options.picture?.machine ?? machine,
+              authorize,
+              options.picture,
+            ),
         },
         media,
       ),
