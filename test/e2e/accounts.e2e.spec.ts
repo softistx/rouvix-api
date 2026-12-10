@@ -284,7 +284,7 @@ describe("the Clavix profile photo", () => {
       familyName: "Lovelace",
       hasPicture: true,
     });
-    expect(after.data?.viewer?.account.pictureVersion).toBeGreaterThan(0);
+    expect(after.data?.viewer?.account.pictureVersion).toMatch(/^\d{1,10}$/);
     expect((await read(kit, token, "someone-else")).status).toBe(404);
     const response = await read(kit, token, account.id);
     expect(response.status).toBe(200);

@@ -56,7 +56,7 @@ type Account {
   the year-long cache never shows an old one); null when there is none, and
   always null for another account.
   """
-  pictureVersion: Int
+  pictureVersion: String
   locale: Language!
   "ISO 3166-1 alpha-2."
   countryCode: String!
