@@ -35,7 +35,8 @@ export function mayTake(
 
 // The words an organisation's slug may not be: the top-level routes of
 // rouvix-ui (an organisation is reached at `/:slug`, so a slug equal to one of
-// them would shadow the page), the API's own paths, and words that would read
+// them would shadow the page; the staff pages sit at the root since the
+// tenant is implicit: `/organisation`, `/register`, `/members`), the API's own paths, and words that would read
 // as the platform itself. Lower case, as slugs are.
 export const reservedSlugs: ReadonlySet<string> = new Set([
   "sign-in",
@@ -92,6 +93,11 @@ export const reservedSlugs: ReadonlySet<string> = new Set([
   "reports",
   "report",
   "notifications",
+  "listings",
+  "members",
+  "geocode",
+  "webhooks",
+  "account",
   "null",
   "undefined",
 ]);
