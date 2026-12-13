@@ -51,6 +51,13 @@ describe("reserved slugs", () => {
       "health",
       "ready",
       "media",
+      "organisation",
+      "register",
+      "members",
+      "listings",
+      "geocode",
+      "webhooks",
+      "account",
     ]) {
       expect(isReservedSlug(word)).toBe(true);
     }
