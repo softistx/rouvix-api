@@ -17,6 +17,27 @@ import { join } from "node:path";
 import { $ } from "bun";
 import { staleImageRefs } from "./images";
 
+// VPS deploys run one at a time (owner, 2026-12-16): on a host with flock,
+// re-run this script under the shared lock so two apps never build and start
+// together. Waits up to 15 min; skipped where flock is missing (a laptop).
+if (!process.env["SOFTISTX_DEPLOY_LOCKED"] && Bun.which("flock")) {
+  const locked = Bun.spawn(
+    [
+      "flock",
+      "-w",
+      "900",
+      "/var/lock/softistx-deploy.lock",
+      process.execPath,
+      ...Bun.argv.slice(1),
+    ],
+    {
+      env: { ...process.env, SOFTISTX_DEPLOY_LOCKED: "1" },
+      stdio: ["inherit", "inherit", "inherit"],
+    },
+  );
+  process.exit(await locked.exited);
+}
+
 const args = Bun.argv.slice(2);
 const flag = (name: string, fallback: string) => {
   const at = args.indexOf(name);
