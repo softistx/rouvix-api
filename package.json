@@ -40,7 +40,7 @@
     "@softistx/graphql-validation": "^0.11.1",
     "@softistx/graxia": "^0.20.2",
     "@softistx/i18n": "^3.2.3",
-    "@softistx/image": "^0.6.2",
+    "@softistx/image": "^0.7.0",
     "@softistx/janus": "^0.97.0",
     "@softistx/janus-mongo": "^0.36.5",
     "@softistx/janus-webhooks": "^0.19.4",
