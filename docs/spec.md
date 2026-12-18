@@ -176,7 +176,7 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
 
 ### 5.4 `search` and map
 
-- `searchListings(filter, first, after)`: text (MongoDB text index, fr and en), kind,
+- `searchListings(filter, first, after)`: text (each typed word inside a stored word, accents and case folded, words in any order, 4 at most), kind,
   category, document type, city, date range, `near { point, radiusM }` ("around me"),
   status `OPEN`; a cursor connection ordered by relevance or date. Counts per kind and
   category for the filter chips.
@@ -195,7 +195,7 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
   truncated }`: found items as markers or server-side clusters (500 entries at most
   together), lost items as circles (500 at most). Text has no stemming (French and
   English alike, case and accents ignored). The ranking sits behind a `ListingRanker`
-  port: today the text index's score, slice 6 may re-rank by embeddings.
+  port: today the word score, slice 6 may re-rank by embeddings.
 
 ### 5.5 `ai`
 

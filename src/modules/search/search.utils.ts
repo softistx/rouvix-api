@@ -1,3 +1,4 @@
+import { searchFilter, searchWords } from "@softistx/mongo/search";
 import { distanceM, type GeoPoint } from "@/modules/config";
 import { cityKeyOf, dayOfString, type ListingKind } from "@/modules/listings";
 
@@ -24,8 +25,9 @@ export interface SearchFilter {
 }
 
 // The filter of the stored documents a search matches. Only `OPEN` listings
-// not past their date, the words of `searchText` (which holds nothing a
-// visitor may not read), the town folded, the days, and the stored `geo`
+// not past their date, the words of `searchWords` (folded from `searchText`,
+// which holds nothing a visitor may not read; each typed word matches inside a
+// stored word, in any order, 4 words at most), the town folded, the days, and the stored `geo`
 // (blurred) for "around me": the exact point is never queried. `without` leaves
 // out the chip whose own count is being taken.
 export function matchOf(
@@ -37,7 +39,7 @@ export function matchOf(
     status: "OPEN",
     expiresAt: { $gt: now },
   };
-  if (filter.text) match["$text"] = { $search: filter.text };
+  Object.assign(match, searchFilter(filter.text ?? ""));
   if (filter.kind && without !== "kind") match["kind"] = filter.kind;
   if (filter.categoryKey && without !== "categoryKey") {
     match["categoryKey"] = filter.categoryKey;
@@ -63,6 +65,24 @@ export function matchOf(
     };
   }
   return match;
+}
+
+// How well a typed text fits the stored words of a listing, for the relevance
+// order: each typed word (folded, the first 4) scores its best stored word, 3
+// for the same word, 2 for one it begins, 1 for one it is inside; the sum.
+export function wordScore(typed: string, words: readonly string[]): number {
+  let total = 0;
+  for (const word of searchWords(typed).slice(0, 4)) {
+    let best = 0;
+    for (const stored of words) {
+      if (stored === word) best = 3;
+      else if (best < 2 && stored.startsWith(word)) best = 2;
+      else if (best < 1 && stored.includes(word)) best = 1;
+      if (best === 3) break;
+    }
+    total += best;
+  }
+  return total;
 }
 
 // The distance of a stored (blurred) point from the `near` of a filter.

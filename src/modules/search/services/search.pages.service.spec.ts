@@ -96,16 +96,16 @@ describe("pages and counts", () => {
     expect(page.totalCount).toBe(1);
   });
 
-  test("relevance orders by the text score, through the ranking port", async () => {
+  test("relevance orders by the word score, through the ranking port", async () => {
     const me = await listingsAs(kit);
-    await publishFound(me, {
-      title: "Clé",
-      description: "clé clé clé de voiture",
-    });
-    await publishFound(me, { title: "Autre", description: "une clé" });
+    await publishFound(me, { title: "Clé", description: "de voiture" });
+    await publishFound(me, { title: "Cléopâtre", description: "un sac" });
+    await publishFound(me, { title: "Macle", description: "un sac" });
+    // Whole word, then start of a word, then inside a word, whatever the day.
     expect(await titles(me, { text: "clé" }, "RELEVANCE")).toEqual([
       "Clé",
-      "Autre",
+      "Cléopâtre",
+      "Macle",
     ]);
     const reversing = {
       rank: async (
@@ -122,7 +122,11 @@ describe("pages and counts", () => {
       { first: 5, after: null },
       "RELEVANCE",
     );
-    expect(page.edges.map((e) => e.node.title)).toEqual(["Autre", "Clé"]);
+    expect(page.edges.map((e) => e.node.title)).toEqual([
+      "Macle",
+      "Cléopâtre",
+      "Clé",
+    ]);
   });
 
   test("counts per kind and per category, each without its own filter", async () => {

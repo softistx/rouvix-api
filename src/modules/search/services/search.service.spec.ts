@@ -61,6 +61,26 @@ describe("what is searched", () => {
     expect(await titles(me, { text: "bench" })).toEqual(["Red scarf"]);
   });
 
+  test("text matches inside words, in any order, accents folded, every word required", async () => {
+    const me = await listingsAs(kit);
+    await publishFound(me, { title: "Portefeuille Martin" });
+    await publishFound(me, { title: "Clés de Éloïse Dupont" });
+    expect(await titles(me, { text: "artin" })).toEqual([
+      "Portefeuille Martin",
+    ]);
+    expect(await titles(me, { text: "feuille" })).toEqual([
+      "Portefeuille Martin",
+    ]);
+    expect(await titles(me, { text: "dupont eloise" })).toEqual([
+      "Clés de Éloïse Dupont",
+    ]);
+    expect(await titles(me, { text: "ELOISE" })).toEqual([
+      "Clés de Éloïse Dupont",
+    ]);
+    expect(await titles(me, { text: "martin zzz" })).toEqual([]);
+    expect(await titles(me, { text: "zzz" })).toEqual([]);
+  });
+
   test("text reaches the brand, the marks and the colours, never the place label", async () => {
     const me = await listingsAs(kit);
     await publishLost(me, {
