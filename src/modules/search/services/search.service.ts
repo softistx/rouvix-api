@@ -14,6 +14,7 @@ import {
   matchOf,
   NEAR_SCAN,
   type SearchFilter,
+  wordScore,
 } from "../search.utils";
 
 export type Order = "RELEVANCE" | "DATE" | "DISTANCE";
@@ -134,20 +135,25 @@ export class SearchService {
       more: rows.length > offset + room && offset + room < MAX_DEPTH,
     });
     if (order === "RELEVANCE" && filter.text) {
-      const scored = await listings
-        .find(match, { projection: { geo: 1, score: { $meta: "textScore" } } })
-        .sort({ score: { $meta: "textScore" }, ...newestDay })
-        .limit(MAX_DEPTH)
+      const read = await listings
+        .find(match, { projection: { geo: 1, searchWords: 1 } })
+        .sort(newestDay)
+        .limit(NEAR_SCAN)
         .toArray();
+      // Stable: equal scores keep the newest-day order they were read in.
+      const scored = read
+        .map((doc) => ({
+          doc,
+          textScore: wordScore(filter.text ?? "", doc.searchWords ?? []),
+        }))
+        .sort((a, b) => b.textScore - a.textScore)
+        .slice(0, MAX_DEPTH);
       const ranked = await this.deps.ranker.rank(
         { text: filter.text },
-        scored.map((doc) => ({
-          id: doc._id,
-          textScore: Number((doc as { score?: unknown }).score ?? 0),
-        })),
+        scored.map(({ doc, textScore }) => ({ id: doc._id, textScore })),
       );
       const geos = new Map(
-        scored.map((doc) => [doc._id.toHexString(), doc.geo]),
+        scored.map(({ doc }) => [doc._id.toHexString(), doc.geo]),
       );
       return window(
         ranked.map(({ id }) => ({

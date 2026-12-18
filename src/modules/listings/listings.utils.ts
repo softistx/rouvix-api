@@ -1,4 +1,5 @@
 import { mediaObjectKey } from "@softistx/alxia-media";
+import { searchWords } from "@softistx/mongo/search";
 import { type GeoPoint, toGeoJson } from "@/modules/config";
 import { DAY_MS } from "@/shared/dates";
 import { BLURRED_KIND, PHOTO_FULL, PHOTO_KIND } from "./listings.media";
@@ -173,6 +174,7 @@ export function storedFields(
       city: content.place.city?.trim() || null,
     },
     searchText: searchTextOf(content),
+    searchWords: searchWords(searchTextOf(content)),
     // An ID document's town could be its holder's: never searchable.
     cityKey: content.documentType ? null : cityKeyOf(content.place.city),
     geo: toGeoJson(

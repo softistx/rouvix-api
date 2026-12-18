@@ -95,6 +95,9 @@ export const listings = defineCollection({
     // label), `cityKey` the town folded for an exact match, `geo` the point a
     // visitor may filter and map by, blurred as a private place is shown.
     searchText: z.string().max(4000).default(""),
+    // The folded words of `searchText` (`searchWords` of @softistx/mongo/search): what a
+    // typed word is matched inside of (any part of a word, words in any order).
+    searchWords: z.array(z.string()).default([]),
     cityKey: z.string().max(80).nullable().default(null),
     geo: z
       .object({
@@ -203,6 +206,7 @@ export const listings = defineCollection({
       name: "listings_search_text",
       default_language: "none",
     },
+    { key: { searchWords: 1 }, name: "listings_search_words" },
     { key: { geo: "2dsphere" }, name: "listings_search_geo" },
     {
       key: { status: 1, kind: 1, categoryKey: 1, date: -1 },

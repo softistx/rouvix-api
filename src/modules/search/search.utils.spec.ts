@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { decodeCursor, encodeCursor, matchOf } from "./search.utils";
+import { searchFilter } from "@softistx/mongo/search";
+import { decodeCursor, encodeCursor, matchOf, wordScore } from "./search.utils";
 
 const now = new Date("2026-11-27T10:00:00.000Z");
 
@@ -26,7 +27,7 @@ describe("matchOf", () => {
       now,
     );
     expect(match).toMatchObject({
-      $text: { $search: "sac" },
+      ...searchFilter("sac"),
       kind: "LOST",
       categoryKey: "PHONE",
       documentType: "CNI",
@@ -39,6 +40,14 @@ describe("matchOf", () => {
       geo: { $geoWithin: { $centerSphere: [[9, 4], 1] } },
     });
     expect(JSON.stringify(match)).not.toContain("place.point");
+  });
+
+  test("the text is one pattern per typed word on searchWords, none when nothing is typed", () => {
+    const match = matchOf({ text: "dupont  marie" }, now);
+    expect(match).toMatchObject(searchFilter("dupont marie"));
+    expect(match).not.toHaveProperty("$text");
+    expect(match["searchWords"]).toBeDefined();
+    expect(matchOf({ text: "  " }, now)).toEqual(matchOf({}, now));
   });
 
   test("a chip's own field is left out of its count", () => {
@@ -69,5 +78,30 @@ describe("cursors", () => {
     ]) {
       expect(decodeCursor(bad)).toBeUndefined();
     }
+  });
+});
+
+describe("wordScore", () => {
+  const words = ["eloise", "martin", "sac"];
+  test("3 for a whole word, 2 for a start, 1 for the inside of a word", () => {
+    expect(wordScore("martin", words)).toBe(3);
+    expect(wordScore("mart", words)).toBe(2);
+    expect(wordScore("artin", words)).toBe(1);
+    expect(wordScore("zzz", words)).toBe(0);
+  });
+
+  test("folds case and accents, sums the words in any order, keeps 4", () => {
+    expect(wordScore("ÉLOÏSE martin", words)).toBe(6);
+    expect(wordScore("martin eloise", words)).toBe(6);
+    expect(
+      wordScore("sac rouge noir bleu martin", [
+        "sac",
+        "rouge",
+        "noir",
+        "bleu",
+        "martin",
+      ]),
+    ).toBe(12);
+    expect(wordScore("", words)).toBe(0);
   });
 });
