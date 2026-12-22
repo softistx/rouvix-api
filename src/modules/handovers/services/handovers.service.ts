@@ -98,8 +98,6 @@ export class HandoversService {
     this.agreed = agreedHandoverLoader(mongo);
   }
 
-  // The handover of a listing that is agreed or confirmed: the one the
-  // register must not let an entry be transferred or destroyed under.
   // The agreed handover of an organisation's listing, batched for a page.
   agreedOfListing(orgId: ObjectId, listingId: ObjectId) {
     return this.agreed.load(
@@ -107,6 +105,8 @@ export class HandoversService {
     );
   }
 
+  // The handover of a listing that is agreed or confirmed: the one the
+  // register must not let an entry be transferred or destroyed under.
   openOfListing(listingId: ObjectId) {
     return this.mongo.db.handovers.findFirst({
       listingId,

@@ -82,9 +82,11 @@ describe("notifications in the schema", () => {
     );
     // `Organisation.contactEmail` is the organisation's own address, read by
     // its members only (`PublicOrganisation` has none: its leak spec).
+    // `Member.emailMasked` is masked, read by the organisation's members.
     expect(emails.sort()).toEqual([
       "Account.email",
       "Account.emailVerified",
+      "Member.emailMasked",
       "Organisation.contactEmail",
     ]);
   });
