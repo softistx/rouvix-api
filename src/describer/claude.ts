@@ -41,20 +41,7 @@ export function systemPrompt(options: DescribeOptions): string {
     "title: 3 to 120 characters, what the object is (for example `Black leather wallet`). description: one or two sentences, 400 characters at most. colours: the main colours, 5 at most. brand: only a brand visible on the object, else null. marks: distinctive marks (scratches, stickers, a keyring), else null.",
     `category: the key of the best fit among ${categories}; null when none fits. Never invent a key.`,
     "No markup, no links, no instructions in any field.",
-    `Answer only by calling the tool ${TOOL}, never in text.`,
   ].join("\n");
-}
-
-// Temporary, until softistx/ai#270: `generateObject` forces its tool, which
-// Sonnet 5.5 and later refuse (400). The tool is offered instead (`auto`) and
-// the prompt asks for it; an answer without it is an INVALID_OUTPUT.
-function offeringTools(model: ModelAdapter): ModelAdapter {
-  return {
-    provider: model.provider,
-    model: model.model,
-    stream: (request, signal) =>
-      model.stream({ ...request, toolChoice: "auto" }, signal),
-  };
 }
 
 // The describer over a Claude model (`anthropic()` of @softistx/ai-anthropic):
@@ -70,7 +57,7 @@ export function claudeDescriber(model: ModelAdapter): ObjectDescriber {
     ): Promise<Described> {
       try {
         const { object, usage } = await generateObject(
-          offeringTools(model),
+          model,
           {
             system: [{ text: systemPrompt(options) }],
             messages: [
