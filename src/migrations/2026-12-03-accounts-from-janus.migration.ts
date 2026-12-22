@@ -12,12 +12,13 @@ export const id = "2026-12-03-accounts-from-janus";
 // `down` deletes every row whose id is a janus user's, so a rollback also
 // loses the profiles made or edited since the cut-over. A deactivated janus
 // user becomes `disabledAt`; the janus `phone` is the `provenPhone`; a
-// `suspendedAt` kept as an ISO string becomes a date.
+// `suspendedAt` kept as an ISO string becomes a date. The janus `name` is not
+// copied: `accounts` holds none (the name is Clavix's), and the validator
+// refuses an unknown field.
 type Fields = {
   email?: string;
   phone?: string;
   contactPhone?: string | null;
-  name?: string | null;
   locale?: string;
   countryCode?: string | null;
   trustScore?: number;
@@ -40,10 +41,6 @@ const when = (value: string | null | undefined) => {
   return date !== null && !Number.isNaN(date.getTime()) ? date : null;
 };
 
-// The name as `upsertFromClaims` stores it: trimmed, null when empty, 120 at most.
-const nameOf = (value: unknown) =>
-  typeof value === "string" ? value.trim().slice(0, 120) || null : null;
-
 export const accountsFromJanus = defineMigration({
   id,
   async up({ db, session }) {
@@ -62,7 +59,6 @@ export const accountsFromJanus = defineMigration({
             update: {
               $setOnInsert: {
                 email: (user.fields.email as string).trim().toLowerCase(),
-                name: nameOf(user.fields.name),
                 locale: user.fields.locale === "en" ? "en" : "fr",
                 countryCode: user.fields.countryCode ?? null,
                 contactPhone: user.fields.contactPhone ?? null,

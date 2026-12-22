@@ -44,6 +44,11 @@ export const claimResolvers: Resolvers = {
   Claim: {
     id: (claim) => claim._id.toHexString(),
     listingId: (claim) => claim.listingId.toHexString(),
+    listing: (claim, _, ctx) => ctx.services.claims.listingOf(claim),
+  },
+  ClaimedListing: {
+    id: (listing) => listing._id.toHexString(),
+    title: (listing) => (listing.documentType === null ? listing.title : null),
   },
   ClaimReview: {
     id: (claim) => claim._id.toHexString(),

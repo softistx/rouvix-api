@@ -48,6 +48,7 @@ const QUEUES = graphql(`
   query RegSearchQueues($slug: String!) {
     organisationQueues(slug: $slug) {
       waitingClaimCount
+      entriesWithWaitingClaimCount
       entriesDueForDestructionCount
     }
   }
@@ -187,6 +188,7 @@ describe("organisationQueues", () => {
       .query(QUEUES, { variables: { slug } });
     expect(mine.data?.organisationQueues).toEqual({
       waitingClaimCount: 0,
+      entriesWithWaitingClaimCount: 0,
       entriesDueForDestructionCount: 2,
     });
     const theirs = await kit

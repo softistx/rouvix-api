@@ -172,12 +172,26 @@ export const listings = defineCollection({
       .nullable()
       .default(null),
     public: publicIdText.default({ maskedNumber: null, holderHint: null }),
+    // The UUID, lower case, the client named its declaration with: sent again,
+    // it answers this listing instead of writing another. Kept for good.
+    clientKey: z
+      .string()
+      .regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+      .nullable()
+      .default(null),
   }),
   timestamps: true,
   optimisticLock: true,
   actors,
   indexes: [
     { key: { authorId: 1, createdAt: -1 }, name: "listings_author" },
+    // Unique per author: two concurrent sends of one declaration write once.
+    {
+      key: { authorId: 1, clientKey: 1 },
+      name: "listings_client_key",
+      unique: true,
+      partialFilterExpression: { clientKey: { $type: "string" } },
+    },
     { key: { status: 1, expiresAt: 1 }, name: "listings_status_expiry" },
     // Unique: a media key is on one listing at most, whatever the races.
     {

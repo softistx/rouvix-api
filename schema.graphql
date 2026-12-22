@@ -302,6 +302,8 @@ type Claim {
   createdAt: DateTime!
   decidedAt: DateTime
   id: ID!
+  """The listing; null once it is no longer public (not open nor claimed)."""
+  listing: ClaimedListing
   listingId: ID!
   status: ClaimStatus!
 }
@@ -357,6 +359,19 @@ enum ClaimStatus {
   REJECTED
   """The claimant took it back."""
   WITHDRAWN
+}
+
+"""
+The found listing a claim is on, as far as the public view shows it: no title
+for an ID document.
+"""
+type ClaimedListing {
+  categoryKey: String!
+  documentType: String
+  id: ID!
+  kind: ListingKind!
+  status: ListingStatus!
+  title: String
 }
 
 enum CloseReason {
@@ -490,6 +505,14 @@ scalar Date @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc3339#section-5.
 scalar DateTime @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc3339")
 
 input DeclareListingInput {
+  """
+  A UUID the client draws once per declaration and sends again when it retries.
+  The same author sending it again is answered the listing it already made,
+  whatever the rest says: nothing is written, published, notified or matched
+  again. A key whose listing was since removed is
+  `listings.errors.listing-not-found` (404) and creates nothing.
+  """
+  clientKey: UUID
   content: ListingContentInput!
   kind: ListingKind!
   """
@@ -757,6 +780,11 @@ type Listing {
   An ID document's number as visitors see it, all but its first two characters masked (`99••••••••`); null when none was read.
   """
   maskedNumber: String
+  """
+  How many matches this listing has: those `matchesFor` lists (not dismissed by
+  this side, the other listing still public), without its cap of 50.
+  """
+  matchCount: Int!
   """The slug of the organisation whose register holds it, if any."""
   organisationSlug: String
   photos: [Photo!]! @listSize(assumedSize: 5)
@@ -1488,6 +1516,15 @@ type Mutation {
   """
   unsubscribePush(endpoint: String!): Boolean!
   """
+  Replaces the content of the viewer's own alert. Needs a signed-in,
+  unsuspended account, and counts in the same daily limit as creation (not in
+  the ten). The resulting alert is checked as on creation (the same
+  `validation.errors.invalid-input`, a kept name or ending counting as given).
+  A listing the alert already told of is not told again. Another account's or
+  an unknown id is `alerts.errors.alert-not-found` (404).
+  """
+  updateAlert(id: ID!, input: UpdateAlertInput!): SavedAlert!
+  """
   Replaces a draft, pending or open listing's content under `version`
   (`listings.errors.stale-version` 409 when someone wrote first). `publish`
   takes a draft public. Needs the author or an agent of its organisation;
@@ -1709,6 +1746,11 @@ type OrganisationQueues {
   may be ahead of `destructionProposedAt`, which a nightly job writes.
   """
   entriesDueForDestructionCount: Int!
+  """
+  Entries with such a claim: as many as `registerEntries(queue: WAITING_CLAIM)`
+  lists.
+  """
+  entriesWithWaitingClaimCount: Int!
   """Claims on the organisation's listings that wait for its decision."""
   waitingClaimCount: Int!
 }
@@ -2081,7 +2123,8 @@ type Query {
   `Date`s), both included; a range ending before it starts is
   `validation.errors.invalid-input`.
   `queue` keeps the entries one of `organisationQueues`' counts stands for
-  (`waitingClaimCount` counts claims, so several may be on one entry).
+  (`entriesWithWaitingClaimCount` is the length of `WAITING_CLAIM`;
+  `waitingClaimCount` counts claims, so several may be on one entry).
   Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
   `organisations.errors.organisation-not-found` for an unknown slug and for an
   organisation the viewer is no member of alike.
@@ -2555,6 +2598,32 @@ scalar UUIDv4 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
 
 """A version 7 (time-ordered) UUID."""
 scalar UUIDv7 @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc9562")
+
+"""
+The new content of an alert; its kind cannot change. `filter`, `documentType`
+and `place` are replaced by what is given, as on creation: one left out is
+empty. `holderName` and `idNumberLast4` are never returned, so a form cannot
+refill them: left out, what was given before is kept; `null`, it is dropped; a
+value, it is replaced. A field of the other kind is ignored, as on creation.
+"""
+input UpdateAlertInput {
+  """`MY_DOCUMENT`: required, one of the country's document types."""
+  documentType: String @constraint(pattern: "^[A-Z][A-Z0-9_]*$")
+  """`SEARCH`: the search to save; it must narrow by at least one field."""
+  filter: ListingFilter
+  """
+  `MY_DOCUMENT`: left out keeps the holder's name given before, `null` drops it.
+  """
+  holderName: String @constraint(minLength: 1, maxLength: 120)
+  """
+  `MY_DOCUMENT`: left out keeps the ending given before, `null` drops it.
+  """
+  idNumberLast4: String @constraint(minLength: 1, maxLength: 12)
+  """
+  `MY_DOCUMENT`: only tell of a document found within this distance of the point; left out or `null`, anywhere.
+  """
+  place: ListingNearInput
+}
 
 input UpdateMatchingSettingsInput {
   attributesWeight: Float! @constraint(min: 0, max: 1)

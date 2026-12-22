@@ -24,10 +24,10 @@ export const listingResolvers: Resolvers = {
   Mutation: {
     declareListing: async (_, { input }, ctx) => {
       const { viewer, orgId } = await declarer(ctx, input.organisationSlug);
-      const { kind, content, publish } = input;
+      const { kind, content, publish, clientKey } = input;
       return ctx.services.listings.declare(
         viewer,
-        { ...content, kind, publish },
+        { ...content, kind, publish, clientKey },
         orgId,
       );
     },

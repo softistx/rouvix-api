@@ -32,6 +32,19 @@ const ALERTS_QUERY = graphql(`
   query MyAlerts { myAlerts { id kind documentType hasHolderName hasIdNumberLast4 } }
 `);
 
+const UPDATE_MUTATION = graphql(`
+  mutation UpdateAlert($id: ID!, $input: UpdateAlertInput!) {
+    updateAlert(id: $id, input: $input) {
+      id
+      kind
+      documentType
+      hasHolderName
+      hasIdNumberLast4
+      filter { text categoryKey }
+    }
+  }
+`);
+
 const DELETE_MUTATION = graphql(`
   mutation DeleteAlert($id: ID!) { deleteAlert(id: $id) }
 `);
@@ -60,6 +73,11 @@ type Me = Awaited<ReturnType<typeof listingsAs>>;
 const create = (me: Me, input: object) =>
   kit.client(me.token).query(CREATE_MUTATION, {
     variables: { input: input as never },
+  });
+
+const update = (me: Me, id: string, input: object) =>
+  kit.client(me.token).query(UPDATE_MUTATION, {
+    variables: { id, input: input as never },
   });
 
 const noticesOf = async (me: Me) =>
@@ -173,6 +191,82 @@ describe("the alerts", () => {
         idNumberLast4: "58",
       }),
     ).toEqual(["validation.errors.invalid-input", ["input.idNumberLast4"]]);
+  });
+});
+
+describe("updateAlert", () => {
+  test("is the owner's own, signed in, and replaces the search", async () => {
+    const me = await listingsAs(kit, 1);
+    const other = await listingsAs(kit, 2);
+    const saved = await create(me, { kind: "SEARCH", filter: { text: "sac" } });
+    const id = saved.data?.createAlert.id as string;
+    const input = { filter: { categoryKey: "KEYS" } };
+    const anonymous = await kit
+      .client()
+      .query(UPDATE_MUTATION, { variables: { id, input } });
+    expect(codeOf(anonymous)).toBe("auth.errors.unauthenticated");
+    expect(codeOf(await update(other, id, input))).toBe(
+      "alerts.errors.alert-not-found",
+    );
+    expect((await update(me, id, input)).data?.updateAlert).toMatchObject({
+      id,
+      kind: "SEARCH",
+      filter: { text: null, categoryKey: "KEYS" },
+    });
+    expect(codeOf(await update(me, id, { filter: {} }))).toBe(
+      "validation.errors.invalid-input",
+    );
+  });
+
+  test("keeps a name and an ending left out, drops one sent null", async () => {
+    const me = await listingsAs(kit, 1);
+    const saved = await create(me, {
+      kind: "MY_DOCUMENT",
+      documentType: "CNI",
+      holderName: "Jean Pierre Essai",
+      idNumberLast4: "5846",
+    });
+    const id = saved.data?.createAlert.id as string;
+    const kept = await update(me, id, { documentType: "CNI" });
+    expect(kept.data?.updateAlert).toMatchObject({
+      hasHolderName: true,
+      hasIdNumberLast4: true,
+    });
+    const dropped = await update(me, id, {
+      documentType: "CNI",
+      holderName: null,
+    });
+    expect(dropped.data?.updateAlert).toMatchObject({
+      hasHolderName: false,
+      hasIdNumberLast4: true,
+    });
+    const none = await update(me, id, {
+      documentType: "CNI",
+      idNumberLast4: null,
+    });
+    expect(codeOf(none)).toBe("validation.errors.invalid-input");
+  });
+
+  test("does not tell again of a listing already told", async () => {
+    const watcher = await listingsAs(kit, 1);
+    const finder = await listingsAs(kit, 2);
+    const saved = await create(watcher, {
+      kind: "SEARCH",
+      filter: { categoryKey: "WALLET_BAG" },
+    });
+    const listing = await publishFound(finder, {
+      place: { label: "Test", point: douala(), keptAt: "WITH_FINDER" },
+    });
+    await kit.auth.background.settled();
+    const edited = await update(watcher, saved.data?.createAlert.id as string, {
+      filter: {
+        categoryKey: "WALLET_BAG",
+        near: { point: douala(), radiusM: 5000 },
+      },
+    });
+    expect(edited.errors).toBeUndefined();
+    await finder.services.matching.run(listing._id.toHexString());
+    expect(await noticesOf(watcher)).toHaveLength(1);
   });
 });
 

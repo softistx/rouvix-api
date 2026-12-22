@@ -175,6 +175,30 @@ describe("the slice's flow", () => {
     ]);
   });
 
+  test("a retried declaration answers the listing already made", async () => {
+    const me = await signedIn(kit, { phone: fakeE164(1) });
+    const as = kit.client(me.token);
+    const input = {
+      kind: "LOST" as const,
+      content: asInput(lostContent()),
+      publish: true,
+      clientKey: "0b7a4d1e-6c2f-4f5a-9d3b-2a1c8e7f6b50",
+    };
+    const first = await as.query(DECLARE_LISTING_MUTATION, {
+      variables: { input },
+    });
+    const again = await as.query(DECLARE_LISTING_MUTATION, {
+      variables: { input },
+    });
+    expect(first.errors).toBeUndefined();
+    expect(again.errors).toBeUndefined();
+    expect(again.data?.declareListing.id).toBe(
+      first.data?.declareListing.id as string,
+    );
+    const mine = await as.query(MY_LISTINGS_QUERY, { variables: {} });
+    expect(mine.data?.myListings.totalCount).toBe(1);
+  });
+
   test("a found item keeps its questions to its finder and is shown blurred", async () => {
     const me = await signedIn(kit, { phone: fakeE164(1) });
     const as = kit.client(me.token);

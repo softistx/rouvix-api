@@ -40,7 +40,10 @@ const PENDING = graphql(`
 `);
 const QUEUES = graphql(`
   query RegConvQueues($slug: String!) {
-    organisationQueues(slug: $slug) { waitingClaimCount }
+    organisationQueues(slug: $slug) {
+      waitingClaimCount
+      entriesWithWaitingClaimCount
+    }
   }
 `);
 const CLAIM_QUEUE = graphql(`
@@ -315,10 +318,15 @@ describe("what waits at the counter", () => {
   test("a claim is counted while it waits, for its organisation only", async () => {
     const { agent, slug, claimId } = await claimWaiting();
     const other = await registerOf(kit, "mairie-yaounde", 11);
-    const count = async (token: string, of: string) =>
+    const counts = async (token: string, of: string) =>
       (await kit.client(token).query(QUEUES, { variables: { slug: of } })).data
-        ?.organisationQueues.waitingClaimCount;
-    expect(await count(agent.token, slug)).toBe(1);
+        ?.organisationQueues;
+    const count = async (token: string, of: string) =>
+      (await counts(token, of))?.waitingClaimCount;
+    expect(await counts(agent.token, slug)).toEqual({
+      waitingClaimCount: 1,
+      entriesWithWaitingClaimCount: 1,
+    });
     expect(await count(other.agent.token, other.slug)).toBe(0);
     await kit
       .client(agent.token)

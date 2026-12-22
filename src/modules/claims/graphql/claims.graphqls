@@ -30,12 +30,27 @@ type ClaimRequirements {
 }
 
 """
+The found listing a claim is on, as far as the public view shows it: no title
+for an ID document.
+"""
+type ClaimedListing {
+  id: ID!
+  title: String
+  kind: ListingKind!
+  categoryKey: String!
+  documentType: String
+  status: ListingStatus!
+}
+
+"""
 A claim as its claimant reads it: its own answers and where it stands. No
 selfie key, no digits, nothing of the listing's private data.
 """
 type Claim {
   id: ID!
   listingId: ID!
+  "The listing; null once it is no longer public (not open nor claimed)."
+  listing: ClaimedListing
   status: ClaimStatus!
   answers: [ClaimAnswer!]! @listSize(assumedSize: 3)
   decidedAt: DateTime

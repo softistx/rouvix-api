@@ -28,7 +28,12 @@ const CREATE_MUTATION = graphql(`
 `);
 
 const MINE_QUERY = graphql(`
-  query MyClaims { myClaims { id listingId status answers { prompt answer } } }
+  query MyClaims {
+    myClaims {
+      id listingId status answers { prompt answer }
+      listing { id title kind categoryKey documentType status }
+    }
+  }
 `);
 
 const REVIEW_QUERY = graphql(`
@@ -122,6 +127,12 @@ describe("a claim on a plain item", () => {
     });
     const mine = await kit.client(claimant.token).query(MINE_QUERY);
     expect(mine.data?.myClaims.map((c) => c.status)).toEqual(["PENDING"]);
+    expect(mine.data?.myClaims[0]?.listing).toMatchObject({
+      id: listingId,
+      kind: "FOUND",
+      documentType: null,
+      status: "OPEN",
+    });
     const review = await kit
       .client(finder.token)
       .query(REVIEW_QUERY, { variables: { listingId } });
