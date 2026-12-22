@@ -8,6 +8,11 @@ import { sideOf } from "./support";
 // tunes the settings. A match shows the other listing through `PublicListing`,
 // the masked resolvers of the listings module, and nothing else of it.
 export const matchingResolvers: Resolvers = {
+  // Only the author and its organisation's agents ever read a `Listing`, the
+  // same people `matchesFor` answers: the count needs no guard of its own.
+  Listing: {
+    matchCount: (listing, _, ctx) => ctx.services.matches.countFor(listing),
+  },
   Query: {
     matchesFor: async (_, { listingId }, ctx) => {
       const { listing } = await requireListingEditor(ctx, () =>

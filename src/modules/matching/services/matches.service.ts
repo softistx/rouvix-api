@@ -4,8 +4,9 @@ import type { AppMongo } from "@/config/db";
 import type { ListingDocument } from "@/modules/listings";
 import type { Now } from "@/shared/dates";
 import { isDuplicate } from "@/shared/duplicate-key";
+import { matchCountLoader } from "../matching.data-loader";
 import { matchNotFound } from "../matching.errors";
-import { statusOf } from "../matching.rules";
+import { PUBLIC, statusOf } from "../matching.rules";
 import type { MatchReason, matches, SideStatus } from "../models";
 
 export type MatchDocument = ReadDocumentOf<typeof matches>;
@@ -20,13 +21,14 @@ export interface MatchView {
 }
 
 const MAX_MATCHES = 50;
-const PUBLIC = ["OPEN", "CLAIMED"] as const;
 const UNTOLD_BATCH = 50;
 
 // The matches (spec §5.7, §6): created by the job, listed and dismissed by the
 // sides. A pair is unique (`lostId`, `foundId`), which is what keeps the job
 // idempotent: a pair that exists is never created, nor told, again.
 export class MatchesService {
+  private counts?: ReturnType<typeof matchCountLoader>;
+
   constructor(
     private readonly mongo: AppMongo,
     private readonly now: Now,
@@ -111,6 +113,12 @@ export class MatchesService {
       );
       return other ? [{ match, side, other }] : [];
     });
+  }
+
+  // How many `forListing` would list were it not capped, batched over a page.
+  countFor(listing: ListingDocument): Promise<number> {
+    this.counts ??= matchCountLoader(this.mongo);
+    return this.counts.load(listing);
   }
 
   // The match and both its listings, for a guard to tell which side the

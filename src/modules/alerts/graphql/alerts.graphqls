@@ -61,6 +61,26 @@ input CreateAlertInput {
   place: ListingNearInput
 }
 
+"""
+The new content of an alert; its kind cannot change. `filter`, `documentType`
+and `place` are replaced by what is given, as on creation: one left out is
+empty. `holderName` and `idNumberLast4` are never returned, so a form cannot
+refill them: left out, what was given before is kept; `null`, it is dropped; a
+value, it is replaced. A field of the other kind is ignored, as on creation.
+"""
+input UpdateAlertInput {
+  "`SEARCH`: the search to save; it must narrow by at least one field."
+  filter: ListingFilter
+  "`MY_DOCUMENT`: required, one of the country's document types."
+  documentType: String @constraint(pattern: "^[A-Z][A-Z0-9_]*$")
+  "`MY_DOCUMENT`: left out keeps the holder's name given before, `null` drops it."
+  holderName: String @constraint(minLength: 1, maxLength: 120)
+  "`MY_DOCUMENT`: left out keeps the ending given before, `null` drops it."
+  idNumberLast4: String @constraint(minLength: 1, maxLength: 12)
+  "`MY_DOCUMENT`: only tell of a document found within this distance of the point; left out or `null`, anywhere."
+  place: ListingNearInput
+}
+
 extend type Query {
   "The viewer's saved alerts, newest first, ten at most. Needs a signed-in, unsuspended account."
   myAlerts: [SavedAlert!]! @listSize(assumedSize: 10)
@@ -75,6 +95,15 @@ extend type Mutation {
   required), a holder name of one word, an ending that is not four characters.
   """
   createAlert(input: CreateAlertInput!): SavedAlert!
+  """
+  Replaces the content of the viewer's own alert. Needs a signed-in,
+  unsuspended account, and counts in the same daily limit as creation (not in
+  the ten). The resulting alert is checked as on creation (the same
+  `validation.errors.invalid-input`, a kept name or ending counting as given).
+  A listing the alert already told of is not told again. Another account's or
+  an unknown id is `alerts.errors.alert-not-found` (404).
+  """
+  updateAlert(id: ID!, input: UpdateAlertInput!): SavedAlert!
   "Archives the viewer's own alert and answers its id; another account's or an unknown id is `alerts.errors.alert-not-found` (404)."
   deleteAlert(id: ID!): ID!
 }

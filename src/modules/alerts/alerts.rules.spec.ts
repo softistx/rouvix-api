@@ -28,6 +28,15 @@ describe("a search alert", () => {
 });
 
 describe("a document alert", () => {
+  test("a name or an ending kept from before counts as given", () => {
+    const edited = { kind: "MY_DOCUMENT", documentType: "CNI" } as const;
+    expect(alertIssues(edited, { holderName: true })).toEqual([]);
+    expect(alertIssues(edited, { idNumberLast4: true })).toEqual([]);
+    expect(alertIssues(edited, {})).toEqual([
+      { path: "input.holderName", code: "validation.errors.required" },
+    ]);
+  });
+
   test("needs a type and the holder's name or the number's ending", () => {
     expect(alertIssues({ kind: "MY_DOCUMENT" })).toEqual([
       { path: "input.documentType", code: "validation.errors.required" },

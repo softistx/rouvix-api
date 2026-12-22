@@ -64,6 +64,14 @@ input UpdateMatchingSettingsInput {
   attributesWeight: Float! @constraint(min: 0, max: 1)
 }
 
+extend type Listing {
+  """
+  How many matches this listing has: those `matchesFor` lists (not dismissed by
+  this side, the other listing still public), without its cap of 50.
+  """
+  matchCount: Int!
+}
+
 extend type Query {
   """
   The matches of a listing its side has not dismissed, best first, 50 at most,

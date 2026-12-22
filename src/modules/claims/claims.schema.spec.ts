@@ -34,8 +34,20 @@ describe("what a claim returns", () => {
       "createdAt",
       "decidedAt",
       "id",
+      "listing",
       "listingId",
       "status",
+    ]);
+  });
+
+  test("a claimant reads of the listing what the public view shows", () => {
+    expect(fieldsOf("ClaimedListing")).toEqual([
+      "categoryKey",
+      "documentType",
+      "id",
+      "kind",
+      "status",
+      "title",
     ]);
   });
 
@@ -57,6 +69,8 @@ describe("what a claim returns", () => {
     for (const root of ["Claim", "ClaimReview", "ClaimRequirements"]) {
       const found = [...reachable(root).values()].flatMap((type) =>
         Object.keys(type.getFields())
+          // The claimant's own `Claim.listing` is the masked `ClaimedListing`.
+          .filter((name) => `${type.name}.${name}` !== "Claim.listing")
           .filter((name) => banned.test(name))
           .map((name) => `${type.name}.${name}`),
       );

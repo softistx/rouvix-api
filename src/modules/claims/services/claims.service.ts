@@ -15,6 +15,7 @@ import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
 import { last4Key } from "@/shared/last4";
 import type { IdVault } from "@/vault";
+import { claimedListingLoader } from "../claims.data-loader";
 import {
   alreadyClaimed,
   claimLocked,
@@ -37,7 +38,7 @@ import { ClaimLimits } from "./claims.limits";
 export type ClaimDocument = ReadDocumentOf<typeof claims>;
 
 export interface ClaimsDeps {
-  listings: Pick<ListingsService, "markClaimed" | "find">;
+  listings: Pick<ListingsService, "markClaimed" | "find" | "publicByIds">;
   // The chat opened for an accepted claim (spec §5.10).
   conversations: Pick<ConversationsService, "open" | "openedClaims">;
   notifier: Pick<NotifyService, "notify">;
@@ -58,16 +59,24 @@ export interface ClaimsDeps {
 // asked before any call here that decides.
 export class ClaimsService {
   private readonly limits: ClaimLimits;
+  private readonly claimed: ReturnType<typeof claimedListingLoader>;
 
   constructor(
     private readonly mongo: AppMongo,
     private readonly deps: ClaimsDeps,
   ) {
     this.limits = new ClaimLimits(mongo, deps.now, deps.trust);
+    this.claimed = claimedListingLoader(deps.listings);
   }
 
   find(id: string) {
     return isObjectIdString(id) ? this.mongo.db.claims.findById(id) : undefined;
+  }
+
+  // The listing a claim is on, batched over a page of claims; null once a
+  // visitor may no longer read it.
+  listingOf(claim: ClaimDocument) {
+    return this.claimed.load(claim.listingId);
   }
 
   // The claimant's own claims, newest first.

@@ -26,6 +26,12 @@ const MATCHES_QUERY = graphql(`
   }
 `);
 
+const MATCH_COUNT_QUERY = graphql(`
+  query MyListingMatchCounts {
+    myListings { edges { node { id matchCount } } }
+  }
+`);
+
 const DISMISS_MUTATION = graphql(`
   mutation DismissMatch($id: ID!) {
     dismissMatch(id: $id) { id status }
@@ -116,6 +122,12 @@ const noticesOf = async (me: Me) =>
     (await kit.client(me.token).query(NOTICES_QUERY)).data?.notifications
       .edges ?? []
   ).map((edge) => edge.node);
+
+const countsOf = async (me: Me) => {
+  const result = await kit.client(me.token).query(MATCH_COUNT_QUERY);
+  expect(result.errors).toBeUndefined();
+  return result.data?.myListings.edges.map((e) => e.node.matchCount);
+};
 
 describe("a lost and a found listing that fit", () => {
   test("make one match both sides read, and both are told of their own listing", async () => {
@@ -324,6 +336,8 @@ describe("dismissing and reading", () => {
       .query(DISMISS_MUTATION, { variables: { id } });
     expect(dismissed.data?.dismissMatch.status).toBe("DISMISSED");
     expect(await matchesOf(owner, lostId)).toEqual([]);
+    expect(await countsOf(owner)).toEqual([0]);
+    expect(await countsOf(finder)).toEqual([1]);
     const [other] = await matchesOf(finder, foundId);
     expect(other?.status).toBe("NEW");
     // Reading a dismissed match does not bring it back.

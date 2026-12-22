@@ -276,6 +276,7 @@ describe("withdraw, decide and settle", () => {
           await finder.listings.close(viewer, id, "OTHER");
           throw new Error("listing closed");
         },
+        publicByIds: async () => [],
       },
       notifier: { notify: async () => null },
       vault: finder.services.claims["deps"].vault,

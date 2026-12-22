@@ -18,6 +18,9 @@ import type { MatchReason, SideStatus } from "./models";
 // on its text: its keyed number hash, and the masked fields a visitor reads
 // (the number's first characters, the holder's first name and initial), alone.
 
+// The statuses the other side of a match is shown in.
+export const PUBLIC = ["OPEN", "CLAIMED"] as const;
+
 export interface MatchWeights {
   text: number;
   distance: number;

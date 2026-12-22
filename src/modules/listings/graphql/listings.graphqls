@@ -237,6 +237,14 @@ input DeclareListingInput {
   organisationSlug: String @constraint(minLength: 2, maxLength: 63)
   "Publish at once; else a draft."
   publish: Boolean! = false
+  """
+  A UUID the client draws once per declaration and sends again when it retries.
+  The same author sending it again is answered the listing it already made,
+  whatever the rest says: nothing is written, published, notified or matched
+  again. A key whose listing was since removed is
+  `listings.errors.listing-not-found` (404) and creates nothing.
+  """
+  clientKey: UUID
 }
 
 extend type Query {

@@ -19,6 +19,11 @@ export const alertResolvers: Resolvers = {
         place: input.place,
       });
     },
+    updateAlert: async (_, { id, input }, ctx) => {
+      const viewer = requireUser(ctx);
+      await throttleAlertWrite(ctx, viewer.id);
+      return ctx.services.alerts.update(viewer, id, input);
+    },
     deleteAlert: (_, { id }, ctx) =>
       ctx.services.alerts.remove(requireUser(ctx), id),
   },

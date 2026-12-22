@@ -43,6 +43,8 @@ export type ListingDocument = ReadDocumentOf<typeof listings>;
 
 export interface DeclareInput extends ListingContent {
   kind: ListingKind;
+  // Names this declaration: the same author and key answer the same listing.
+  clientKey?: string | null | undefined;
   publish?: boolean | undefined;
 }
 
@@ -151,6 +153,13 @@ export class ListingsService {
     return listing;
   }
 
+  // Those of these listings a visitor may read, in one query.
+  publicByIds(ids: readonly ObjectId[]) {
+    return this.mongo.db.listings.findMany({
+      filter: { _id: { $in: [...ids] }, status: { $in: PUBLIC_STATUSES } },
+    });
+  }
+
   // How many found items an organisation holds open to the public.
   countOpenOfOrganisation(orgId: ObjectId) {
     return this.mongo.db.listings.count({
@@ -214,29 +223,57 @@ export class ListingsService {
 
   // Declares a listing, a draft or published at once. `orgId` is the
   // organisation's register the viewer is an agent of (the resolver's guard).
+  // A `clientKey` already used answers its listing, and so does the loser of
+  // two concurrent sends: whatever refused it (the unique index, the photo
+  // the winner took), the key is read again first.
   declare(viewer: Viewer, input: DeclareInput, orgId: ObjectId | null) {
+    const clientKey = input.clientKey?.toLowerCase() ?? null;
     // Locked so that two declarations racing for one photo key meet the unique
     // index (`photos.key`), the loser reading the key as taken.
     return locked(false, async () => {
-      const fields = await this.fieldsOf(
-        viewer,
-        input,
-        input.kind,
-        null,
-        orgId,
-      );
-      const published = input.publish === true ? this.publishing(fields) : {};
-      const created = await this.mongo.as(viewer.id).db.listings.create({
-        kind: input.kind,
-        authorId: viewer.id,
-        orgId,
-        status: "DRAFT",
-        ...fields,
-        ...published,
-      });
-      this.settleLater(created);
-      return created;
+      const replayed = await this.declaredAs(viewer, clientKey);
+      if (replayed) return replayed;
+      try {
+        return await this.createDeclared(viewer, input, orgId, clientKey);
+      } catch (error) {
+        const winner = await this.declaredAs(viewer, clientKey);
+        if (winner) return winner;
+        throw error;
+      }
     });
+  }
+
+  // The listing the author already declared under this key; a removed one is
+  // not found, and is never declared again.
+  private async declaredAs(viewer: Viewer, clientKey: string | null) {
+    if (clientKey === null) return null;
+    const listing = await this.mongo.db.listings.findFirst({
+      authorId: viewer.id,
+      clientKey,
+    });
+    if (listing?.status === "REMOVED") throw listingNotFound();
+    return listing;
+  }
+
+  private async createDeclared(
+    viewer: Viewer,
+    input: DeclareInput,
+    orgId: ObjectId | null,
+    clientKey: string | null,
+  ) {
+    const fields = await this.fieldsOf(viewer, input, input.kind, null, orgId);
+    const published = input.publish === true ? this.publishing(fields) : {};
+    const created = await this.mongo.as(viewer.id).db.listings.create({
+      kind: input.kind,
+      authorId: viewer.id,
+      orgId,
+      status: "DRAFT",
+      clientKey,
+      ...fields,
+      ...published,
+    });
+    this.settleLater(created);
+    return created;
   }
 
   // Replaces the listing's content (stated whole), under `version`; `publish`

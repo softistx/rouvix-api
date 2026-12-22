@@ -171,6 +171,9 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
 - `declareListing(input)` (draft or publish), `updateListing` (version-locked),
   `extendListing` (+90 days), `closeListing(reason: RECOVERED | GIVEN_UP | OTHER)`,
   `removeListing`. Only its author (or its org's agents) edits it.
+- `declareListing` takes an optional `clientKey` (UUID): the same author and key answer
+  the listing already made, so a retried send declares once. Its author's `Listing`
+  also says `matchCount`, and a claim shows its `listing` while it is public.
 - Public `listing(id)` returns the masked view; the author and an owner whose claim was
   accepted see more (§8).
 
@@ -218,6 +221,8 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
 
 - `SavedAlert { id, ownerId, kind: SEARCH | MY_DOCUMENT, filter?, documentType?,
   holderName?, idNumberLast4?, place?, createdAt }`, up to 10 per account.
+  `updateAlert` replaces its content, not its kind; a name or number ending left out
+  is kept, `null` drops it, and a listing already told of is not told again.
 - `MY_DOCUMENT` ("a CNI found under my name"): the holder name is normalised and hashed,
   the last digits kept encrypted; a new `FOUND` document listing whose OCR fields match
   notifies the owner without revealing anything publicly.
@@ -284,8 +289,8 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
   - A published entry shows its agreed handover (claimant's display name, place, time,
     code expiry), never the code, a phone, an e-mail or an account id.
   - `organisationQueues` counts, for agents, the claims waiting for a decision on the
-    organisation's found listings and the stored or published entries whose stay passed
-    `destructionDelayDays` (counted by date, so it may be ahead of the nightly
+    organisation's found listings, the entries holding one (as many as the queue lists),
+    and the stored or published entries whose stay passed `destructionDelayDays` (counted by date, so it may be ahead of the nightly
     destruction proposal).
 - Public page: `organisationBySlug(slug)` with its verified badge, address, hours, map
   point and its open found listings.

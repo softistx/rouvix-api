@@ -27,11 +27,20 @@ const narrows = (filter: SearchFilter) =>
       filter.near,
   );
 
+// What an edited alert keeps of what was given before, the text never stored.
+export interface KeptFields {
+  holderName?: boolean;
+  idNumberLast4?: boolean;
+}
+
 // The issues of an alert, each on its path under `input`. A search alert needs
 // a filter that narrows (else it would tell of every listing); a document
 // alert a document type and the holder's name (two words at least) or the last
 // four characters of the number, else it would tell of every document.
-export function alertIssues(input: AlertInput): FieldIssue[] {
+export function alertIssues(
+  input: AlertInput,
+  kept: KeptFields = {},
+): FieldIssue[] {
   const issues: FieldIssue[] = [];
   if (input.kind === "SEARCH") {
     if (!input.filter || !narrows(input.filter)) {
@@ -53,7 +62,9 @@ export function alertIssues(input: AlertInput): FieldIssue[] {
     });
   }
   const { holderName, idNumberLast4 } = input;
-  if (!holderName && !idNumberLast4) {
+  const given =
+    holderName || idNumberLast4 || kept.holderName || kept.idNumberLast4;
+  if (!given) {
     issues.push({
       path: "input.holderName",
       code: "validation.errors.required",

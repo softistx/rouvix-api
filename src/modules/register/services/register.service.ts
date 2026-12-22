@@ -198,12 +198,23 @@ export class RegisterService {
       this.deps.now(),
       organisation.destructionDelayDays,
     );
-    const [waitingClaimCount, entriesDueForDestructionCount] =
-      await Promise.all([
-        this.deps.claims().countWaiting(listingIds),
-        this.of(organisation._id).count(due),
-      ]);
-    return { waitingClaimCount, entriesDueForDestructionCount };
+    // The clause the list filters by, so its count and its rows agree.
+    const waiting = await this.queued(organisation, "WAITING_CLAIM");
+    const entries = this.of(organisation._id);
+    const [
+      waitingClaimCount,
+      entriesWithWaitingClaimCount,
+      entriesDueForDestructionCount,
+    ] = await Promise.all([
+      this.deps.claims().countWaiting(listingIds),
+      entries.count(waiting),
+      entries.count(due),
+    ]);
+    return {
+      waitingClaimCount,
+      entriesWithWaitingClaimCount,
+      entriesDueForDestructionCount,
+    };
   }
 
   async get(organisationId: ObjectId, id: string) {

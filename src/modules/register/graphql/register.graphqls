@@ -70,6 +70,11 @@ type OrganisationQueues {
   "Claims on the organisation's listings that wait for its decision."
   waitingClaimCount: Int!
   """
+  Entries with such a claim: as many as `registerEntries(queue: WAITING_CLAIM)`
+  lists.
+  """
+  entriesWithWaitingClaimCount: Int!
+  """
   Stored or published entries received at least the organisation's destruction
   delay ago: those `destroyRegisterEntry` accepts now. Counted by date, so it
   may be ahead of `destructionProposedAt`, which a nightly job writes.
@@ -172,7 +177,8 @@ extend type Query {
   `Date`s), both included; a range ending before it starts is
   `validation.errors.invalid-input`.
   `queue` keeps the entries one of `organisationQueues`' counts stands for
-  (`waitingClaimCount` counts claims, so several may be on one entry).
+  (`entriesWithWaitingClaimCount` is the length of `WAITING_CLAIM`;
+  `waitingClaimCount` counts claims, so several may be on one entry).
   Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
   `organisations.errors.organisation-not-found` for an unknown slug and for an
   organisation the viewer is no member of alike.
