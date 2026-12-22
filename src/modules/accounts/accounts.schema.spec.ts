@@ -38,10 +38,13 @@ describe("phone numbers in the schema", () => {
     );
     // `Organisation.contactPhone` is the organisation's own counter line, read
     // by its members only (`PublicOrganisation` has none: its leak spec).
+    // `ReportedAccount.phone` is masked at its source, for moderators only
+    // (`report-subjects.service.spec.ts`).
     expect(phones.sort()).toEqual([
       "Account.phone",
       "Member.phoneMasked",
       "Organisation.contactPhone",
+      "ReportedAccount.phone",
     ]);
   });
 

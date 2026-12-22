@@ -8,9 +8,13 @@ const GONE = "01988888-8888-7888-8888-888888888888";
 
 function build() {
   const searched: (string | null)[] = [];
+  const batches: (readonly string[])[] = [];
   const service = new ModerationAccountsService({
     accounts: {
-      lookup: async (id: string) => (id === KNOWN ? ({ id } as Viewer) : null),
+      lookupMany: async (ids: readonly string[]) => {
+        batches.push(ids);
+        return ids.map((id) => (id === KNOWN ? ({ id } as Viewer) : null));
+      },
       search: async (term: string | null) => {
         searched.push(term);
         return undefined as never;
@@ -18,7 +22,7 @@ function build() {
     },
     access: { moderators: async () => [GONE, KNOWN] },
   });
-  return { service, searched };
+  return { service, searched, batches };
 }
 
 describe("account", () => {
@@ -29,6 +33,15 @@ describe("account", () => {
     expect(error.extensions["code"]).toBe(
       "moderation.errors.account-not-found",
     );
+  });
+});
+
+describe("the loader", () => {
+  test("reads the accounts of one tick in one batch", async () => {
+    const { service, batches } = build();
+    await service.moderators();
+    await service.account(KNOWN);
+    expect(batches).toEqual([[GONE, KNOWN]]);
   });
 });
 

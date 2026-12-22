@@ -1,3 +1,5 @@
+import type { ObjectId } from "mongodb";
+import type { Access, Viewer } from "@/auth/access";
 import { requireUser } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { throttleReportWrite } from "../conversations";
@@ -11,4 +13,15 @@ export async function requireReporter(
   const viewer = requireUser(ctx);
   await throttleReportWrite(ctx, viewer.id);
   return viewer;
+}
+
+// A report about `moderator`, or about an organisation they are an agent of,
+// is another moderator's: they neither open nor decide it.
+export async function isOwnReport(
+  access: Pick<Access, "isOrgAgent">,
+  moderator: Viewer,
+  report: { reportedId: string | null; orgId: ObjectId | null },
+) {
+  if (report.reportedId === moderator.id) return true;
+  return report.orgId !== null && access.isOrgAgent(moderator, report.orgId);
 }

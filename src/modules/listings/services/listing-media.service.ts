@@ -2,9 +2,10 @@ import type { MediaUploaded } from "@softistx/alxia-media";
 import type { Access, Viewer } from "@/auth/access";
 import { editsOwned } from "@/auth/guards";
 import type { AppMongo } from "@/config/db";
-import type { AuditWriter } from "@/modules/moderation";
+import type { AuditWriter, ReportEvidenceService } from "@/modules/moderation";
 import type { Now } from "@/shared/dates";
 import { PUBLIC_STATUSES } from "../listings.utils";
+import type { ListingDocument } from "./listings.service";
 
 export const UPLOADS_PER_HOUR = 30;
 
@@ -18,6 +19,8 @@ export class ListingMedia {
       mongo: AppMongo;
       now: Now;
       audit: AuditWriter;
+      // What a report opens to a moderator.
+      evidence: Pick<ReportEvidenceService, "mayOpenListing">;
     },
   ) {}
 
@@ -40,7 +43,8 @@ export class ListingMedia {
   // The answer to a read: the author and the organisation's agents read every
   // photo of the listing and their own uploads; anybody else reads a photo
   // that is ready, of a public listing that is not a document's, and that the
-  // OCR found nothing of an ID in (no blurred copy stands for it).
+  // OCR found nothing of an ID in (no blurred copy stands for it). A moderator
+  // with a report on the listing reads such a photo whatever its status.
   async mayRead(key: string): Promise<boolean> {
     const { viewer, mongo } = this.options;
     if (viewer?.suspendedAt) return false;
@@ -61,16 +65,23 @@ export class ListingMedia {
       return true;
     }
     const photo = listing.photos.find((one) => one.key === key);
+    // A pending photo may be an ID not yet read, an ID or ID-like one is its
+    // blurred copy's alone.
+    if (
+      photo?.status !== "READY" ||
+      photo.blurredKey !== null ||
+      listing.documentType !== null
+    ) {
+      return false;
+    }
     return (
-      photo?.status === "READY" &&
-      photo.blurredKey === null &&
-      PUBLIC_STATUSES.includes(listing.status) &&
-      listing.documentType === null
+      PUBLIC_STATUSES.includes(listing.status) || this.readsAsEvidence(listing)
     );
   }
 
-  // The answer to a read of a blurred copy: the listing's editors, and anybody
-  // once the listing is public and the photo processed.
+  // The answer to a read of a blurred copy: the listing's editors, anybody
+  // once the listing is public and the photo processed, and a moderator with a
+  // report on the listing.
   async mayReadBlurred(key: string): Promise<boolean> {
     const { viewer, mongo } = this.options;
     if (viewer?.suspendedAt) return false;
@@ -82,9 +93,26 @@ export class ListingMedia {
       return true;
     }
     const photo = listing.photos.find((one) => one.blurredKey === key);
+    if (photo?.status !== "READY") return false;
     return (
-      photo?.status === "READY" && PUBLIC_STATUSES.includes(listing.status)
+      PUBLIC_STATUSES.includes(listing.status) || this.readsAsEvidence(listing)
     );
+  }
+
+  // A moderator's read of a photo that is not public, through a report: true
+  // only once its audit line is written (`recordRead` fails closed).
+  private async readsAsEvidence(listing: ListingDocument) {
+    const { viewer, evidence, audit } = this.options;
+    if (viewer === null) return false;
+    const id = listing._id.toHexString();
+    if (!(await evidence.mayOpenListing(id, viewer))) return false;
+    await audit.recordRead({
+      actorId: viewer.id,
+      action: "listing-photo.read",
+      targetType: "listing",
+      targetId: id,
+    });
+    return true;
   }
 
   // Records who uploaded the key, so a listing may carry it.

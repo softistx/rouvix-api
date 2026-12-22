@@ -13,7 +13,7 @@ import {
   conversationKinds,
 } from "../modules/conversations";
 import { ListingMedia, listingKinds } from "../modules/listings";
-import type { AuditWriter } from "../modules/moderation";
+import type { AuditWriter, ReportEvidenceService } from "../modules/moderation";
 import {
   type DocumentRequirements,
   OrganisationMedia,
@@ -36,6 +36,7 @@ export const mediaApp = (
     access: Access;
     now: Now;
     audit: AuditWriter;
+    evidence: Pick<ReportEvidenceService, "mayOpenListing">;
     // `GET /media/accounts/:accountId/picture` (`picture.ts`); its `authorize`
     // reads the viewer from the route's context.
     picture: ClavixPictureHandler<PictureContext>;
@@ -53,6 +54,7 @@ export const mediaApp = (
             mongo: deps.mongo,
             now: deps.now,
             audit: deps.audit,
+            evidence: deps.evidence,
           };
           return {
             listingMedia: new ListingMedia(options),

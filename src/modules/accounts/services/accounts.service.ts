@@ -37,7 +37,14 @@ export class AccountsService {
     return user === null || erased ? null : viewerOf(user);
   }
 
-  // One page of the accounts matching `term` (name or phone digits), as a
+  // `lookup` for many ids at once, each answer at its id's place.
+  async lookupMany(ids: readonly string[]): Promise<(Viewer | null)[]> {
+    const found = await this.auth.accounts.findLive(ids);
+    const byId = new Map(found.map((user) => [user.id, viewerOf(user)]));
+    return ids.map((id) => byId.get(id) ?? null);
+  }
+
+  // One page of the accounts matching `term` (a whole phone number), as a
   // connection. Who may read it is the caller's guard.
   async search(term: string | null, page: PageRequest) {
     const { page: found, total } = await this.auth.accounts.search({

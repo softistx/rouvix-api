@@ -38,7 +38,7 @@ import { mailerFromEnv } from "./mail/from-env";
 import { type IdentityDirectory, identityDirectory } from "./modules/accounts";
 import { embeddingRanker } from "./modules/ai";
 import { ListingEmbeddings } from "./modules/listings";
-import { AuditLog } from "./modules/moderation";
+import { AuditLog, ReportEvidenceService } from "./modules/moderation";
 import { startRetention } from "./modules/retention";
 import { type ListingRanker, textRanker } from "./modules/search";
 import { retentionServices } from "./modules/service-parts";
@@ -184,6 +184,7 @@ export function createApp(options: AppOptions = {}) {
           access,
           now,
           audit,
+          evidence: new ReportEvidenceService(mongo, access),
           picture: lazyPictureHandler(
             options.picture?.machine ?? machine,
             options.picture,
