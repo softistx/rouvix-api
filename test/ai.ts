@@ -25,7 +25,8 @@ export function fakeClaude() {
     failing
       ? { error: new AiError("MODEL_ERROR", "fake Claude is down") }
       : {
-          object: answer,
+          // The tool is offered, not forced, so the call names it itself.
+          toolCalls: [{ name: "describe_object", input: answer }],
           usage: { ...emptyUsage(), inputTokens: 1200, outputTokens: 90 },
         },
   );

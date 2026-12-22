@@ -182,7 +182,7 @@ const parsed = defineEnv({
     .transform((value) => value || undefined)
     .pipe(z.string().min(1).optional())
     .optional(),
-  ANTHROPIC_MODEL: z.string().min(1).default("claude-sonnet-5-5"),
+  ANTHROPIC_MODEL: z.string().min(1).default("claude-sonnet-5-6"),
   // Claude calls a day, for the whole platform; past it, no suggestion.
   CLAUDE_DAILY_CAP: z.coerce.number().int().min(0).default(200),
   // The local Ollama (the `ollama-embed` service, `nomic-embed-text`) that

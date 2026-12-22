@@ -177,7 +177,7 @@ describe("env", () => {
       CLAUDE_DAILY_CAP: undefined,
     });
     expect(none.env.ANTHROPIC_API_KEY).toBeUndefined();
-    expect(none.env.ANTHROPIC_MODEL).toBe("claude-sonnet-5-5");
+    expect(none.env.ANTHROPIC_MODEL).toBe("claude-sonnet-5-6");
     expect(none.env.CLAUDE_DAILY_CAP).toBe(200);
     const set = await parsed({
       ANTHROPIC_API_KEY: "sk-fake-for-specs",
