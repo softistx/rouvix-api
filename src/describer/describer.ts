@@ -8,7 +8,7 @@
 
 // Bumped with any change of the prompt or of the answer's schema, and returned
 // with every suggestion so a client or a log knows what produced it.
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
 export const SCHEMA_VERSION = 1;
 
 export interface DescribedPhoto {

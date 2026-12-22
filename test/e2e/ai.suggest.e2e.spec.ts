@@ -75,7 +75,7 @@ describe("suggestFromPhoto", () => {
       title: "Téléphone noir",
       description: "Un téléphone noir avec un étui, vu de face.",
       attributes: { colours: ["noir"], brand: "Marque d'essai", marks: null },
-      promptVersion: 2,
+      promptVersion: 3,
       schemaVersion: 1,
     });
   });
