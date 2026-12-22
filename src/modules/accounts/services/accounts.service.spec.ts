@@ -104,3 +104,11 @@ describe("setSuspended", () => {
     expect(await accounts.find("no-such-account")).toBeNull();
   });
 });
+
+describe("lookupMany", () => {
+  test("answers each id at its place, null for an unknown one", async () => {
+    const { account } = await signedIn(kit, { phone: fakeE164(3) });
+    const found = await accounts.lookupMany([crypto.randomUUID(), account.id]);
+    expect(found.map((one) => one?.id ?? null)).toEqual([null, account.id]);
+  });
+});

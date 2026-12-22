@@ -10,6 +10,7 @@ export {
   ModerationService,
   type NewReport,
   type ReportDocument,
+  ReportEvidenceService,
   type ReportSubjectsDeps,
   ReportSubjectsService,
   ReportsService,

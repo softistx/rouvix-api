@@ -92,8 +92,8 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   (`Account.phone`, reachable through `Viewer.account`; the moderators' account
   lookups read it masked and get no e-mail); everywhere else it is masked
   (`maskPhone`). `accounts.schema.spec.ts` guards it.
-- **Moderators look accounts up by name (contains, any case) or by a whole
-  phone number** (`moderationAccounts`): the number is normalised to E.164
+- **Moderators look accounts up by a whole phone number only**
+  (`moderationAccounts`; a name is Clavix's and not stored here): the number is normalised to E.164
   (`normalizePhone`) and matched by equality, never by part of its digits, so
   the search cannot be used to guess a number digit by digit. `first` is capped
   at 50.
@@ -183,7 +183,10 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   URL. The upload is sniffed (jpeg, png, webp, 8 MB), decoded and re-encoded as one WebP of 1600 px at
   most, which drops EXIF, GPS and XMP; the original is never stored. A listing carries only keys its
   author uploaded (`listingUploads`), each once. `Photo.status` is settled after the write by the
-  background job (`PhotosService.settle`); a photo missing from the bucket is dropped.
+  background job (`PhotosService.settle`); a photo missing from the bucket is dropped. A moderator
+  with a report they may open on a listing (`ReportEvidenceService`) reads its photos whatever its
+  status, each read of a non-public one written to the audit log first (`listing-photo.read`, fails
+  closed); an ID or ID-like photo stays its blurred copy.
 - Photo suggestions (`suggestFromPhoto`) are limited by the platform-wide `CLAUDE_DAILY_CAP` only: one
   account can spend the day's budget (a per-account limit on the Throttle port is on the roadmap).
 - Specs use `test/bucket.ts` (an in-memory bucket) and drawn pictures (`test/images.ts`), never a

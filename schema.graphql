@@ -2052,10 +2052,11 @@ type Query {
   """
   moderationAccount(id: ID!): Account!
   """
-  The accounts whose name contains `search` (any case) or whose phone is
-  `search` as a whole number (`+237 6 00 00 00 01`, never a part of it), the
-  newest first; every account without `search`. The phone comes masked and the
-  e-mail never. Moderators and the platform admin only.
+  The accounts whose phone is `search` as a whole number
+  (`+237 6 00 00 00 01`, never a part of it), the newest first; every account
+  without `search`. A name is not searched: it is Clavix's, not stored here.
+  The phone comes masked and the e-mail never. Moderators and the platform
+  admin only.
   """
   moderationAccounts(after: String, first: Int = 20 @constraint(min: 1, max: 50), search: String @constraint(maxLength: 100)): AccountConnection!
   """The accounts named moderators. The platform admin only."""

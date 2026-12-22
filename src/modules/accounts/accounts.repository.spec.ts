@@ -34,3 +34,18 @@ describe("AccountsRepository", () => {
     expect(await kit.auth.accounts.update(sub, { trustScore: 1 })).toBeNull();
   });
 });
+
+describe("findLive", () => {
+  test("answers the rows of the ids, erased and unknown ones left out", async () => {
+    const { accounts } = kit.auth;
+    const [kept, erased] = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const [index, id] of [kept, erased].entries()) {
+      await accounts.upsertFromClaims(id, {
+        email: `live${index}@rouvix.test`,
+      });
+    }
+    await accounts.tombstone(erased, new Date());
+    const found = await accounts.findLive([kept, erased, crypto.randomUUID()]);
+    expect(found.map((one) => one.id)).toEqual([kept]);
+  });
+});

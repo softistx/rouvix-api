@@ -6,6 +6,7 @@ export {
 } from "./audit-log.service";
 export { ModerationService } from "./moderation.service";
 export { ModerationAccountsService } from "./moderation-accounts.service";
+export { ReportEvidenceService } from "./report-evidence.service";
 export {
   type ReportSubjectsDeps,
   ReportSubjectsService,

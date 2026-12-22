@@ -15,6 +15,7 @@ import {
   reportNotOpen,
   targetNotFound,
 } from "../moderation.errors";
+import { isOwnReport } from "../moderation.guards";
 import { noteIssues, reasonIssues } from "../moderation.rules";
 import { isObjectIdText, type PageRequest } from "../moderation.utils";
 
@@ -139,12 +140,7 @@ export class ReportsService {
   // organisation they are an agent of, is `own-report` (another moderator's).
   async requireFor(id: string, moderator: Viewer) {
     const report = await this.require(id);
-    if (report.reportedId === moderator.id) throw ownReport();
-    const { orgId } = report;
-    if (
-      orgId !== null &&
-      (await this.deps.access.isOrgAgent(moderator, orgId))
-    ) {
+    if (await isOwnReport(this.deps.access, moderator, report)) {
       throw ownReport();
     }
     return report;

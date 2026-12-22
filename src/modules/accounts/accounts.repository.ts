@@ -74,6 +74,16 @@ export class AccountsRepository {
     return row === undefined ? null : userOf(row);
   }
 
+  // The rows of `ids` whose `sub` was not erased, in no order, in two reads.
+  async findLive(ids: readonly string[]): Promise<AccountUser[]> {
+    const [rows, tombstones] = await Promise.all([
+      this.db.accounts.findMany({ filter: { _id: { $in: [...ids] } } }),
+      this.db.erasedSubs.findMany({ filter: { _id: { $in: [...ids] } } }),
+    ]);
+    const erased = new Set(tombstones.map((one) => one._id));
+    return rows.filter((row) => !erased.has(row._id)).map(userOf);
+  }
+
   // One page of the accounts whose phone is `term` as a whole number, newest first; every account when
   // `term` is null. A phone is matched whole, never by a part of its digits.
   // Erasing deletes the row, and the page still drops a `sub` that has a
