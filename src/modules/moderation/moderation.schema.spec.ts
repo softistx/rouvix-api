@@ -49,6 +49,7 @@ describe("what moderation keeps from the reported person", () => {
     expect(fieldsReturning("Report").sort()).toEqual([
       "Mutation.dismissReport",
       "Mutation.removeReportedListing",
+      "Query.report",
       "ReportEdge.node",
     ]);
     expect(fieldsReturning("ReportConnection")).toEqual(["Query.reports"]);

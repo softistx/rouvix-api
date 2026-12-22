@@ -7,6 +7,11 @@ export {
 export { ModerationService } from "./moderation.service";
 export { ModerationAccountsService } from "./moderation-accounts.service";
 export {
+  type ReportSubjectsDeps,
+  ReportSubjectsService,
+  type ReportView,
+} from "./report-subjects.service";
+export {
   type NewReport,
   type ReportDocument,
   ReportsService,

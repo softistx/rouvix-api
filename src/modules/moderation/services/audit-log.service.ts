@@ -2,11 +2,16 @@ import type { ReadDocumentOf } from "@softistx/mongo";
 import { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
 import type { Now } from "@/shared/dates";
-import { unavailable } from "@/shared/errors";
+import { invalidInput, unavailable } from "@/shared/errors";
 import { toConnection } from "@/shared/pagination";
 import { quietly } from "@/shared/quietly";
 import type { auditLog } from "../models";
-import type { PageRequest } from "../moderation.utils";
+import { periodIssues } from "../moderation.rules";
+import {
+  type AuditFilter,
+  auditQuery,
+  type PageRequest,
+} from "../moderation.utils";
 
 export type AuditDocument = ReadDocumentOf<typeof auditLog>;
 
@@ -55,8 +60,8 @@ export class AuditLog {
     );
   }
 
-  // The entry of a read of a sensitive file (a selfie, an ID photo, an
-  // organisation document): it fails closed. When the line cannot be written
+  // The entry of a sensitive read (a selfie, an ID photo, an organisation
+  // document, a reported message): it fails closed. When the line cannot be written
   // the read is refused (503), since a read nobody can account for is worse
   // than a read that waits.
   async recordRead(entry: AuditEntry) {
@@ -68,17 +73,20 @@ export class AuditLog {
     }
   }
 
-  // The newest entries first, for the moderators.
-  async list(page: PageRequest) {
+  // The newest entries first, for the moderators, narrowed by `narrow`.
+  async list(page: PageRequest, narrow: AuditFilter) {
+    const issues = periodIssues(narrow.from, narrow.to);
+    if (issues.length > 0) throw invalidInput(issues);
+    const filter = auditQuery(narrow);
     const [items, total] = await Promise.all([
       this.mongo.db.auditLog.paginateByCursor({
-        filter: {},
+        filter,
         limit: page.first,
         after: page.after ?? null,
         orderBy: "createdAt",
         direction: "desc",
       }),
-      this.mongo.db.auditLog.count({}),
+      this.mongo.db.auditLog.count(filter),
     ]);
     return toConnection(page.after, items, total);
   }

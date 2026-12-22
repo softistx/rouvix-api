@@ -7,6 +7,15 @@ export const NOTE_MAX = 1000;
 // The reasons of the rules' own reports (no reporter).
 export const AUTO_REASON = "money-request";
 
+// A period read backwards: `from` after `to`, told at `to`.
+export const periodIssues = (
+  from: Date | null | undefined,
+  to: Date | null | undefined,
+): FieldIssue[] =>
+  from && to && from.getTime() > to.getTime()
+    ? [{ path: "to", code: "validation.errors.out-of-range" }]
+    : [];
+
 // The start score, and what moves it (spec §5.13). Facts the rule reads, each
 // a count except the account's age in days.
 export const TRUST_START = 50;

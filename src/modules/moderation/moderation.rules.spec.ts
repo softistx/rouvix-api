@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   NOTE_MAX,
   noteIssues,
+  periodIssues,
   REASON_MAX,
   reasonIssues,
   TRUST_START,
@@ -74,5 +75,17 @@ describe("reasonIssues and noteIssues", () => {
     expect(noteIssues("note", null)).toEqual([]);
     expect(noteIssues("note", "x".repeat(NOTE_MAX))).toEqual([]);
     expect(noteIssues("note", "x".repeat(NOTE_MAX + 1))).toHaveLength(1);
+  });
+});
+
+describe("periodIssues", () => {
+  test("refuses, at `to`, a period that ends before it starts", () => {
+    const [early, late] = [new Date(1000), new Date(2000)];
+    expect(periodIssues(late, early)).toEqual([
+      { path: "to", code: "validation.errors.out-of-range" },
+    ]);
+    expect(periodIssues(early, late)).toEqual([]);
+    expect(periodIssues(late, null)).toEqual([]);
+    expect(periodIssues(undefined, early)).toEqual([]);
   });
 });

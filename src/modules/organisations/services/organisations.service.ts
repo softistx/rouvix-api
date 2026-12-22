@@ -224,6 +224,11 @@ export class OrganisationsService {
     });
   }
 
+  // The organisation `id` names, or undefined when it is gone.
+  find(id: ObjectId) {
+    return this.mongo.db.organisations.findById(id);
+  }
+
   // The slug of the organisation `id` names, or null when it is gone.
   async slugOf(id: ObjectId) {
     return (await this.mongo.db.organisations.findById(id))?.slug ?? null;

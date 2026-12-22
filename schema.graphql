@@ -1974,9 +1974,11 @@ input PushSubscriptionInput {
 
 type Query {
   """
-  The audit log, the newest first. Moderators and the platform admin only.
+  The audit log, the newest first, narrowed by every filter given. `from` is
+  included, `to` excluded; `from` after `to` is refused at `to`. Moderators and
+  the platform admin only.
   """
-  auditLog(after: String, first: Int = 20 @constraint(min: 1, max: 100)): AuditEntryConnection!
+  auditLog(action: String @constraint(maxLength: 64), actorId: String @constraint(maxLength: 128), after: String, first: Int = 20 @constraint(min: 1, max: 100), from: DateTime, targetId: String @constraint(maxLength: 128), targetType: String @constraint(maxLength: 32), to: DateTime): AuditEntryConnection!
   """
   The categories of item in tree order (a root, then its children). Public.
   `includeInactive` needs the platform admin, as for `countries`.
@@ -2136,8 +2138,17 @@ type Query {
   organisation's entry alike.
   """
   registerEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
-  """The reports in `status`, the oldest first while open. Moderators only."""
-  reports(after: String, first: Int = 20 @constraint(min: 1, max: 100), status: ReportStatus = OPEN): ReportConnection!
+  """
+  One report with its `subject`. `moderation.errors.report-not-found` for an
+  unknown id, `moderation.errors.own-report` for one about the moderator or an
+  organisation they are an agent of. Moderators only.
+  """
+  report(id: ID!): Report!
+  """
+  The reports in `status`, the oldest first while open; only those on a
+  `target` when given. Moderators only.
+  """
+  reports(after: String, first: Int = 20 @constraint(min: 1, max: 100), status: ReportStatus = OPEN, target: ReportTarget): ReportConnection!
   """
   The place at a point, or null where the provider knows none. The same
   guard and refusal as `geocode`.
@@ -2387,6 +2398,13 @@ type Report {
   """The account that reported; null for a report the rules opened."""
   reporterId: String
   status: ReportStatus!
+  """
+  What the report names, resolved by the `report` query alone (null in the
+  `reports` list and in the decisions' answers); null too when the target no
+  longer exists. Reading a reported message's text writes a `message.read` line
+  in the audit log, and is refused when that line cannot be written.
+  """
+  subject: ReportSubject
   target: ReportTarget!
   """The id of the reported listing, message, account or organisation."""
   targetId: String!
@@ -2412,12 +2430,50 @@ enum ReportStatus {
   OPEN
 }
 
+"""The target of a report, as much of it as deciding the report needs."""
+union ReportSubject = ReportedAccount | ReportedListing | ReportedMessage | ReportedOrganisation
+
 """What a report names."""
 enum ReportTarget {
   ACCOUNT
   LISTING
   MESSAGE
   ORGANISATION
+}
+
+"""A reported account: no e-mail, and the phone masked."""
+type ReportedAccount {
+  displayName: String
+  id: ID!
+  phone: String
+  suspendedAt: DateTime
+  trustScore: Int!
+}
+
+"""A reported listing, a removed one included."""
+type ReportedListing {
+  blurredPhotoKeys: [ID!]! @listSize(assumedSize: 5)
+  id: ID!
+  """The photos shown unblurred; empty for an ID document."""
+  photoKeys: [ID!]! @listSize(assumedSize: 5)
+  status: ListingStatus!
+  """Null for an ID document, as the public reads it."""
+  title: String
+}
+
+"""The reported message alone, never the conversation around it."""
+type ReportedMessage {
+  conversationId: ID!
+  sentAt: DateTime!
+  """Empty for a message that is a photo."""
+  text: String!
+}
+
+"""A reported organisation."""
+type ReportedOrganisation {
+  name: String!
+  slug: String!
+  verificationStatus: VerificationStatus!
 }
 
 """A review one side left about the other after a handover."""

@@ -51,7 +51,7 @@ const config: CodegenConfig = {
           ClaimedListing: "@/modules/listings#ListingDocument",
           // The moderators' own views: a report, an organisation asking for
           // the badge, a line of the audit log.
-          Report: "@/modules/moderation#ReportDocument",
+          Report: "@/modules/moderation#ReportView",
           Moderator: "@/modules/moderation#ModeratorRef",
           VerificationRequest: "@/modules/organisations#OrganisationDocument",
           AuditEntry: "@/modules/moderation#AuditDocument",

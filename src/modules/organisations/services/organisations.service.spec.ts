@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import type { ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 import { viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { scoped } from "@/tenancy";
@@ -346,5 +346,13 @@ describe("publicBySlug", () => {
     expect(error.extensions["code"]).toBe(
       "organisations.errors.organisation-not-found",
     );
+  });
+});
+
+describe("find", () => {
+  test("gives the organisation of an id, and nothing for an unknown one", async () => {
+    const created = await service.create(await viewerAt(1), input("mairie-a"));
+    expect((await service.find(created._id))?.slug).toBe("mairie-a");
+    expect(await service.find(new ObjectId())).toBeUndefined();
   });
 });

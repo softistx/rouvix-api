@@ -153,3 +153,23 @@ describe("a reported moderator's view", () => {
     );
   });
 });
+
+describe("queue", () => {
+  test("narrowed by target, counts and pages that target alone", async () => {
+    await open();
+    await reports.record({
+      target: "ACCOUNT",
+      targetId: REPORTER,
+      reason: "fake",
+      reporterId: null,
+      reportedId: REPORTER,
+      auto: false,
+    });
+    const page = { first: 5, after: null };
+    const accounts = await reports.queue("OPEN", page, MOD, "ACCOUNT");
+    expect(accounts.totalCount).toBe(1);
+    expect(accounts.edges[0]?.node.target).toBe("ACCOUNT");
+    const all = await reports.queue("OPEN", page, MOD);
+    expect(all.totalCount).toBe(2);
+  });
+});

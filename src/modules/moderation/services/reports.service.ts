@@ -150,12 +150,18 @@ export class ReportsService {
     return report;
   }
 
-  // The open reports (or those in `status`), oldest first for a queue that is
+  // The open reports (or those in `status`, on `target` when given), oldest first for a queue that is
   // worked from the top, newest first once handled. The moderator's own
   // reports (about them, or an organisation they work for) are not in it.
-  async queue(status: ReportStatus, page: PageRequest, moderator: Viewer) {
+  async queue(
+    status: ReportStatus,
+    page: PageRequest,
+    moderator: Viewer,
+    target?: ReportTarget | null,
+  ) {
     const filter = {
       status,
+      ...(target ? { target } : {}),
       reportedId: { $ne: moderator.id },
       orgId: { $nin: await this.orgsOf(moderator) },
     };
