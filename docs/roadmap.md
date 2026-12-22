@@ -15,8 +15,9 @@ tracking issue lists the v1 slices.
   - automatic matching scored on category, place, date and text, both sides notified,
     and saved alerts such as "a CNI found under my name";
   - claims with proof of ownership (questions, last digits, selfie);
-  - a masked chat with scam guards, a suggested safe place, a 6-digit handover code
-    and reviews;
+  - a masked chat with scam guards, a suggested safe place shown on a map, a
+    counter-proposal of place or time by the owner, a 6-digit handover code that
+    expires a day after the meeting, and reviews;
   - verified organisation spaces with members, a register of deposited items and a
     public page;
   - moderation: reports, org verification, suspensions, a trust score and an audit log;

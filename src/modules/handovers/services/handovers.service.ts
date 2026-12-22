@@ -13,16 +13,21 @@ import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
 import { sameHash } from "@/shared/same-hash";
 import type { IdVault } from "@/vault";
+import { safePlacePointLoader } from "../handovers.data-loader";
 import {
   alreadyAgreed,
   codeAttempts,
+  codeExpired,
   codeInvalid,
+  codeNotIssued,
   notAgreed,
   notClaimant,
   notFinder,
   notProposed,
 } from "../handovers.errors";
 import {
+  codeExpiry,
+  isCodeExpired,
   isCodeShaped,
   MAX_CODE_ATTEMPTS,
   proposalIssues,
@@ -67,7 +72,8 @@ export interface HandoversDeps {
 }
 
 // The handover of one conversation (spec §5.11). The finder proposes a police
-// place and a time, the claimant accepts and receives a six-digit code (shown
+// place and a time (the claimant may counter, and the finder accept that
+// without ever seeing a code), the claimant accepts and receives a six-digit code (shown
 // once, only its keyed hash is stored), and the finder confirms with it: five
 // tries, each reserved before it is compared. A good code closes the listing
 // and settles what hangs on it; every state change is one conditional write on
@@ -75,12 +81,14 @@ export interface HandoversDeps {
 // checked here against the two sides, after the resolver's participant guard.
 export class HandoversService {
   private readonly limits: HandoverLimits;
+  private readonly placePoints: ReturnType<typeof safePlacePointLoader>;
 
   constructor(
     private readonly mongo: AppMongo,
     private readonly deps: HandoversDeps,
   ) {
     this.limits = new HandoverLimits(mongo, deps.now);
+    this.placePoints = safePlacePointLoader(mongo);
   }
 
   // The handover of a listing that is agreed or confirmed: the one the
@@ -102,6 +110,15 @@ export class HandoversService {
     return isObjectIdString(id)
       ? this.mongo.db.handovers.findById(id)
       : undefined;
+  }
+
+  // Where the handover is: the point copied at proposal time, or, for an older
+  // document, the safe place's current one.
+  async placeLocation(handover: HandoverDocument) {
+    const point =
+      handover.placeLocation ??
+      (await this.placePoints.load(handover.safePlaceId.toHexString()));
+    return point === null ? null : fromGeoJson(point);
   }
 
   // The places around the listing, nearest first: the police stations and the
@@ -131,36 +148,78 @@ export class HandoversService {
   ) {
     if (!(await this.isFinderSide(viewer, conversation))) throw notFinder();
     if (conversation.status === "BLOCKED") throw conversationBlocked();
-    const issues = proposalIssues(input.at, this.deps.now());
-    const place = isObjectIdString(input.safePlaceId)
-      ? await this.deps.safePlaces.find(new ObjectId(input.safePlaceId))
-      : undefined;
-    if (place === undefined) {
-      issues.push({ path: "safePlaceId", code: "validation.errors.invalid" });
-    }
-    if (issues.length > 0 || place === undefined) throw invalidInput(issues);
-    const fields = {
-      safePlaceId: place._id,
-      placeName: place.name,
-      placeCity: place.city,
-      at: input.at,
-    };
-    const made = await this.upsert(viewer, conversation, fields);
+    const fields = await this.proposalFields(input);
+    const made = await this.upsert(viewer, conversation, {
+      ...fields,
+      proposedBy: "FINDER",
+    });
     this.tell(conversation.claimantId, conversation.listingId);
     return made;
   }
 
-  // The claimant accepts the proposal: one conditional write PROPOSED to
-  // AGREED stores the hash of a new code, which is returned once.
+  // The claimant answers a waiting proposal (or revises their own counter)
+  // with another place and time: one conditional write while PROPOSED.
+  async counter(
+    viewer: Viewer,
+    conversation: ConversationDocument,
+    handover: HandoverDocument,
+    input: { safePlaceId: string; at: Date },
+  ) {
+    if (handover.claimantId !== viewer.id) throw notClaimant();
+    if (conversation.status === "BLOCKED") throw conversationBlocked();
+    const fields = await this.proposalFields(input);
+    const changed = await this.mongo
+      .as(viewer.id)
+      .db.handovers.updateMany(
+        { _id: handover._id, status: "PROPOSED" },
+        { ...fields, proposedBy: "CLAIMANT" },
+      );
+    if (changed === 0) throw notProposed();
+    const current = await this.mongo.db.handovers.findById(handover._id);
+    if (current === undefined) throw notProposed();
+    this.tell(handover.finderId, handover.listingId);
+    return current;
+  }
+
+  // The finder side accepts the claimant's counter: agreed with no code. The
+  // code is the claimant's alone, who gets it with `reissueCode`.
+  async acceptCounter(viewer: Viewer, handover: HandoverDocument) {
+    if (!(await this.isFinderSide(viewer, handover))) throw notFinder();
+    const changed = await this.mongo.as(viewer.id).db.handovers.updateMany(
+      { _id: handover._id, status: "PROPOSED", proposedBy: "CLAIMANT" },
+      {
+        status: "AGREED",
+        codeHash: null,
+        codeExpiresAt: null,
+        agreedAt: this.deps.now(),
+      },
+    );
+    if (changed === 0) throw notProposed();
+    const agreed = await this.mongo.db.handovers.findById(handover._id);
+    if (agreed === undefined) throw notProposed();
+    this.tell(handover.claimantId, handover.listingId);
+    return agreed;
+  }
+
+  // The claimant accepts the finder's proposal: one conditional write PROPOSED
+  // to AGREED stores the hash of a new code, which is returned once. The write
+  // names the time it read, which the code's validity is counted from.
   async accept(viewer: Viewer, handover: HandoverDocument) {
     if (handover.claimantId !== viewer.id) throw notClaimant();
     const code = newCode();
+    const now = this.deps.now();
     const changed = await this.mongo.as(viewer.id).db.handovers.updateMany(
-      { _id: handover._id, status: "PROPOSED" },
+      {
+        _id: handover._id,
+        status: "PROPOSED",
+        proposedBy: { $ne: "CLAIMANT" },
+        at: handover.at,
+      },
       {
         status: "AGREED",
         codeHash: this.hashOf(handover, code),
-        agreedAt: this.deps.now(),
+        codeExpiresAt: codeExpiry(handover.at, now),
+        agreedAt: now,
       },
     );
     if (changed === 0) throw notProposed();
@@ -170,18 +229,19 @@ export class HandoversService {
     return { handover: agreed, code };
   }
 
-  // The claimant lost the code: while the handover is AGREED, one conditional
+  // The claimant lost the code, or has none yet (an accepted counter): while the handover is AGREED, one conditional
   // write replaces its hash, which revokes the old code, and the tries
   // counter starts again. The new code is returned once.
   async reissueCode(viewer: Viewer, handover: HandoverDocument) {
     if (handover.claimantId !== viewer.id) throw notClaimant();
     const code = newCode();
-    const changed = await this.mongo
-      .as(viewer.id)
-      .db.handovers.updateMany(
-        { _id: handover._id, status: "AGREED" },
-        { codeHash: this.hashOf(handover, code) },
-      );
+    const changed = await this.mongo.as(viewer.id).db.handovers.updateMany(
+      { _id: handover._id, status: "AGREED" },
+      {
+        codeHash: this.hashOf(handover, code),
+        codeExpiresAt: codeExpiry(handover.at, this.deps.now()),
+      },
+    );
     if (changed === 0) throw notAgreed();
     await this.limits.reset(handover._id);
     const current = await this.mongo.db.handovers.findById(handover._id);
@@ -195,8 +255,10 @@ export class HandoversService {
   // listing and what hangs on it settle (a failure there is logged).
   async confirm(viewer: Viewer, handover: HandoverDocument, code: string) {
     if (!(await this.isFinderSide(viewer, handover))) throw notFinder();
-    if (handover.status !== "AGREED" || handover.codeHash === null) {
-      throw notAgreed();
+    if (handover.status !== "AGREED") throw notAgreed();
+    if (handover.codeHash === null) throw codeNotIssued();
+    if (isCodeExpired(handover.codeExpiresAt, this.deps.now())) {
+      throw codeExpired();
     }
     const tried = await this.limits.reserve(handover._id);
     if (tried > MAX_CODE_ATTEMPTS) throw codeAttempts();
@@ -204,12 +266,17 @@ export class HandoversService {
       isCodeShaped(code) &&
       sameHash(handover.codeHash, this.hashOf(handover, code));
     if (!good) throw codeInvalid(MAX_CODE_ATTEMPTS - tried);
-    const changed = await this.mongo
-      .as(viewer.id)
-      .db.handovers.updateMany(
-        { _id: handover._id, status: "AGREED", codeHash: handover.codeHash },
-        { status: "CONFIRMED", confirmedAt: this.deps.now() },
-      );
+    const now = this.deps.now();
+    const changed = await this.mongo.as(viewer.id).db.handovers.updateMany(
+      {
+        _id: handover._id,
+        status: "AGREED",
+        codeHash: handover.codeHash,
+        // `null` matches a missing field too: a code with no expiry.
+        $or: [{ codeExpiresAt: null }, { codeExpiresAt: { $gte: now } }],
+      },
+      { status: "CONFIRMED", confirmedAt: now },
+    );
     if (changed === 0) throw notAgreed();
     await this.settle(viewer, handover);
     await Promise.all([
@@ -252,6 +319,26 @@ export class HandoversService {
     if (options.tell) this.tell(handover.claimantId, handover.listingId);
   }
 
+  // What a proposed place and time store, refused on the same issues whoever
+  // proposes: the place's name, town and point are copied.
+  private async proposalFields(input: { safePlaceId: string; at: Date }) {
+    const issues = proposalIssues(input.at, this.deps.now());
+    const place = isObjectIdString(input.safePlaceId)
+      ? await this.deps.safePlaces.find(new ObjectId(input.safePlaceId))
+      : undefined;
+    if (place === undefined) {
+      issues.push({ path: "safePlaceId", code: "validation.errors.invalid" });
+    }
+    if (issues.length > 0 || place === undefined) throw invalidInput(issues);
+    return {
+      safePlaceId: place._id,
+      placeName: place.name,
+      placeCity: place.city,
+      placeLocation: place.location,
+      at: input.at,
+    };
+  }
+
   // Creates the conversation's handover, or replaces its waiting proposal;
   // an agreed or confirmed one is not changed.
   private async upsert(
@@ -261,7 +348,9 @@ export class HandoversService {
       safePlaceId: ObjectId;
       placeName: string;
       placeCity: string;
+      placeLocation: { type: "Point"; coordinates: [number, number] };
       at: Date;
+      proposedBy: "FINDER";
     },
   ) {
     const { handovers } = this.mongo.as(viewer.id).db;

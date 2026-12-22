@@ -10,6 +10,9 @@ export const MAX_CODE_ATTEMPTS = 5;
 // many days after it.
 export const MAX_AHEAD_DAYS = 14;
 export const REVIEW_DAYS = 14;
+// A code confirms until this long after the meeting time, or after it was
+// issued when that is later.
+export const CODE_VALID_MS = DAY_MS;
 // The finder badge: three handovers with an average of four stars or more.
 export const BADGE_HANDOVERS = 3;
 export const BADGE_AVERAGE = 4;
@@ -29,6 +32,15 @@ export function proposalIssues(at: Date, now: Date): FieldIssue[] {
   }
   return [];
 }
+
+// When a code issued now, for a meeting at `meetingAt`, stops confirming.
+export const codeExpiry = (meetingAt: Date, now: Date) =>
+  new Date(Math.max(meetingAt.getTime(), now.getTime()) + CODE_VALID_MS);
+
+// Whether the code is past its validity (the last instant still confirms). No
+// expiry is a code issued before they had one: it never expires.
+export const isCodeExpired = (expiresAt: Date | null | undefined, now: Date) =>
+  expiresAt instanceof Date && now.getTime() > expiresAt.getTime();
 
 // The issues of a review.
 export function reviewIssues(input: {

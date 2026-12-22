@@ -25,6 +25,20 @@ export const handoverResolvers: Resolvers = {
         at,
       });
     },
+    counterHandover: async (_, { conversationId, safePlaceId, at }, ctx) => {
+      const { viewer, conversation, handover } = await handoverOf(
+        ctx,
+        conversationId,
+      );
+      return ctx.services.handovers.counter(viewer, conversation, handover, {
+        safePlaceId,
+        at,
+      });
+    },
+    acceptCounterHandover: async (_, { conversationId }, ctx) => {
+      const { viewer, handover } = await handoverOf(ctx, conversationId);
+      return ctx.services.handovers.acceptCounter(viewer, handover);
+    },
     acceptHandover: async (_, { conversationId }, ctx) => {
       const { viewer, handover } = await handoverOf(ctx, conversationId);
       return ctx.services.handovers.accept(viewer, handover);
@@ -53,6 +67,13 @@ export const handoverResolvers: Resolvers = {
   },
   Handover: {
     id: (handover) => handover._id.toHexString(),
+    placeLocation: (handover, _, ctx) => {
+      requireUser(ctx);
+      return ctx.services.handovers.placeLocation(handover);
+    },
+    // Absent on a document written before counters: the finder's.
+    proposedBy: (handover) => handover.proposedBy ?? "FINDER",
+    codeExpiresAt: (handover) => handover.codeExpiresAt ?? null,
     reviews: (handover, _, ctx) => {
       requireUser(ctx);
       return ctx.services.reviews.ofHandover(handover);

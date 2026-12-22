@@ -600,10 +600,20 @@ six-digit code the claimant reads out to the finder.
 type Handover {
   agreedAt: DateTime
   at: DateTime!
+  """
+  Until when the code confirms: 24 h after the meeting time, or after it was
+  issued when later. Null before a code is issued (an accepted counter), and on
+  a code issued before codes expired.
+  """
+  codeExpiresAt: DateTime
   confirmedAt: DateTime
   id: ID!
   placeCity: String!
+  """The place's point, as it was proposed; null when it is not known."""
+  placeLocation: GeoPoint
   placeName: String!
+  """Who made the pending, or accepted, proposal."""
+  proposedBy: HandoverSide!
   """The reviews written so far, at most one per side."""
   reviews: [Review!]! @listSize(assumedSize: 2)
   status: HandoverStatus!
@@ -616,12 +626,18 @@ type HandoverAcceptance {
   handover: Handover!
 }
 
+"""A side of a handover."""
+enum HandoverSide {
+  CLAIMANT
+  FINDER
+}
+
 enum HandoverStatus {
-  """The claimant accepted and holds the code."""
+  """Both sides agreed. The claimant holds the code, or asks for it."""
   AGREED
   """The finder confirmed the code: the item is handed over."""
   CONFIRMED
-  """The finder proposed a place and a time; the claimant has not answered."""
+  """A place and a time wait for the other side's answer (`proposedBy`)."""
   PROPOSED
 }
 
@@ -1166,8 +1182,15 @@ type Mutation {
   """
   acceptClaim(id: ID!): ClaimReview!
   """
-  The claimant accepts the proposal and receives the code, once.
-  `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409.
+  The finder side accepts the claimant's counter. No code is returned: the
+  claimant gets theirs with `reissueHandoverCode`. `handovers.errors.not-finder`
+  403, `handovers.errors.not-proposed` 409 (no counter is waiting).
+  """
+  acceptCounterHandover(conversationId: ID!): Handover!
+  """
+  The claimant accepts the finder's proposal and receives the code, once.
+  `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409 (none
+  waiting, the claimant's own counter, or its time changed meanwhile).
   """
   acceptHandover(conversationId: ID!): HandoverAcceptance!
   """
@@ -1193,9 +1216,18 @@ type Mutation {
   The finder confirms with the code read out by the claimant: five tries
   (`handovers.errors.code-invalid` 403 with the tries left, then
   `handovers.errors.code-attempts` 403). A good code closes the item as
-  recovered. `handovers.errors.not-agreed` 409.
+  recovered. `handovers.errors.not-agreed` 409,
+  `handovers.errors.code-not-issued` 409 (the owner has not shown their code),
+  `handovers.errors.code-expired` 409.
   """
   confirmHandover(code: String! @constraint(maxLength: 12), conversationId: ID!): Handover!
+  """
+  The claimant answers the waiting proposal with another place and time (the
+  rules of `proposeHandover`), and may revise that counter. The finder is told.
+  `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409,
+  `conversations.errors.blocked` 409.
+  """
+  counterHandover(at: DateTime!, conversationId: ID!, safePlaceId: ID!): Handover!
   """
   Saves an alert. Needs a signed-in, unsuspended account. Ten at most
   (`alerts.errors.limit` 409, `limit` param). One `validation.errors.invalid-input`
@@ -1268,7 +1300,8 @@ type Mutation {
   grantVerification(organisationId: ID!): Boolean!
   """
   Hands a published item over: confirms the agreed handover with the code its
-  owner reads out (`handovers.errors.*` for a wrong or locked code).
+  owner reads out (`handovers.errors.*` for a wrong, locked or expired code, or
+  one the owner has not asked for yet).
   `register.errors.handover-not-found` (404) for a handover of another listing.
   """
   handOverRegisterEntry(code: String! @constraint(maxLength: 12), handoverId: ID!, id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
@@ -1303,7 +1336,7 @@ type Mutation {
   markRead(ids: [ID!]! @constraint(minItems: 1, maxItems: 100)): [Notification!]! @listSize(assumedSize: 100)
   """
   The finder proposes a place (one of `suggestSafePlaces`) and a time within
-  14 days; a proposal still waiting is replaced. `handovers.errors.not-finder`
+  14 days; a proposal or counter still waiting is replaced. `handovers.errors.not-finder`
   403, `handovers.errors.already-agreed` 409, `conversations.errors.blocked` 409.
   """
   proposeHandover(at: DateTime!, conversationId: ID!, safePlaceId: ID!): Handover!
@@ -1320,8 +1353,9 @@ type Mutation {
   """
   receiveRegisterItem(input: RegisterIntakeInput!, slug: String! @constraint(minLength: 2, maxLength: 63)): RegisterEntry!
   """
-  The claimant lost the code: a new one is shown once and the old one stops
-  working, the tries start again. Only while the handover is agreed
+  A new code, shown once: the claimant's first after an accepted counter, or
+  the replacement of a lost or expired one, which stops working. The tries start
+  again and `codeExpiresAt` is renewed. Only while the handover is agreed
   (`handovers.errors.not-agreed` 409), by its claimant
   (`handovers.errors.not-claimant` 403). Counted against the account's
   `handover-write` budget (`throttle.errors.too-many` 429).

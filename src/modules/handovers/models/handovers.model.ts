@@ -4,9 +4,11 @@ import { accountId, actors } from "@/shared/actors";
 
 export const handoverStatus = z.enum(["PROPOSED", "AGREED", "CONFIRMED"]);
 export type HandoverStatus = z.infer<typeof handoverStatus>;
+// Who made the pending proposal: the finder proposes, the claimant counters.
+export const handoverSide = z.enum(["FINDER", "CLAIMANT"]);
 
 // The handover of one conversation's item (spec §5.11): the finder proposes a
-// safe place and a time, the claimant accepts and gets a six-digit code, the
+// safe place and a time (the claimant may counter), the claimant accepts and gets a six-digit code, the
 // finder confirms with it. Only a keyed hash of the code is stored
 // (`codeHash`, set when the claimant accepts); the code itself is shown once.
 // Every state change is one conditional write on the status it leaves, so a
@@ -30,8 +32,23 @@ export const handovers = defineCollection({
     safePlaceId: id(),
     placeName: z.string().trim().min(1).max(160),
     placeCity: z.string().trim().min(1).max(120),
+    // The place's GeoJSON point, copied with its name. A document written
+    // before it was copied has none (read as the safe place's point).
+    placeLocation: z
+      .object({
+        type: z.literal("Point"),
+        coordinates: z.tuple([z.number(), z.number()]),
+      })
+      .nullable()
+      .default(null),
     at: z.date(),
+    // Absent on an older document, which reads as FINDER: a filter meaning
+    // "the finder's" is `$ne: "CLAIMANT"`.
+    proposedBy: handoverSide.default("FINDER"),
     codeHash: z.string().length(64).nullable().default(null),
+    // Until when the current code confirms; null before a code is issued, and
+    // on an older document, whose code never expires.
+    codeExpiresAt: z.date().nullable().default(null),
     agreedAt: z.date().nullable().default(null),
     confirmedAt: z.date().nullable().default(null),
   }),

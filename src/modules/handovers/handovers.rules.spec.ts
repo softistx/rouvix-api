@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   badgeEarned,
+  codeExpiry,
+  isCodeExpired,
   isCodeShaped,
   MAX_AHEAD_DAYS,
   proposalIssues,
@@ -11,6 +13,25 @@ import {
 
 const NOW = new Date("2026-12-04T12:00:00Z");
 const DAY = 86_400_000;
+
+describe("the code's validity", () => {
+  const now = new Date("2026-03-01T10:00:00Z");
+  const later = new Date("2026-03-03T10:00:00Z");
+
+  test("counts 24 h from the meeting, or from now when it is past", () => {
+    expect(codeExpiry(later, now)).toEqual(new Date("2026-03-04T10:00:00Z"));
+    expect(codeExpiry(new Date("2026-02-01T10:00:00Z"), now)).toEqual(
+      new Date("2026-03-02T10:00:00Z"),
+    );
+  });
+
+  test("the last instant still confirms; no expiry never expires", () => {
+    expect(isCodeExpired(later, later)).toBe(false);
+    expect(isCodeExpired(later, new Date(later.getTime() + 1))).toBe(true);
+    expect(isCodeExpired(null, later)).toBe(false);
+    expect(isCodeExpired(undefined, later)).toBe(false);
+  });
+});
 
 describe("isCodeShaped", () => {
   test.each(["123456", "000000"])("%s is a code", (code) => {

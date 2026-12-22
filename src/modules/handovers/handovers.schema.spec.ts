@@ -38,10 +38,13 @@ describe("what a handover returns", () => {
     expect(fieldsOf("Handover")).toEqual([
       "agreedAt",
       "at",
+      "codeExpiresAt",
       "confirmedAt",
       "id",
       "placeCity",
+      "placeLocation",
       "placeName",
+      "proposedBy",
       "reviews",
       "status",
     ]);
@@ -50,6 +53,15 @@ describe("what a handover returns", () => {
   test("only the acceptance carries the code, once", () => {
     expect(fieldsOf("HandoverAcceptance")).toEqual(["code", "handover"]);
     expect(leaks(["Handover", "Review"], /^(code|codeHash)$/)).toEqual([]);
+  });
+
+  test("accepting a counter answers the handover, never a code", () => {
+    const mutations = (
+      schema.getType("Mutation") as GraphQLObjectType
+    ).getFields();
+    for (const name of ["acceptCounterHandover", "counterHandover"]) {
+      expect(String(mutations[name]?.type)).toBe("Handover!");
+    }
   });
 
   test("nothing reachable names an account, a hash or a phone", () => {

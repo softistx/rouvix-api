@@ -178,7 +178,8 @@ extend type Mutation {
   ): RegisterEntry!
   """
   Hands a published item over: confirms the agreed handover with the code its
-  owner reads out (`handovers.errors.*` for a wrong or locked code).
+  owner reads out (`handovers.errors.*` for a wrong, locked or expired code, or
+  one the owner has not asked for yet).
   `register.errors.handover-not-found` (404) for a handover of another listing.
   """
   handOverRegisterEntry(

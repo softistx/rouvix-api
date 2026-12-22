@@ -32,6 +32,7 @@
         "@softistx/mongo": "^0.35.1",
         "@softistx/redis": "^0.24.2",
         "@softistx/s3": "^0.13.3",
+        "dataloader": "^2.2.3",
         "graphql": "^17.1.0",
         "mongodb": "^7.10.1",
         "nodemailer": "^10.6.11",
