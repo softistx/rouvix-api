@@ -31,6 +31,8 @@ type Handover {
   id: ID!
   status: HandoverStatus!
   placeName: String!
+  "The safe place, to send back when accepting."
+  safePlaceId: ID!
   placeCity: String!
   "The place's point, as it was proposed; null when it is not known."
   placeLocation: GeoPoint
@@ -75,6 +77,8 @@ extend type Mutation {
   The finder proposes a place (one of `suggestSafePlaces`) and a time within
   14 days; a proposal or counter still waiting is replaced. `handovers.errors.not-finder`
   403, `handovers.errors.already-agreed` 409, `conversations.errors.blocked` 409.
+  An account proposes or counters 20 times an hour (`throttle.errors.too-many`
+  429).
   """
   proposeHandover(
     conversationId: ID!
@@ -85,7 +89,8 @@ extend type Mutation {
   The claimant answers the waiting proposal with another place and time (the
   rules of `proposeHandover`), and may revise that counter. The finder is told.
   `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409,
-  `conversations.errors.blocked` 409.
+  `conversations.errors.blocked` 409. Shares the hourly budget of
+  `proposeHandover` (`throttle.errors.too-many` 429).
   """
   counterHandover(
     conversationId: ID!
@@ -93,17 +98,30 @@ extend type Mutation {
     at: DateTime!
   ): Handover!
   """
-  The finder side accepts the claimant's counter. No code is returned: the
-  claimant gets theirs with `reissueHandoverCode`. `handovers.errors.not-finder`
-  403, `handovers.errors.not-proposed` 409 (no counter is waiting).
+  The finder side accepts the claimant's counter: `at` and `safePlaceId` are
+  the ones it saw. No code is returned: the claimant gets theirs with
+  `reissueHandoverCode`. `handovers.errors.not-finder` 403,
+  `handovers.errors.proposal-changed` 409 (the waiting time or place is another:
+  reload), `handovers.errors.not-proposed` 409 (no counter is waiting).
   """
-  acceptCounterHandover(conversationId: ID!): Handover!
+  acceptCounterHandover(
+    conversationId: ID!
+    at: DateTime!
+    safePlaceId: ID!
+  ): Handover!
   """
   The claimant accepts the finder's proposal and receives the code, once.
-  `handovers.errors.not-claimant` 403, `handovers.errors.not-proposed` 409 (none
-  waiting, the claimant's own counter, or its time changed meanwhile).
+  `at` and `safePlaceId` are the ones the claimant saw; one left out is taken
+  from the proposal as the server reads it. `handovers.errors.not-claimant` 403,
+  `handovers.errors.proposal-changed` 409 (the waiting time or place is another:
+  reload), `handovers.errors.not-proposed` 409 (none waiting, or the claimant's
+  own counter).
   """
-  acceptHandover(conversationId: ID!): HandoverAcceptance!
+  acceptHandover(
+    conversationId: ID!
+    at: DateTime
+    safePlaceId: ID
+  ): HandoverAcceptance!
   """
   A new code, shown once: the claimant's first after an accepted counter, or
   the replacement of a lost or expired one, which stops working. The tries start

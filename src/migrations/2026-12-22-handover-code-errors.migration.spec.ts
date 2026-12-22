@@ -11,6 +11,7 @@ const list = [handoverCodeErrors];
 const created = [
   "handovers.errors.code-expired",
   "handovers.errors.code-not-issued",
+  "handovers.errors.proposal-changed",
 ];
 let db: Db;
 

@@ -16,6 +16,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const START = new Date("2026-03-01T10:00:00Z");
 const PLACE = new ObjectId();
+const OTHER = new ObjectId();
 const POINT = { type: "Point", coordinates: [9.7, 4.05] };
 const as = (id: string) => ({ id }) as unknown as Viewer;
 
@@ -31,9 +32,9 @@ const service = () =>
     safePlaces: {
       near: async () => [],
       find: async (id: ObjectId) =>
-        id.equals(PLACE)
+        id.equals(PLACE) || id.equals(OTHER)
           ? ({
-              _id: PLACE,
+              _id: id,
               name: "Commissariat",
               city: "Douala",
               location: POINT,
@@ -99,6 +100,12 @@ async function countered(orgId: ObjectId | null = null) {
   return { ...made, handover };
 }
 
+// What a side saw on their screen, sent back with an acceptance.
+const seen = (handover: { at: Date; safePlaceId: ObjectId }) => ({
+  at: handover.at,
+  safePlaceId: handover.safePlaceId.toHexString(),
+});
+
 const read = async (id: ObjectId) => {
   const found = await mongo.db.handovers.findById(id);
   if (found === undefined) throw new Error("no handover");
@@ -159,7 +166,7 @@ describe("counter", () => {
 describe("acceptCounter", () => {
   test("agrees with no code, tells the claimant, who then gets one", async () => {
     const { s, handover } = await countered();
-    const agreed = await s.acceptCounter(as(F), handover);
+    const agreed = await s.acceptCounter(as(F), handover, seen(handover));
     expect(agreed).toMatchObject({
       status: "AGREED",
       codeHash: null,
@@ -179,30 +186,45 @@ describe("acceptCounter", () => {
 
   test("an agent of the item's organisation accepts it", async () => {
     const { s, handover } = await countered(new ObjectId());
-    const agreed = await s.acceptCounter(as(AGENT), handover);
+    const agreed = await s.acceptCounter(as(AGENT), handover, seen(handover));
     expect(agreed.status).toBe("AGREED");
   });
 
   test("refuses the claimant, the finder's own proposal and a second accept", async () => {
     const own = await proposed();
-    expect(await code(own.s.acceptCounter(as(F), own.handover))).toBe(
-      "handovers.errors.not-proposed",
-    );
+    expect(
+      await code(own.s.acceptCounter(as(F), own.handover, seen(own.handover))),
+    ).toBe("handovers.errors.not-proposed");
     const { s, handover } = await countered();
-    expect(await code(s.acceptCounter(as(C), handover))).toBe(
+    expect(await code(s.acceptCounter(as(C), handover, seen(handover)))).toBe(
       "handovers.errors.not-finder",
     );
-    await s.acceptCounter(as(F), handover);
-    expect(await code(s.acceptCounter(as(F), handover))).toBe(
+    await s.acceptCounter(as(F), handover, seen(handover));
+    expect(await code(s.acceptCounter(as(F), handover, seen(handover)))).toBe(
       "handovers.errors.not-proposed",
     );
   });
 
-  test("a counter the finder has since replaced is not accepted", async () => {
-    const { s, chat, handover } = await countered();
-    await s.propose(as(F), chat, input());
-    expect(await code(s.acceptCounter(as(F), handover))).toBe(
-      "handovers.errors.not-proposed",
+  test("a counter replaced since it was seen is not accepted", async () => {
+    const elsewhere = { ...input(3 * DAY), safePlaceId: OTHER.toHexString() };
+    for (const next of [input(5 * DAY), elsewhere]) {
+      await clearDatabase();
+      const { s, chat, handover } = await countered();
+      await s.counter(as(C), chat, handover, next);
+      // The server's read is fresh: what the finder saw is what decides.
+      const fresh = await read(handover._id);
+      expect(await code(s.acceptCounter(as(F), fresh, seen(handover)))).toBe(
+        "handovers.errors.proposal-changed",
+      );
+      expect((await read(handover._id)).status).toBe("PROPOSED");
+    }
+  });
+
+  test("a place that is no id is refused, not a crash", async () => {
+    const { s, handover } = await countered();
+    const bad = { ...seen(handover), safePlaceId: "nope" };
+    expect(await code(s.acceptCounter(as(F), handover, bad))).toBe(
+      "handovers.errors.proposal-changed",
     );
   });
 });
@@ -217,12 +239,35 @@ describe("accept", () => {
     );
   });
 
-  test("a time changed since it was read is not accepted", async () => {
-    const { s, chat, handover } = await proposed();
-    await s.propose(as(F), chat, input(5 * DAY));
-    expect(await code(s.accept(as(C), handover))).toBe(
-      "handovers.errors.not-proposed",
-    );
+  test("a time or a place changed since it was seen is not accepted", async () => {
+    const elsewhere = { ...input(), safePlaceId: OTHER.toHexString() };
+    for (const next of [input(5 * DAY), elsewhere]) {
+      await clearDatabase();
+      const { s, chat, handover } = await proposed();
+      await s.propose(as(F), chat, next);
+      const fresh = await read(handover._id);
+      // Said by the client, or, when it says nothing, read before the change.
+      expect(await code(s.accept(as(C), fresh, seen(handover)))).toBe(
+        "handovers.errors.proposal-changed",
+      );
+      expect(await code(s.accept(as(C), handover))).toBe(
+        "handovers.errors.proposal-changed",
+      );
+      expect((await read(handover._id)).status).toBe("PROPOSED");
+    }
+  });
+
+  test("accepts what was seen, sent or not", async () => {
+    const sent = await proposed();
+    const made = await sent.s.accept(as(C), sent.handover, seen(sent.handover));
+    expect(made.handover.status).toBe("AGREED");
+    await clearDatabase();
+    const silent = await proposed();
+    const other = await silent.s.accept(as(C), silent.handover, {
+      at: null,
+      safePlaceId: null,
+    });
+    expect(other.handover.status).toBe("AGREED");
   });
 });
 
@@ -262,7 +307,7 @@ describe("a document written before counters and expiry", () => {
     const { s, handover } = await proposed();
     await makeLegacy(handover._id);
     const old = await read(handover._id);
-    expect(await code(s.acceptCounter(as(F), old))).toBe(
+    expect(await code(s.acceptCounter(as(F), old, seen(old)))).toBe(
       "handovers.errors.not-proposed",
     );
     const made = await s.accept(as(C), old);

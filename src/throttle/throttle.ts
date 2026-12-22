@@ -12,6 +12,9 @@
 // and fails closed: a flood of one message to every finder is how a scam starts.
 // `handover-write` counts the handover codes an account reissues (per account,
 // a day) and fails closed: a new code resets the tries.
+// `proposal-write` counts the handover places and times an account proposes or
+// counters (per account, an hour) and fails closed: each one tells the other
+// side.
 // `report-write` counts the message reports an account files (per account, a
 // day) and fails closed: a report is a write that can be aimed at one person.
 // `organisation-write` counts the organisations an account registers (per
@@ -27,6 +30,7 @@ export type ThrottleScope =
   | "message-write"
   | "report-write"
   | "handover-write"
+  | "proposal-write"
   | "organisation-write"
   | "verification-write"
   | "receipt-check";

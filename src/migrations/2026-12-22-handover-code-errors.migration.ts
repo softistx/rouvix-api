@@ -9,7 +9,8 @@ import {
 
 export const id = "2026-12-22-handover-code-errors";
 
-// The messages of an expired handover code and of one not shown yet. `down`
+// The messages of an expired handover code, of one not shown yet and of a
+// proposal changed before it was accepted. `down`
 // deletes exactly the keys `up` created.
 const seeds = () => translationSeeds({ fr, en });
 

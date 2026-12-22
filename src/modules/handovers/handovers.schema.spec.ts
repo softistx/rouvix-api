@@ -46,6 +46,7 @@ describe("what a handover returns", () => {
       "placeName",
       "proposedBy",
       "reviews",
+      "safePlaceId",
       "status",
     ]);
   });
@@ -64,9 +65,11 @@ describe("what a handover returns", () => {
     }
   });
 
+  // `safePlaceId` is not banned: it names a public police place, and the client
+  // sends it back when it accepts.
   test("nothing reachable names an account, a hash or a phone", () => {
     const banned =
-      /^(finderId|claimantId|accountId|fromId|toId|authorId|codeHash|phone|phoneNumber|e164|safePlaceId|claimId)$/;
+      /^(finderId|claimantId|accountId|fromId|toId|authorId|codeHash|phone|phoneNumber|e164|claimId)$/;
     expect(leaks(["Handover", "HandoverAcceptance", "Review"], banned)).toEqual(
       [],
     );

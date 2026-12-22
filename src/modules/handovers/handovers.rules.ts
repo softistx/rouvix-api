@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import { DAY_MS } from "@/shared/dates";
 import type { FieldIssue } from "@/shared/errors";
 import { MAX_THANKS_CHARS } from "./models";
@@ -31,6 +32,20 @@ export function proposalIssues(at: Date, now: Date): FieldIssue[] {
     return [{ path: "at", code: "validation.errors.invalid" }];
   }
   return [];
+}
+
+// Whether the waiting proposal still is the time and place someone saw
+// (`safePlaceId` undefined: they named no place that could exist).
+export function isSameProposal(
+  current: { at: Date; safePlaceId: ObjectId },
+  at: Date,
+  safePlaceId: ObjectId | undefined,
+): boolean {
+  return (
+    safePlaceId !== undefined &&
+    current.at.getTime() === at.getTime() &&
+    current.safePlaceId.equals(safePlaceId)
+  );
 }
 
 // When a code issued now, for a meeting at `meetingAt`, stops confirming.

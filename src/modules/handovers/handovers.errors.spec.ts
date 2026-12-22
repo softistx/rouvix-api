@@ -12,6 +12,7 @@ import {
   notConfirmed,
   notFinder,
   notProposed,
+  proposalChanged,
   reviewClosed,
 } from "./handovers.errors";
 
@@ -43,6 +44,7 @@ describe("handovers errors", () => {
       [alreadyReviewed, "already-reviewed", 409],
       [codeExpired, "code-expired", 409],
       [codeNotIssued, "code-not-issued", 409],
+      [proposalChanged, "proposal-changed", 409],
     ];
     for (const [build, slug, status] of table) {
       expect(shape(build())).toMatchObject({
@@ -53,6 +55,6 @@ describe("handovers errors", () => {
   });
 
   test("the inventory lists every code once", () => {
-    expect(new Set(codes).size).toBe(12);
+    expect(new Set(codes).size).toBe(13);
   });
 });

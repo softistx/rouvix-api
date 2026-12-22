@@ -1,4 +1,5 @@
 {
   "handovers.errors.code-expired": "Ce code de remise a expiré. Le propriétaire doit en demander un nouveau.",
-  "handovers.errors.code-not-issued": "Le propriétaire n’a pas encore affiché son code de remise."
+  "handovers.errors.code-not-issued": "Le propriétaire n’a pas encore affiché son code de remise.",
+  "handovers.errors.proposal-changed": "Le rendez-vous proposé a changé. Vérifiez-le avant d'accepter."
 }

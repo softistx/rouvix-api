@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { ObjectId } from "mongodb";
 import {
   badgeEarned,
   codeExpiry,
   isCodeExpired,
   isCodeShaped,
+  isSameProposal,
   MAX_AHEAD_DAYS,
   proposalIssues,
   REVIEW_DAYS,
@@ -99,5 +101,21 @@ describe("badgeEarned", () => {
     [0, [], false],
   ] as const)("%d handovers, stars %j: %s", (done, stars, expected) => {
     expect(badgeEarned(done, stars)).toBe(expected);
+  });
+});
+
+describe("isSameProposal", () => {
+  const place = new ObjectId();
+  const at = new Date("2026-03-01T10:00:00Z");
+  const current = { at, safePlaceId: place };
+
+  test("the same time and place only", () => {
+    const same = new ObjectId(place.toHexString());
+    expect(isSameProposal(current, new Date(at), same)).toBe(true);
+    expect(isSameProposal(current, new Date(at.getTime() + 1), same)).toBe(
+      false,
+    );
+    expect(isSameProposal(current, at, new ObjectId())).toBe(false);
+    expect(isSameProposal(current, at, undefined)).toBe(false);
   });
 });
