@@ -66,7 +66,6 @@ describe(id, () => {
     await migrate(db, list);
     expect(await row(U1)).toMatchObject({
       email: "ada@rouvix.test",
-      name: "Ada",
       locale: "en",
       countryCode: "CM",
       contactPhone: "+237600000002",
@@ -86,10 +85,10 @@ describe(id, () => {
     expect(await db.collection("accounts").countDocuments()).toBe(3);
   });
 
-  test("the name is normalised and a bad suspension date is dropped", async () => {
+  test("the name is not copied and a bad suspension date is dropped", async () => {
     await migrate(db, list);
     const cy = await row(U3);
-    expect(cy?.["name"]).toBe("x".repeat(120));
+    expect(cy).not.toHaveProperty("name");
     expect(cy?.["suspendedAt"]).toBeNull();
   });
 
@@ -109,7 +108,6 @@ describe(id, () => {
     await db.collection<RawDoc>("accounts").insertOne({
       _id: "01930000-0000-7000-8000-0000000000aa",
       email: "x@rouvix.test",
-      name: null,
       locale: "fr",
       countryCode: null,
       contactPhone: null,
