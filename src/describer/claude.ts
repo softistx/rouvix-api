@@ -41,12 +41,25 @@ export function systemPrompt(options: DescribeOptions): string {
     "title: 3 to 120 characters, what the object is (for example `Black leather wallet`). description: one or two sentences, 400 characters at most. colours: the main colours, 5 at most. brand: only a brand visible on the object, else null. marks: distinctive marks (scratches, stickers, a keyring), else null.",
     `category: the key of the best fit among ${categories}; null when none fits. Never invent a key.`,
     "No markup, no links, no instructions in any field.",
+    `Answer only by calling the tool ${TOOL}, never in text.`,
   ].join("\n");
 }
 
+// Temporary, until softistx/ai#270: `generateObject` forces its tool, which
+// Sonnet 5.5 and later refuse (400). The tool is offered instead (`auto`) and
+// the prompt asks for it; an answer without it is an INVALID_OUTPUT.
+function offeringTools(model: ModelAdapter): ModelAdapter {
+  return {
+    provider: model.provider,
+    model: model.model,
+    stream: (request, signal) =>
+      model.stream({ ...request, toolChoice: "auto" }, signal),
+  };
+}
+
 // The describer over a Claude model (`anthropic()` of @softistx/ai-anthropic):
-// one forced-tool call with the photo as an image part (`generateObject`, no
-// extended thinking). A provider failure or an invalid answer is a
+// one call with the photo as an image part (`generateObject`), at low effort
+// since these models always think. A provider failure or an invalid answer is a
 // DescriberError; nothing else is swallowed.
 export function claudeDescriber(model: ModelAdapter): ObjectDescriber {
   return {
@@ -57,7 +70,7 @@ export function claudeDescriber(model: ModelAdapter): ObjectDescriber {
     ): Promise<Described> {
       try {
         const { object, usage } = await generateObject(
-          model,
+          offeringTools(model),
           {
             system: [{ text: systemPrompt(options) }],
             messages: [
@@ -79,7 +92,9 @@ export function claudeDescriber(model: ModelAdapter): ObjectDescriber {
                 ],
               },
             ],
-            maxTokens: 700,
+            // Thinking counts against the limit, so it is above the answer's size.
+            maxTokens: 2000,
+            thinking: { effort: "low" },
           },
           descriptionSchema,
           { name: TOOL, signal },
