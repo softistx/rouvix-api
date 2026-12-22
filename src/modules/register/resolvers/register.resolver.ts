@@ -31,7 +31,7 @@ export const registerResolvers: Resolvers = {
   Query: {
     registerEntries: async (_, { slug, first, after, ...asked }, ctx) => {
       const { organisation, register } = await agent(ctx, slug);
-      return register.list(organisation._id, { first, after }, asked);
+      return register.list(organisation, { first, after }, asked);
     },
     organisationQueues: async (_, { slug }, ctx) => {
       const { organisation, register } = await agent(ctx, slug);

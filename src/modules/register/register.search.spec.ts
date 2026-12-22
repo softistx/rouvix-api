@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { entriesFilter, hasSearch } from "./register.search";
+import { dueForDestruction, entriesFilter, hasSearch } from "./register.search";
 
 const categories = [
   { _id: "WALLET_BAG", labels: { fr: "Portefeuille ou sac", en: "Wallet" } },
@@ -22,7 +22,30 @@ describe("hasSearch", () => {
   });
 });
 
+describe("dueForDestruction", () => {
+  test("keeps what may still be destroyed, received the delay ago or more", () => {
+    const due = dueForDestruction(new Date("2026-03-31T00:00:00.000Z"), 30);
+    expect(due.status.$in).toEqual(["STORED", "PUBLISHED"]);
+    expect(due.receivedAt.$lte).toEqual(new Date("2026-03-01T00:00:00.000Z"));
+  });
+});
+
 describe("entriesFilter", () => {
+  test("a queue's clause replaces neither the status nor the range", () => {
+    const queued = { status: { $in: ["STORED"] } };
+    expect(
+      entriesFilter(
+        { status: "PUBLISHED", receivedBefore: "2026-01-01" },
+        categories,
+        queued,
+      ),
+    ).toEqual({
+      status: "PUBLISHED",
+      receivedAt: { $lt: new Date("2026-01-02T00:00:00.000Z") },
+      $and: [queued],
+    });
+  });
+
   test("nothing asked, and a punctuation search, narrow nothing", () => {
     expect(entriesFilter({}, categories)).toEqual({});
     expect(entriesFilter({ search: " .!? " }, categories)).toEqual({});

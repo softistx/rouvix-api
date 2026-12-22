@@ -2080,11 +2080,13 @@ type Query {
   `receivedAfter` and `receivedBefore` are days (UTC, like the register's other
   `Date`s), both included; a range ending before it starts is
   `validation.errors.invalid-input`.
+  `queue` keeps the entries one of `organisationQueues`' counts stands for
+  (`waitingClaimCount` counts claims, so several may be on one entry).
   Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
   `organisations.errors.organisation-not-found` for an unknown slug and for an
   organisation the viewer is no member of alike.
   """
-  registerEntries(after: String, categoryKey: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$"), first: Int = 20 @constraint(min: 1, max: 100), receivedAfter: Date, receivedBefore: Date, search: String @constraint(maxLength: 100), slug: String! @constraint(minLength: 2, maxLength: 63), status: RegisterStatus): RegisterEntryConnection!
+  registerEntries(after: String, categoryKey: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$"), first: Int = 20 @constraint(min: 1, max: 100), queue: RegisterQueue, receivedAfter: Date, receivedBefore: Date, search: String @constraint(maxLength: 100), slug: String! @constraint(minLength: 2, maxLength: 63), status: RegisterStatus): RegisterEntryConnection!
   """
   One entry of the register. The refusals of `registerEntries`, and 404
   `register.errors.entry-not-found` for an unknown id and for another
@@ -2286,6 +2288,20 @@ input RegisterPublishInput {
   photoKeys: [ID!] @constraint(maxItems: 5)
   """One to three questions only the owner can answer."""
   questions: [ListingQuestionInput!]! @constraint(minItems: 1, maxItems: 3)
+}
+
+"""
+The work of the register that waits for the agents (`organisationQueues`).
+"""
+enum RegisterQueue {
+  """
+  The stored or published entries past the organisation's destruction delay.
+  """
+  DUE_FOR_DESTRUCTION
+  """
+  The entries published as a listing on which a claim waits for a decision.
+  """
+  WAITING_CLAIM
 }
 
 enum RegisterStatus {

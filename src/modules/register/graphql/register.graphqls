@@ -1,3 +1,11 @@
+"The work of the register that waits for the agents (`organisationQueues`)."
+enum RegisterQueue {
+  "The entries published as a listing on which a claim waits for a decision."
+  WAITING_CLAIM
+  "The stored or published entries past the organisation's destruction delay."
+  DUE_FOR_DESTRUCTION
+}
+
 enum RegisterStatus {
   "Received and kept; not published."
   STORED
@@ -163,6 +171,8 @@ extend type Query {
   `receivedAfter` and `receivedBefore` are days (UTC, like the register's other
   `Date`s), both included; a range ending before it starts is
   `validation.errors.invalid-input`.
+  `queue` keeps the entries one of `organisationQueues`' counts stands for
+  (`waitingClaimCount` counts claims, so several may be on one entry).
   Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
   `organisations.errors.organisation-not-found` for an unknown slug and for an
   organisation the viewer is no member of alike.
@@ -175,6 +185,7 @@ extend type Query {
       @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
     receivedAfter: Date
     receivedBefore: Date
+    queue: RegisterQueue
     first: Int = 20 @constraint(min: 1, max: 100)
     after: String
   ): RegisterEntryConnection!
