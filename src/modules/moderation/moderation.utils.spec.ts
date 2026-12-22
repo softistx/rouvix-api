@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { ObjectId } from "mongodb";
-import { audited, firstCounters, isObjectIdText } from "./moderation.utils";
+import {
+  audited,
+  auditQuery,
+  firstCounters,
+  isObjectIdText,
+} from "./moderation.utils";
 
 describe("isObjectIdText", () => {
   test("accepts the hex of an ObjectId only", () => {
@@ -54,5 +59,16 @@ describe("firstCounters", () => {
       "suspensions",
       "upheldReports",
     ]);
+  });
+});
+
+describe("auditQuery", () => {
+  test("keeps only the filters given, `from` in and `to` out", () => {
+    const [from, to] = [new Date(1000), new Date(2000)];
+    expect(auditQuery({})).toEqual({});
+    expect(auditQuery({ actorId: "a", action: null, from, to })).toEqual({
+      actorId: "a",
+      createdAt: { $gte: from, $lt: to },
+    });
   });
 });

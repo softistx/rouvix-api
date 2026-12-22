@@ -7,6 +7,8 @@ import type { ListingsService } from "../listings";
 import {
   ModerationAccountsService,
   ModerationService,
+  type ReportSubjectsDeps,
+  ReportSubjectsService,
   ReportsService,
   SuspensionsService,
   TrustService,
@@ -30,6 +32,8 @@ export function moderationServices(
     organisations: OrganisationsService;
     safePlaces: SafePlacesService;
     notifier: ReturnType<typeof notificationsServices>["notifier"];
+    // The chat is built after moderation: asked only when a message is read.
+    messages: ReportSubjectsDeps["messages"];
   },
 ) {
   const access = janusAccess(deps.auth);
@@ -66,6 +70,15 @@ export function moderationServices(
     notifier: parts.notifier,
     verification,
   });
+  const reportSubjects = new ReportSubjectsService({
+    listings: parts.listings,
+    messages: parts.messages,
+    accounts: parts.accounts,
+    organisations: parts.organisations,
+    identity: deps.identity,
+    trust,
+    audit,
+  });
   const moderationAccounts = new ModerationAccountsService({
     accounts: parts.accounts,
     access,
@@ -74,6 +87,7 @@ export function moderationServices(
     audit,
     trust,
     reports,
+    reportSubjects,
     suspensions,
     verification,
     moderation,

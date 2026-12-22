@@ -19,8 +19,14 @@ export const auditLog = defineCollection({
     detail: z.string().max(500).nullable().default(null),
   }),
   timestamps: true,
+  // One per filter of the log's read, each already in its order (newest
+  // first): one actor's lines, one action, one record's history, one kind of
+  // record. A period alone is served by `audit_log_recent`.
   indexes: [
     { key: { createdAt: -1 }, name: "audit_log_recent" },
     { key: { actorId: 1, createdAt: -1 }, name: "audit_log_actor" },
+    { key: { action: 1, createdAt: -1 }, name: "audit_log_action" },
+    { key: { targetId: 1, createdAt: -1 }, name: "audit_log_target" },
+    { key: { targetType: 1, createdAt: -1 }, name: "audit_log_target_type" },
   ],
 });

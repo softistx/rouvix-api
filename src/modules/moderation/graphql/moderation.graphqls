@@ -36,6 +36,55 @@ type Report {
   reporterId: String
   "The account the report is about, when there is one."
   reportedId: String
+  """
+  What the report names, resolved by the `report` query alone (null in the
+  `reports` list and in the decisions' answers); null too when the target no
+  longer exists. Reading a reported message's text writes a `message.read` line
+  in the audit log, and is refused when that line cannot be written.
+  """
+  subject: ReportSubject
+}
+
+"The target of a report, as much of it as deciding the report needs."
+union ReportSubject =
+  | ReportedListing
+  | ReportedMessage
+  | ReportedAccount
+  | ReportedOrganisation
+
+"A reported listing, a removed one included."
+type ReportedListing {
+  id: ID!
+  "Null for an ID document, as the public reads it."
+  title: String
+  "The photos shown unblurred; empty for an ID document."
+  photoKeys: [ID!]! @listSize(assumedSize: 5)
+  blurredPhotoKeys: [ID!]! @listSize(assumedSize: 5)
+  status: ListingStatus!
+}
+
+"The reported message alone, never the conversation around it."
+type ReportedMessage {
+  "Empty for a message that is a photo."
+  text: String!
+  sentAt: DateTime!
+  conversationId: ID!
+}
+
+"A reported account: no e-mail, and the phone masked."
+type ReportedAccount {
+  id: ID!
+  displayName: String
+  phone: String
+  trustScore: Int!
+  suspendedAt: DateTime
+}
+
+"A reported organisation."
+type ReportedOrganisation {
+  name: String!
+  slug: String!
+  verificationStatus: VerificationStatus!
 }
 
 type ReportEdge {
@@ -108,19 +157,39 @@ type AccountConnection {
 }
 
 extend type Query {
-  "The reports in `status`, the oldest first while open. Moderators only."
+  """
+  The reports in `status`, the oldest first while open; only those on a
+  `target` when given. Moderators only.
+  """
   reports(
     status: ReportStatus = OPEN
+    target: ReportTarget
     first: Int = 20 @constraint(min: 1, max: 100)
     after: String
   ): ReportConnection!
+  """
+  One report with its `subject`. `moderation.errors.report-not-found` for an
+  unknown id, `moderation.errors.own-report` for one about the moderator or an
+  organisation they are an agent of. Moderators only.
+  """
+  report(id: ID!): Report!
   "The organisations waiting for the verified badge. Moderators only."
   verificationRequests(
     first: Int = 20 @constraint(min: 1, max: 100)
     after: String
   ): VerificationRequestConnection!
-  "The audit log, the newest first. Moderators and the platform admin only."
+  """
+  The audit log, the newest first, narrowed by every filter given. `from` is
+  included, `to` excluded; `from` after `to` is refused at `to`. Moderators and
+  the platform admin only.
+  """
   auditLog(
+    actorId: String @constraint(maxLength: 128)
+    action: String @constraint(maxLength: 64)
+    targetType: String @constraint(maxLength: 32)
+    targetId: String @constraint(maxLength: 128)
+    from: DateTime
+    to: DateTime
     first: Int = 20 @constraint(min: 1, max: 100)
     after: String
   ): AuditEntryConnection!

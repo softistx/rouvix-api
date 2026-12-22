@@ -13,6 +13,28 @@ export type ModeratorRef = { id: string };
 // The page of a queue as `{ first, after }`.
 export type PageRequest = { first: number; after: string | null | undefined };
 
+// What narrows a read of the audit log; `from` is included, `to` excluded.
+export interface AuditFilter {
+  actorId?: string | null | undefined;
+  action?: string | null | undefined;
+  targetType?: string | null | undefined;
+  targetId?: string | null | undefined;
+  from?: Date | null | undefined;
+  to?: Date | null | undefined;
+}
+
+// The store's filter of those: only what was given.
+export function auditQuery({ from, to, ...equals }: AuditFilter) {
+  const given = Object.fromEntries(
+    Object.entries(equals).filter(([, value]) => value != null),
+  );
+  const createdAt = {
+    ...(from ? { $gte: from } : {}),
+    ...(to ? { $lt: to } : {}),
+  };
+  return from || to ? { ...given, createdAt } : given;
+}
+
 // Runs a change, then notes it in the audit log: the entry is written after
 // the change stood, and its failure never undoes it (`record` logs it).
 export async function audited<T>(

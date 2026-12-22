@@ -109,6 +109,9 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     organisations: accounts.organisations,
     safePlaces,
     notifier: notifications.notifier,
+    messages: {
+      messageById: (id) => chat.conversations.messageById(id),
+    },
   });
   const chat = chatServices(mongo, rest, {
     safePlaces,

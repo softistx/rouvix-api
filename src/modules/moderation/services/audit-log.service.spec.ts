@@ -105,17 +105,45 @@ describe("list", () => {
       clock = new Date(clock.getTime() + 1000);
       await audit.append({ actorId: MOD, action, targetType: "t" });
     }
-    const first = await audit.list({ first: 2, after: null });
+    const first = await audit.list({ first: 2, after: null }, {});
     expect(first.totalCount).toBe(3);
     expect(first.edges.map((edge) => edge.node.action)).toEqual([
       "a.three",
       "a.two",
     ]);
-    const rest = await audit.list({
-      first: 2,
-      after: first.pageInfo.endCursor,
-    });
+    const rest = await audit.list(
+      { first: 2, after: first.pageInfo.endCursor },
+      {},
+    );
     expect(rest.edges.map((edge) => edge.node.action)).toEqual(["a.one"]);
+  });
+});
+
+describe("list, narrowed", () => {
+  test("counts only what the filters keep, `from` in and `to` out", async () => {
+    const start = clock.getTime();
+    for (const action of ["a.one", "a.two", "a.one"]) {
+      clock = new Date(clock.getTime() + 1000);
+      await audit.append({ actorId: MOD, action, targetType: "t" });
+    }
+    const page = { first: 1, after: null };
+    const byAction = await audit.list(page, { action: "a.one" });
+    expect(byAction.totalCount).toBe(2);
+    const period = await audit.list(page, {
+      from: new Date(start + 1000),
+      to: new Date(start + 3000),
+    });
+    expect(period.totalCount).toBe(2);
+  });
+
+  test("refuses `from` after `to` as invalid input", async () => {
+    const error = await refusal(
+      audit.list(
+        { first: 1, after: null },
+        { from: new Date(2000), to: new Date(1000) },
+      ),
+    );
+    expect(error.extensions["code"]).toBe("validation.errors.invalid-input");
   });
 });
 

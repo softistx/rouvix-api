@@ -44,6 +44,11 @@ export const reports = defineCollection({
   timestamps: true,
   indexes: [
     { key: { status: 1, createdAt: 1 }, name: "reports_queue" },
+    // The queue narrowed to one kind of target, in the queue's order.
+    {
+      key: { status: 1, target: 1, createdAt: 1 },
+      name: "reports_queue_target",
+    },
     { key: { target: 1, targetId: 1, status: 1 }, name: "reports_target" },
     // One open report per reporter and target: a second is the first.
     {

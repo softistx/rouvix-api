@@ -12,17 +12,21 @@ import {
 // queries do, so a reporter's identity stays with them.
 export const moderationResolvers: Resolvers = {
   Query: {
-    reports: async (_, { status, first, after }, ctx) => {
+    reports: async (_, { status, target, first, after }, ctx) => {
       const { viewer, reports } = await moderatorServices(ctx);
-      return reports.queue(status ?? "OPEN", { first, after }, viewer);
+      return reports.queue(status ?? "OPEN", { first, after }, viewer, target);
+    },
+    report: async (_, { id }, ctx) => {
+      const { viewer, reports } = await moderatorServices(ctx);
+      return { ...(await reports.requireFor(id, viewer)), openedBy: viewer.id };
     },
     verificationRequests: async (_, { first, after }, ctx) => {
       const { verification } = await moderatorServices(ctx);
       return verification.queue({ first, after });
     },
-    auditLog: async (_, { first, after }, ctx) => {
+    auditLog: async (_, { first, after, ...filter }, ctx) => {
       const { audit } = await moderatorServices(ctx);
-      return audit.list({ first, after });
+      return audit.list({ first, after }, filter);
     },
     moderationAccounts: async (_, { search, first, after }, ctx) => {
       const { moderationAccounts } = await moderatorServices(ctx);
@@ -114,6 +118,11 @@ export const moderationResolvers: Resolvers = {
   Report: {
     id: (report) => report._id.toHexString(),
     note: (report) => report.note,
+    // Only `report`'s own answer, past its guard, carries `openedBy`.
+    subject: (report, _, ctx) =>
+      report.openedBy
+        ? ctx.services.reportSubjects.of(report, report.openedBy)
+        : null,
   },
   VerificationRequest: {
     id: (organisation) => organisation._id.toHexString(),
