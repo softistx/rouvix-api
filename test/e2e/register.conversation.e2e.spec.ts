@@ -43,6 +43,14 @@ const QUEUES = graphql(`
     organisationQueues(slug: $slug) { waitingClaimCount }
   }
 `);
+const CLAIM_QUEUE = graphql(`
+  query RegChatClaimQueue($slug: String!, $status: RegisterStatus) {
+    registerEntries(slug: $slug, queue: WAITING_CLAIM, status: $status) {
+      totalCount
+      edges { node { id } }
+    }
+  }
+`);
 const CREATE_CLAIM = graphql(`
   mutation RegConvClaim($input: CreateClaimInput!) { createClaim(input: $input) { id } }
 `);
@@ -282,6 +290,28 @@ describe("an organisation's item claimed by a citizen", () => {
 });
 
 describe("what waits at the counter", () => {
+  test("the claim queue lists the claimed entry while it waits", async () => {
+    const { agent, slug, entryId, claimId } = await claimWaiting();
+    const other = await registerOf(kit, "mairie-yaounde", 11);
+    const queue = async (variables: {
+      slug: string;
+      status?: "STORED" | "PUBLISHED";
+    }) => {
+      const token = variables.slug === slug ? agent.token : other.agent.token;
+      const found = await kit.client(token).query(CLAIM_QUEUE, { variables });
+      expect(found.errors).toBeUndefined();
+      return found.data?.registerEntries.edges.map((edge) => edge.node.id);
+    };
+    expect(await queue({ slug })).toEqual([entryId]);
+    expect(await queue({ slug, status: "PUBLISHED" })).toEqual([entryId]);
+    expect(await queue({ slug, status: "STORED" })).toEqual([]);
+    expect(await queue({ slug: other.slug })).toEqual([]);
+    await kit
+      .client(agent.token)
+      .query(ACCEPT_CLAIM, { variables: { id: claimId } });
+    expect(await queue({ slug })).toEqual([]);
+  });
+
   test("a claim is counted while it waits, for its organisation only", async () => {
     const { agent, slug, claimId } = await claimWaiting();
     const other = await registerOf(kit, "mairie-yaounde", 11);

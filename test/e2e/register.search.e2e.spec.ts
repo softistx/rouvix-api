@@ -23,6 +23,7 @@ const SEARCH = graphql(`
     $status: RegisterStatus
     $receivedAfter: Date
     $receivedBefore: Date
+    $queue: RegisterQueue
     $first: Int
     $after: String
   ) {
@@ -33,6 +34,7 @@ const SEARCH = graphql(`
       status: $status
       receivedAfter: $receivedAfter
       receivedBefore: $receivedBefore
+      queue: $queue
       first: $first
       after: $after
     ) {
@@ -193,6 +195,38 @@ describe("organisationQueues", () => {
     expect(theirs.data?.organisationQueues.entriesDueForDestructionCount).toBe(
       0,
     );
+  });
+
+  test("a queue's list agrees with its count and combines", async () => {
+    const { agent, slug, organisation, numbers } = await shelf("mairie-douala");
+    const other = await shelf("mairie-yaounde", 11);
+    await mongo.db.registerEntries.raw.updateMany(
+      { number: { $in: [1, 2, 3] } },
+      { $set: { receivedAt: new Date("2000-01-01T00:00:00Z") } },
+    );
+    await mongo.db.registerEntries.raw.updateOne(
+      { organisationId: organisation._id, number: 2 },
+      { $set: { receivedAt: new Date("1999-05-05T00:00:00Z") } },
+    );
+    await mongo.db.registerEntries.raw.updateOne(
+      { organisationId: organisation._id, number: 3 },
+      { $set: { status: "DESTROYED" } },
+    );
+    const queue = "DUE_FOR_DESTRUCTION";
+    const counted = await kit
+      .client(agent.token)
+      .query(QUEUES, { variables: { slug } });
+    expect(counted.data?.organisationQueues.entriesDueForDestructionCount).toBe(
+      2,
+    );
+    expect(await numbers({ queue })).toEqual([2, 1]);
+    expect(await numbers({ queue, status: "STORED" })).toEqual([2, 1]);
+    expect(await numbers({ queue, status: "DESTROYED" })).toEqual([]);
+    expect(await numbers({ queue, receivedBefore: "1999-12-31" })).toEqual([2]);
+    expect(await numbers({ queue, search: "brun" })).toEqual([1]);
+    expect(await numbers({ queue: "WAITING_CLAIM" })).toEqual([]);
+    // Both registers number from 1 and were aged: each agent reads its own.
+    expect(await other.numbers({ queue })).toEqual([3, 2, 1]);
   });
 
   test("is refused to anybody but an agent", async () => {

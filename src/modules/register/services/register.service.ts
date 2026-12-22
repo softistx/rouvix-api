@@ -31,7 +31,6 @@ import {
 } from "../register.errors";
 import {
   dateIssues,
-  destructionCutoff,
   destructionDue,
   FROM,
   isPublishedEdit,
@@ -39,7 +38,13 @@ import {
   photoIssues,
   rangeIssues,
 } from "../register.rules";
-import { type EntryFilter, entriesFilter, hasSearch } from "../register.search";
+import {
+  dueForDestruction,
+  type EntryFilter,
+  entriesFilter,
+  hasSearch,
+  type RegisterQueue,
+} from "../register.search";
 import { eventOf, listingContentOf, patchOf } from "../register.utils";
 
 export type RegisterEntryDocument = ReadDocumentOf<typeof registerEntries>;
@@ -59,7 +64,7 @@ export interface RegisterDeps {
   >;
   categories: Pick<CategoriesService, "list">;
   // Read through a function: the claims are wired after the register.
-  claims: () => Pick<ClaimsService, "countWaiting">;
+  claims: () => Pick<ClaimsService, "countWaiting" | "waitingListingIds">;
   // The names the conversations show (identity port).
   directory: Pick<Directory, "profile">;
   now: Now;
@@ -126,18 +131,37 @@ export class RegisterService {
     return scoped(this.mongo.db.registerEntries, organisationId);
   }
 
+  // The entries a queue stands for, by the rules `queues` counts with.
+  private async queued(
+    organisation: OrganisationDocument,
+    queue: RegisterQueue,
+  ) {
+    if (queue === "DUE_FOR_DESTRUCTION") {
+      const delay = organisation.destructionDelayDays;
+      return dueForDestruction(this.deps.now(), delay);
+    }
+    const listingIds = await this.deps.listings.claimableIdsOfOrganisation(
+      organisation._id,
+    );
+    const waiting = await this.deps.claims().waitingListingIds(listingIds);
+    return { listingId: { $in: waiting } };
+  }
+
   async list(
-    organisationId: ObjectId,
+    organisation: OrganisationDocument,
     page: { first: number; after: string | null | undefined },
     asked: EntryFilter = {},
   ) {
-    const entries = this.of(organisationId);
+    const entries = this.of(organisation._id);
     const issues = rangeIssues(asked.receivedAfter, asked.receivedBefore);
     if (issues.length > 0) throw invalidInput(issues);
     const categories = hasSearch(asked.search)
       ? await this.deps.categories.list(true)
       : [];
-    const filter = entriesFilter(asked, categories);
+    const queued = asked.queue
+      ? await this.queued(organisation, asked.queue)
+      : undefined;
+    const filter = entriesFilter(asked, categories, queued);
     const [items, total] = await Promise.all([
       entries.paginateByCursor({
         filter,
@@ -170,17 +194,14 @@ export class RegisterService {
     const listingIds = await this.deps.listings.claimableIdsOfOrganisation(
       organisation._id,
     );
-    const cutoff = destructionCutoff(
+    const due = dueForDestruction(
       this.deps.now(),
       organisation.destructionDelayDays,
     );
     const [waitingClaimCount, entriesDueForDestructionCount] =
       await Promise.all([
         this.deps.claims().countWaiting(listingIds),
-        this.of(organisation._id).count({
-          status: { $in: [...FROM.destroy] },
-          receivedAt: { $lte: cutoff },
-        }),
+        this.of(organisation._id).count(due),
       ]);
     return { waitingClaimCount, entriesDueForDestructionCount };
   }

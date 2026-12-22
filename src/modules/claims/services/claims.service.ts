@@ -88,12 +88,25 @@ export class ClaimsService {
     });
   }
 
-  // How many claims on these listings still wait for their finder's decision.
-  countWaiting(listingIds: readonly ObjectId[]) {
-    return this.mongo.db.claims.count({
+  // The claims on these listings that still wait for their finder's decision.
+  private waitingOn(listingIds: readonly ObjectId[]) {
+    return {
       listingId: { $in: [...listingIds] },
-      status: "PENDING",
+      status: "PENDING" as const,
+    };
+  }
+
+  countWaiting(listingIds: readonly ObjectId[]) {
+    return this.mongo.db.claims.count(this.waitingOn(listingIds));
+  }
+
+  // Those of `listingIds` that have such a claim.
+  async waitingListingIds(listingIds: readonly ObjectId[]) {
+    const found = await this.mongo.db.claims.findMany({
+      filter: this.waitingOn(listingIds),
+      projection: { listingId: 1 },
     });
+    return found.map((claim) => claim.listingId);
   }
 
   // What a claim on the listing asks, for a claimant who may make one.

@@ -198,7 +198,7 @@ describe("isolation", () => {
     for (const error of errors) expect(error.extensions["code"]).toBe(code);
     expect((await register.get(orgA._id, id)).status).toBe("STORED");
     expect(
-      (await register.list(orgB._id, { first: 10, after: null })).totalCount,
+      (await register.list(orgB, { first: 10, after: null })).totalCount,
     ).toBe(0);
   });
 
@@ -443,10 +443,10 @@ describe("list", () => {
     await register.intake(viewer, org._id, intake("Objet A"));
     const two = await register.intake(viewer, org._id, intake("Objet B"));
     await register.transfer(viewer, org._id, two._id.toHexString(), "POLICE");
-    const all = await register.list(org._id, { first: 10, after: null });
+    const all = await register.list(org, { first: 10, after: null });
     expect(all.edges.map((e) => e.node.number)).toEqual([2, 1]);
     const stored = await register.list(
-      org._id,
+      org,
       { first: 10, after: null },
       { status: "STORED" },
     );
