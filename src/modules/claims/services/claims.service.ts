@@ -88,6 +88,14 @@ export class ClaimsService {
     });
   }
 
+  // How many claims on these listings still wait for their finder's decision.
+  countWaiting(listingIds: readonly ObjectId[]) {
+    return this.mongo.db.claims.count({
+      listingId: { $in: [...listingIds] },
+      status: "PENDING",
+    });
+  }
+
   // What a claim on the listing asks, for a claimant who may make one.
   requirements(listing: ListingDocument) {
     this.assertClaimable(listing);

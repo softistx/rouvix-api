@@ -120,7 +120,12 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     reports: moderation.reports,
     trust: moderation.trust,
   });
-  const register = registerServices(mongo, rest, { listings, ...chat });
+  const register = registerServices(mongo, rest, {
+    listings,
+    categories,
+    claims: () => claims,
+    ...chat,
+  });
   const claims = claimsServices(
     mongo,
     rest,

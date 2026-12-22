@@ -160,6 +160,20 @@ export class ListingsService {
     });
   }
 
+  // The ids of an organisation's found items a claim may still wait on: open,
+  // or claimed by another with the rest unanswered.
+  async claimableIdsOfOrganisation(orgId: ObjectId) {
+    const found = await this.mongo.db.listings.findMany({
+      filter: {
+        orgId,
+        kind: "FOUND",
+        status: { $in: ["OPEN", "CLAIMED"] },
+      },
+      projection: { _id: 1 },
+    });
+    return found.map((listing) => listing._id);
+  }
+
   // The found items an organisation's register holds open to the public, the
   // newest first: what its public page lists.
   async openOfOrganisation(

@@ -277,6 +277,16 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
   DESTROYED, listingId?, handedOverTo?, events[] }`. Intake, edit, publish as a `FOUND`
   listing (the org is its finder), record a handover (with the code), a transfer (ID to
   the police or its issuer) or a destruction. Every change is an event (who, when).
+  - The list is narrowed by status, category, received days (both included) and a search:
+    the first four words, in any order, each anywhere inside the title, the description,
+    who brought it, the category's name or the number, whatever the accents and case. A
+    search of punctuation alone is no search.
+  - A published entry shows its agreed handover (claimant's display name, place, time,
+    code expiry), never the code, a phone, an e-mail or an account id.
+  - `organisationQueues` counts, for agents, the claims waiting for a decision on the
+    organisation's found listings and the stored or published entries whose stay passed
+    `destructionDelayDays` (counted by date, so it may be ahead of the nightly
+    destruction proposal).
 - Public page: `organisationBySlug(slug)` with its verified badge, address, hours, map
   point and its open found listings.
 

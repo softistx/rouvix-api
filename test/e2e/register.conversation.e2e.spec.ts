@@ -29,6 +29,20 @@ const HAND_OVER = graphql(`
     }
   }
 `);
+const PENDING = graphql(`
+  query RegConvPending($slug: String!) {
+    registerEntries(slug: $slug) {
+      edges { node { number handover {
+        id status claimantName placeName placeCity codeExpiresAt
+      } } }
+    }
+  }
+`);
+const QUEUES = graphql(`
+  query RegConvQueues($slug: String!) {
+    organisationQueues(slug: $slug) { waitingClaimCount }
+  }
+`);
 const CREATE_CLAIM = graphql(`
   mutation RegConvClaim($input: CreateClaimInput!) { createClaim(input: $input) { id } }
 `);
@@ -103,7 +117,7 @@ const at = () => new Date(Date.now() + 2 * 86_400_000).toISOString();
 
 // The organisation's published item, claimed by a citizen (viewer 30) and the
 // claim accepted by the organisation's agent: the shared chat exists.
-async function claimed() {
+async function claimWaiting() {
   const org = await registerOf(kit, "mairie-douala");
   const { agent, slug } = org;
   const made = await kit
@@ -120,13 +134,20 @@ async function claimed() {
     variables: { input: { listingId, answers: ["Z"] } as never },
   });
   expect(claim.errors).toBeUndefined();
+  const claimId = claim.data?.createClaim.id as string;
+  return { ...org, entryId, claimant, claimId };
+}
+
+async function claimed() {
+  const waiting = await claimWaiting();
+  const { agent } = waiting;
   const decided = await kit.client(agent.token).query(ACCEPT_CLAIM, {
-    variables: { id: claim.data?.createClaim.id as string },
+    variables: { id: waiting.claimId },
   });
   expect(decided.errors).toBeUndefined();
-  const seen = await kit.client(org.admin.token).query(MINE);
+  const seen = await kit.client(waiting.admin.token).query(MINE);
   const conversationId = seen.data?.myConversations[0]?.id as string;
-  return { ...org, entryId, claimant, conversationId, mine: seen };
+  return { ...waiting, conversationId, mine: seen };
 }
 
 // A verified partner nearby that offers itself as a safe place; the admin of
@@ -257,5 +278,62 @@ describe("an organisation's item claimed by a citizen", () => {
     expect(
       (await kit.client(agent.token).query(MINE)).data?.myConversations,
     ).toEqual([]);
+  });
+});
+
+describe("what waits at the counter", () => {
+  test("a claim is counted while it waits, for its organisation only", async () => {
+    const { agent, slug, claimId } = await claimWaiting();
+    const other = await registerOf(kit, "mairie-yaounde", 11);
+    const count = async (token: string, of: string) =>
+      (await kit.client(token).query(QUEUES, { variables: { slug: of } })).data
+        ?.organisationQueues.waitingClaimCount;
+    expect(await count(agent.token, slug)).toBe(1);
+    expect(await count(other.agent.token, other.slug)).toBe(0);
+    await kit
+      .client(agent.token)
+      .query(ACCEPT_CLAIM, { variables: { id: claimId } });
+    expect(await count(agent.token, slug)).toBe(0);
+  });
+
+  test("an entry shows its agreed handover, then none once handed over", async () => {
+    const org = await claimed();
+    const { admin, agent, slug, entryId, claimant } = org;
+    const pending = async () => {
+      const read = await kit
+        .client(agent.token)
+        .query(PENDING, { variables: { slug } });
+      expect(read.errors).toBeUndefined();
+      return read;
+    };
+    const handoverOf = async () =>
+      (await pending()).data?.registerEntries.edges[0]?.node.handover;
+    expect(await handoverOf()).toBeNull();
+
+    const { code, handoverId } = await agreed(org);
+    const thread = await kit
+      .client(agent.token)
+      .query(THREAD, { variables: { id: org.conversationId } });
+    const read = await pending();
+    expect(read.data?.registerEntries.edges[0]?.node.handover).toMatchObject({
+      id: handoverId,
+      status: "AGREED",
+      claimantName: thread.data?.conversation.other.displayName,
+      placeCity: "Douala",
+    });
+    const raw = JSON.stringify(read);
+    for (const secret of [
+      code,
+      claimant.account.id,
+      claimant.viewer.phone,
+      claimant.viewer.email,
+    ]) {
+      if (secret) expect(raw).not.toContain(secret);
+    }
+
+    await kit.client(admin.token).query(HAND_OVER, {
+      variables: { slug, id: entryId, handoverId, code },
+    });
+    expect(await handoverOf()).toBeNull();
   });
 });

@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   dateIssues,
+  destructionCutoff,
   destructionDue,
   FROM,
   isPublishedEdit,
   photoIssues,
+  rangeIssues,
 } from "./register.rules";
 
 const today = new Date("2026-12-01T12:00:00Z");
@@ -60,5 +62,23 @@ describe("destructionDue", () => {
     expect(
       destructionDue(new Date("2026-01-01T00:00:00Z"), 90).toISOString(),
     ).toBe("2026-04-01T00:00:00.000Z");
+  });
+});
+
+describe("rangeIssues", () => {
+  test("only a range ending before it starts is refused", () => {
+    expect(rangeIssues("2026-12-02", "2026-12-01")).toEqual([
+      { path: "receivedBefore", code: "validation.errors.out-of-range" },
+    ]);
+    expect(rangeIssues("2026-12-01", "2026-12-01")).toEqual([]);
+    expect(rangeIssues(undefined, "2026-12-01")).toEqual([]);
+    expect(rangeIssues("2026-12-01", null)).toEqual([]);
+  });
+});
+
+describe("destructionCutoff", () => {
+  test("an item received at the cutoff is due exactly now", () => {
+    const cutoff = destructionCutoff(today, 30);
+    expect(destructionDue(cutoff, 30)).toEqual(today);
   });
 });
