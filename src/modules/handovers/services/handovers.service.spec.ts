@@ -13,9 +13,13 @@ const DAY = 86_400_000;
 const as = (id: string) => ({ id }) as unknown as Viewer;
 const PLACE = new ObjectId();
 
+const POINT = { type: "Point", coordinates: [9.7, 4.05] };
+let clock: Date | undefined;
 let calls: string[];
 let closeFails: boolean;
 let notified: string[];
+// One key for every service of a spec, so a code hashed by one is read by all.
+const vault = ephemeralIdVault();
 const service = () =>
   new HandoversService(mongo, {
     access: { isOrgAgent: async () => false } as never,
@@ -24,7 +28,12 @@ const service = () =>
       near: async () => [],
       find: async (id: ObjectId) =>
         id.equals(PLACE)
-          ? ({ _id: PLACE, name: "Commissariat", city: "Douala" } as never)
+          ? ({
+              _id: PLACE,
+              name: "Commissariat",
+              city: "Douala",
+              location: POINT,
+            } as never)
           : undefined,
     },
     listings: {
@@ -47,8 +56,8 @@ const service = () =>
       },
     },
     background: { run: (_name, task) => void task() },
-    vault: ephemeralIdVault(),
-    now: () => new Date(),
+    vault,
+    now: () => clock ?? new Date(),
   });
 
 const code = (promise: Promise<unknown>) =>
@@ -59,6 +68,7 @@ beforeEach(async () => {
   calls = [];
   notified = [];
   closeFails = false;
+  clock = undefined;
 });
 
 async function conversation(status: "OPEN" | "BLOCKED" = "OPEN") {

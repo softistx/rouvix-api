@@ -17,6 +17,9 @@ export const codes = defineCodes("handovers", [
   "not-confirmed",
   "review-closed",
   "already-reviewed",
+  "code-expired",
+  "code-not-issued",
+  "proposal-changed",
 ]);
 
 // The code did not match; `remaining` tries are left on this handover.
@@ -37,6 +40,18 @@ export const notAgreed = () =>
 // Accepting needs a proposal still waiting.
 export const notProposed = () =>
   fail("handovers.errors.not-proposed", { status: 409 });
+
+// The code is past its validity: the claimant asks for a new one.
+export const codeExpired = () =>
+  fail("handovers.errors.code-expired", { status: 409 });
+
+// Agreed, but the claimant has not shown a code yet.
+export const codeNotIssued = () =>
+  fail("handovers.errors.code-not-issued", { status: 409 });
+
+// The waiting proposal is no longer the time and place the one accepting saw.
+export const proposalChanged = () =>
+  fail("handovers.errors.proposal-changed", { status: 409 });
 
 // The place and time cannot change once the claimant accepted.
 export const alreadyAgreed = () =>

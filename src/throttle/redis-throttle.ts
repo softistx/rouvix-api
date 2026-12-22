@@ -63,6 +63,15 @@ export const limits = {
     per: 86_400_000,
     burst: 5,
   }),
+  // The proposals and counter-proposals one account sends: 20 an hour, 10 at
+  // once. Each one notifies the other side of the handover.
+  "proposal-write": defineRateLimit({
+    name: "proposal-write",
+    key: (p: { key: string }) => p.key,
+    limit: 20,
+    per: 3_600_000,
+    burst: 10,
+  }),
   // The organisations one account registers: 5 a day, 3 at once. Anyone may
   // register one, so the day bounds the squatting of names and slugs.
   "organisation-write": defineRateLimit({
@@ -100,6 +109,7 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "message-write",
   "report-write",
   "handover-write",
+  "proposal-write",
   "organisation-write",
   "verification-write",
   "receipt-check",
@@ -160,6 +170,7 @@ export function boundCounters(
     "message-write": bindRateLimit(client, limits["message-write"]),
     "report-write": bindRateLimit(client, limits["report-write"]),
     "handover-write": bindRateLimit(client, limits["handover-write"]),
+    "proposal-write": bindRateLimit(client, limits["proposal-write"]),
     "organisation-write": bindRateLimit(client, limits["organisation-write"]),
     "verification-write": bindRateLimit(client, limits["verification-write"]),
     "receipt-check": bindRateLimit(client, limits["receipt-check"]),

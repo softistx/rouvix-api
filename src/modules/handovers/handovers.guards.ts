@@ -12,3 +12,14 @@ export async function throttleCodeReissue(
   const verdict = await ctx.throttle.take("handover-write", accountId);
   if (!verdict.allowed) throw tooMany(verdict.retryAfter);
 }
+
+// What `proposeHandover` and `counterHandover` call after their participant
+// guard: both tell the other side, so they share one `proposal-write` budget
+// (fails closed). A spent one is `throttle.errors.too-many` (429).
+export async function throttleProposal(
+  ctx: Pick<Context, "throttle">,
+  accountId: string,
+) {
+  const verdict = await ctx.throttle.take("proposal-write", accountId);
+  if (!verdict.allowed) throw tooMany(verdict.retryAfter);
+}

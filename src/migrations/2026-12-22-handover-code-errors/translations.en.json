@@ -1,0 +1,5 @@
+{
+  "handovers.errors.code-expired": "This handover code has expired. The owner must ask for a new one.",
+  "handovers.errors.code-not-issued": "The owner has not shown their handover code yet.",
+  "handovers.errors.proposal-changed": "The proposed meeting has changed. Check it before accepting."
+}

@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { ObjectId } from "mongodb";
 import {
   badgeEarned,
+  codeExpiry,
+  isCodeExpired,
   isCodeShaped,
+  isSameProposal,
   MAX_AHEAD_DAYS,
   proposalIssues,
   REVIEW_DAYS,
@@ -11,6 +15,25 @@ import {
 
 const NOW = new Date("2026-12-04T12:00:00Z");
 const DAY = 86_400_000;
+
+describe("the code's validity", () => {
+  const now = new Date("2026-03-01T10:00:00Z");
+  const later = new Date("2026-03-03T10:00:00Z");
+
+  test("counts 24 h from the meeting, or from now when it is past", () => {
+    expect(codeExpiry(later, now)).toEqual(new Date("2026-03-04T10:00:00Z"));
+    expect(codeExpiry(new Date("2026-02-01T10:00:00Z"), now)).toEqual(
+      new Date("2026-03-02T10:00:00Z"),
+    );
+  });
+
+  test("the last instant still confirms; no expiry never expires", () => {
+    expect(isCodeExpired(later, later)).toBe(false);
+    expect(isCodeExpired(later, new Date(later.getTime() + 1))).toBe(true);
+    expect(isCodeExpired(null, later)).toBe(false);
+    expect(isCodeExpired(undefined, later)).toBe(false);
+  });
+});
 
 describe("isCodeShaped", () => {
   test.each(["123456", "000000"])("%s is a code", (code) => {
@@ -78,5 +101,21 @@ describe("badgeEarned", () => {
     [0, [], false],
   ] as const)("%d handovers, stars %j: %s", (done, stars, expected) => {
     expect(badgeEarned(done, stars)).toBe(expected);
+  });
+});
+
+describe("isSameProposal", () => {
+  const place = new ObjectId();
+  const at = new Date("2026-03-01T10:00:00Z");
+  const current = { at, safePlaceId: place };
+
+  test("the same time and place only", () => {
+    const same = new ObjectId(place.toHexString());
+    expect(isSameProposal(current, new Date(at), same)).toBe(true);
+    expect(isSameProposal(current, new Date(at.getTime() + 1), same)).toBe(
+      false,
+    );
+    expect(isSameProposal(current, at, new ObjectId())).toBe(false);
+    expect(isSameProposal(current, at, undefined)).toBe(false);
   });
 });
