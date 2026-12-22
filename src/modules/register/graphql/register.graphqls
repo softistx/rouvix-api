@@ -40,6 +40,36 @@ type RegisterStorage {
 }
 
 """
+The handover agreed on a published entry, waiting for its owner to come with the
+code. The code itself is never readable.
+"""
+type RegisterHandover {
+  "Passed to `handOverRegisterEntry` as `handoverId`."
+  id: ID!
+  "Always `AGREED`: a proposal nobody accepted is not shown."
+  status: HandoverStatus!
+  "The claimant's name, as the entry's conversation shows it."
+  claimantName: String!
+  placeName: String!
+  placeCity: String!
+  at: DateTime!
+  "Until when the claimant's current code confirms; null while no code was issued."
+  codeExpiresAt: DateTime
+}
+
+"What waits for an organisation's agents."
+type OrganisationQueues {
+  "Claims on the organisation's listings that wait for its decision."
+  waitingClaimCount: Int!
+  """
+  Stored or published entries received at least the organisation's destruction
+  delay ago: those `destroyRegisterEntry` accepts now. Counted by date, so it
+  may be ahead of `destructionProposedAt`, which a nightly job writes.
+  """
+  entriesDueForDestructionCount: Int!
+}
+
+"""
 An item an organisation received, numbered in its register. Private to the
 organisation's agents: no other organisation, and no visitor, reads it.
 """
@@ -64,6 +94,8 @@ type RegisterEntry {
   "When the item passed the organisation's destruction delay and was proposed for destruction; null before. Only a proposal: an agent destroys it."
   destructionProposedAt: DateTime
   events: [RegisterEvent!]! @listSize(assumedSize: 50)
+  "The handover to carry out at the counter; null when none is agreed."
+  handover: RegisterHandover
   "Passed back to `updateRegisterEntry` to lock the write."
   version: Int!
 }
@@ -122,7 +154,15 @@ input RegisterPublishInput {
 
 extend type Query {
   """
-  The register of an organisation, newest entry first, one status when given.
+  The register of an organisation, newest entry first, narrowed by every
+  argument given (`totalCount` counts what they leave).
+  `search` ignores accents and case; its first four words must all be found, in
+  any order, anywhere in the title, `receivedFrom`, the description, the
+  category's label (any language) or, for digits, the entry's number. A blank
+  search, punctuation only included, narrows nothing.
+  `receivedAfter` and `receivedBefore` are days (UTC, like the register's other
+  `Date`s), both included; a range ending before it starts is
+  `validation.errors.invalid-input`.
   Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
   `organisations.errors.organisation-not-found` for an unknown slug and for an
   organisation the viewer is no member of alike.
@@ -130,9 +170,18 @@ extend type Query {
   registerEntries(
     slug: String! @constraint(minLength: 2, maxLength: 63)
     status: RegisterStatus
+    search: String @constraint(maxLength: 100)
+    categoryKey: String
+      @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
+    receivedAfter: Date
+    receivedBefore: Date
     first: Int = 20 @constraint(min: 1, max: 100)
     after: String
   ): RegisterEntryConnection!
+  "The counts of what waits for the agents. The refusals of `registerEntries`."
+  organisationQueues(
+    slug: String! @constraint(minLength: 2, maxLength: 63)
+  ): OrganisationQueues!
   """
   One entry of the register. The refusals of `registerEntries`, and 404
   `register.errors.entry-not-found` for an unknown id and for another

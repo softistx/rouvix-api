@@ -1,4 +1,5 @@
 import type { Resolvers } from "@/generated/graphql/resolvers";
+import { anonymousName } from "@/modules/conversations";
 import { dateString } from "@/modules/listings";
 import { audited } from "@/modules/moderation";
 import { agent } from "./support";
@@ -10,11 +11,31 @@ export const registerResolvers: Resolvers = {
     id: (entry) => entry._id.toHexString(),
     listingId: (entry) => entry.listingId?.toHexString() ?? null,
     foundAt: (entry) => dateString(entry.foundAt),
+    // Reached only through the register's operations, each guarded. The fields
+    // are listed one by one: nothing of the code leaves with them.
+    handover: async (entry, _, ctx) => {
+      const pending = await ctx.services.register.pendingHandover(entry);
+      if (!pending) return null;
+      const { handover, claimantName } = pending;
+      return {
+        id: handover._id.toHexString(),
+        status: handover.status,
+        claimantName: claimantName ?? anonymousName(ctx.viewer?.locale ?? "fr"),
+        placeName: handover.placeName,
+        placeCity: handover.placeCity,
+        at: handover.at,
+        codeExpiresAt: handover.codeExpiresAt ?? null,
+      };
+    },
   },
   Query: {
-    registerEntries: async (_, { slug, status, first, after }, ctx) => {
+    registerEntries: async (_, { slug, first, after, ...asked }, ctx) => {
       const { organisation, register } = await agent(ctx, slug);
-      return register.list(organisation._id, { first, after }, status);
+      return register.list(organisation._id, { first, after }, asked);
+    },
+    organisationQueues: async (_, { slug }, ctx) => {
+      const { organisation, register } = await agent(ctx, slug);
+      return register.queues(organisation);
     },
     registerEntry: async (_, { slug, id }, ctx) => {
       const { organisation, register } = await agent(ctx, slug);

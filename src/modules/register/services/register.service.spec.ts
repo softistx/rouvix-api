@@ -448,7 +448,7 @@ describe("list", () => {
     const stored = await register.list(
       org._id,
       { first: 10, after: null },
-      "STORED",
+      { status: "STORED" },
     );
     expect(stored.totalCount).toBe(1);
   });

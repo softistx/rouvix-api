@@ -80,3 +80,21 @@ describe("what the register keeps from the public", () => {
     }
   });
 });
+
+describe("the pending handover of an entry", () => {
+  test("is reached through an entry alone and carries no code", () => {
+    expect(fieldsReturning("RegisterHandover")).toEqual([
+      "RegisterEntry.handover",
+    ]);
+    const type = schema.getType("RegisterHandover") as GraphQLObjectType;
+    expect(Object.keys(type.getFields()).sort()).toEqual([
+      "at",
+      "claimantName",
+      "codeExpiresAt",
+      "id",
+      "placeCity",
+      "placeName",
+      "status",
+    ]);
+  });
+});

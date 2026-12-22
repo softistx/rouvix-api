@@ -3,6 +3,9 @@ import { isObjectIdString } from "@softistx/mongo";
 import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
+import type { ClaimsService } from "@/modules/claims";
+import type { CategoriesService } from "@/modules/config";
+import type { Directory } from "@/modules/conversations";
 import type { HandoverDocument, HandoversService } from "@/modules/handovers";
 import type { ListingContent, ListingsService } from "@/modules/listings";
 import { dayOfString, PHOTO_KIND } from "@/modules/listings";
@@ -17,6 +20,7 @@ import type {
   registerEntries,
   TransferTarget,
 } from "../models";
+import { claimantNameLoader } from "../register.data-loader";
 import {
   entryNotFound,
   handoverNotFound,
@@ -27,12 +31,15 @@ import {
 } from "../register.errors";
 import {
   dateIssues,
+  destructionCutoff,
   destructionDue,
   FROM,
   isPublishedEdit,
   MAX_OPEN_UNVERIFIED,
   photoIssues,
+  rangeIssues,
 } from "../register.rules";
+import { type EntryFilter, entriesFilter, hasSearch } from "../register.search";
 import { eventOf, listingContentOf, patchOf } from "../register.utils";
 
 export type RegisterEntryDocument = ReadDocumentOf<typeof registerEntries>;
@@ -40,9 +47,21 @@ export type RegisterEntryDocument = ReadDocumentOf<typeof registerEntries>;
 export interface RegisterDeps {
   listings: Pick<
     ListingsService,
-    "declare" | "close" | "upload" | "countOpenOfOrganisation"
+    | "declare"
+    | "close"
+    | "upload"
+    | "countOpenOfOrganisation"
+    | "claimableIdsOfOrganisation"
   >;
-  handovers: Pick<HandoversService, "find" | "confirm" | "openOfListing">;
+  handovers: Pick<
+    HandoversService,
+    "find" | "confirm" | "openOfListing" | "agreedOfListing"
+  >;
+  categories: Pick<CategoriesService, "list">;
+  // Read through a function: the claims are wired after the register.
+  claims: () => Pick<ClaimsService, "countWaiting">;
+  // The names the conversations show (identity port).
+  directory: Pick<Directory, "profile">;
   now: Now;
 }
 
@@ -88,10 +107,14 @@ const ATTEMPTS = 5;
 // acting at once leave one winner and one `invalid-status`. Who may use it is
 // the resolver's guard (an agent of the organisation).
 export class RegisterService {
+  private readonly names: ReturnType<typeof claimantNameLoader>;
+
   constructor(
     private readonly mongo: AppMongo,
     private readonly deps: RegisterDeps,
-  ) {}
+  ) {
+    this.names = claimantNameLoader(deps.directory);
+  }
 
   // The register as `viewer` writes it (stamps `createdBy`/`updatedBy`), still
   // through the organisation's scope.
@@ -106,10 +129,15 @@ export class RegisterService {
   async list(
     organisationId: ObjectId,
     page: { first: number; after: string | null | undefined },
-    status?: RegisterStatus | null,
+    asked: EntryFilter = {},
   ) {
     const entries = this.of(organisationId);
-    const filter = status ? { status } : {};
+    const issues = rangeIssues(asked.receivedAfter, asked.receivedBefore);
+    if (issues.length > 0) throw invalidInput(issues);
+    const categories = hasSearch(asked.search)
+      ? await this.deps.categories.list(true)
+      : [];
+    const filter = entriesFilter(asked, categories);
     const [items, total] = await Promise.all([
       entries.paginateByCursor({
         filter,
@@ -121,6 +149,40 @@ export class RegisterService {
       entries.count(filter),
     ]);
     return toConnection(page.after, items, total);
+  }
+
+  // The handover agreed on a published entry, with the name its conversation
+  // shows: what an agent needs to hand the item over. `null` when none.
+  async pendingHandover(entry: RegisterEntryDocument) {
+    if (entry.status !== "PUBLISHED" || !entry.listingId) return null;
+    const handover = await this.deps.handovers.agreedOfListing(
+      entry.organisationId,
+      entry.listingId,
+    );
+    if (!handover) return null;
+    const claimantName = await this.names.load(handover.claimantId);
+    return { handover, claimantName };
+  }
+
+  // What waits for the organisation's agents. "Due" is the rule `destroy`
+  // applies, read by date: the nightly mark lags it by up to a day.
+  async queues(organisation: OrganisationDocument) {
+    const listingIds = await this.deps.listings.claimableIdsOfOrganisation(
+      organisation._id,
+    );
+    const cutoff = destructionCutoff(
+      this.deps.now(),
+      organisation.destructionDelayDays,
+    );
+    const [waitingClaimCount, entriesDueForDestructionCount] =
+      await Promise.all([
+        this.deps.claims().countWaiting(listingIds),
+        this.of(organisation._id).count({
+          status: { $in: [...FROM.destroy] },
+          receivedAt: { $lte: cutoff },
+        }),
+      ]);
+    return { waitingClaimCount, entriesDueForDestructionCount };
   }
 
   async get(organisationId: ObjectId, id: string) {

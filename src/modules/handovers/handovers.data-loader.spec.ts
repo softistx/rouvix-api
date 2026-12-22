@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { ObjectId } from "mongodb";
 import { mongo } from "@/config/db";
 import { clearDatabase } from "~/db";
-import { safePlacePointLoader } from "./handovers.data-loader";
+import {
+  agreedHandoverLoader,
+  safePlacePointLoader,
+} from "./handovers.data-loader";
 
 beforeEach(() => clearDatabase());
 
@@ -31,5 +34,42 @@ describe("safePlacePointLoader", () => {
       ),
     );
     expect(found).toEqual([null, point, null]);
+  });
+});
+
+const agreed = (orgId: ObjectId, listingId: ObjectId, status = "AGREED") =>
+  mongo.db.handovers.create({
+    conversationId: new ObjectId(),
+    listingId,
+    claimId: new ObjectId(),
+    finderId: Bun.randomUUIDv7(),
+    claimantId: Bun.randomUUIDv7(),
+    orgId,
+    status: status as "AGREED",
+    safePlaceId: new ObjectId(),
+    placeName: "Commissariat",
+    placeCity: "Douala",
+    at: new Date(),
+    agreedAt: new Date(),
+  });
+
+describe("agreedHandoverLoader", () => {
+  test("one query answers a page, agreed and own handovers only", async () => {
+    const [org, other, one, two, three] = [1, 2, 3, 4, 5].map(
+      () => new ObjectId(),
+    ) as [ObjectId, ObjectId, ObjectId, ObjectId, ObjectId];
+    const mine = await agreed(org, one);
+    await agreed(org, two, "PROPOSED");
+    await agreed(other, three);
+    const reads = spyOn(mongo.db.handovers, "findMany");
+    const loader = agreedHandoverLoader(mongo);
+    const found = await Promise.all(
+      [one, two, three].map((listing) =>
+        loader.load(`${org.toHexString()}:${listing.toHexString()}`),
+      ),
+    );
+    expect(found.map((h) => h?._id ?? null)).toEqual([mine._id, null, null]);
+    expect(reads).toHaveBeenCalledTimes(1);
+    reads.mockRestore();
   });
 });

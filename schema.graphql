@@ -1701,6 +1701,18 @@ type OrganisationMembership {
   role: OrganisationRole!
 }
 
+"""What waits for an organisation's agents."""
+type OrganisationQueues {
+  """
+  Stored or published entries received at least the organisation's destruction
+  delay ago: those `destroyRegisterEntry` accepts now. Counted by date, so it
+  may be ahead of `destructionProposedAt`, which a nightly job writes.
+  """
+  entriesDueForDestructionCount: Int!
+  """Claims on the organisation's listings that wait for its decision."""
+  waitingClaimCount: Int!
+}
+
 """The role of a member inside one organisation."""
 enum OrganisationRole {
   """An agent's rights, plus members, the public page and settings."""
@@ -2049,18 +2061,30 @@ type Query {
   """
   organisationMembers(after: String, first: Int = 20 @constraint(min: 1, max: 100), slug: String! @constraint(minLength: 2, maxLength: 63)): MemberConnection!
   """
+  The counts of what waits for the agents. The refusals of `registerEntries`.
+  """
+  organisationQueues(slug: String! @constraint(minLength: 2, maxLength: 63)): OrganisationQueues!
+  """
   The poster of an open or claimed listing. Public: anybody may read what the
   public page shows; any other listing is `listings.errors.listing-not-found`
   (404).
   """
   posterData(listingId: ID!): PosterData!
   """
-  The register of an organisation, newest entry first, one status when given.
+  The register of an organisation, newest entry first, narrowed by every
+  argument given (`totalCount` counts what they leave).
+  `search` ignores accents and case; its first four words must all be found, in
+  any order, anywhere in the title, `receivedFrom`, the description, the
+  category's label (any language) or, for digits, the entry's number. A blank
+  search, punctuation only included, narrows nothing.
+  `receivedAfter` and `receivedBefore` are days (UTC, like the register's other
+  `Date`s), both included; a range ending before it starts is
+  `validation.errors.invalid-input`.
   Needs an agent of it: 401, 403 `accounts.errors.suspended`, and 404
   `organisations.errors.organisation-not-found` for an unknown slug and for an
   organisation the viewer is no member of alike.
   """
-  registerEntries(after: String, first: Int = 20 @constraint(min: 1, max: 100), slug: String! @constraint(minLength: 2, maxLength: 63), status: RegisterStatus): RegisterEntryConnection!
+  registerEntries(after: String, categoryKey: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$"), first: Int = 20 @constraint(min: 1, max: 100), receivedAfter: Date, receivedBefore: Date, search: String @constraint(maxLength: 100), slug: String! @constraint(minLength: 2, maxLength: 63), status: RegisterStatus): RegisterEntryConnection!
   """
   One entry of the register. The refusals of `registerEntries`, and 404
   `register.errors.entry-not-found` for an unknown id and for another
@@ -2172,6 +2196,8 @@ type RegisterEntry {
   events: [RegisterEvent!]! @listSize(assumedSize: 50)
   """The day it was found."""
   foundAt: Date!
+  """The handover to carry out at the counter; null when none is agreed."""
+  handover: RegisterHandover
   id: ID!
   """The FOUND listing the entry was published as."""
   listingId: ID
@@ -2215,6 +2241,26 @@ enum RegisterEventType {
   PUBLISHED
   RECEIVED
   TRANSFERRED
+}
+
+"""
+The handover agreed on a published entry, waiting for its owner to come with the
+code. The code itself is never readable.
+"""
+type RegisterHandover {
+  at: DateTime!
+  """The claimant's name, as the entry's conversation shows it."""
+  claimantName: String!
+  """
+  Until when the claimant's current code confirms; null while no code was issued.
+  """
+  codeExpiresAt: DateTime
+  """Passed to `handOverRegisterEntry` as `handoverId`."""
+  id: ID!
+  placeCity: String!
+  placeName: String!
+  """Always `AGREED`: a proposal nobody accepted is not shown."""
+  status: HandoverStatus!
 }
 
 """What an agent states when an item is received."""

@@ -13,7 +13,10 @@ import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
 import { sameHash } from "@/shared/same-hash";
 import type { IdVault } from "@/vault";
-import { safePlacePointLoader } from "../handovers.data-loader";
+import {
+  agreedHandoverLoader,
+  safePlacePointLoader,
+} from "../handovers.data-loader";
 import {
   alreadyAgreed,
   codeAttempts,
@@ -84,6 +87,7 @@ export interface HandoversDeps {
 export class HandoversService {
   private readonly limits: HandoverLimits;
   private readonly placePoints: ReturnType<typeof safePlacePointLoader>;
+  private readonly agreed: ReturnType<typeof agreedHandoverLoader>;
 
   constructor(
     private readonly mongo: AppMongo,
@@ -91,10 +95,18 @@ export class HandoversService {
   ) {
     this.limits = new HandoverLimits(mongo, deps.now);
     this.placePoints = safePlacePointLoader(mongo);
+    this.agreed = agreedHandoverLoader(mongo);
   }
 
   // The handover of a listing that is agreed or confirmed: the one the
   // register must not let an entry be transferred or destroyed under.
+  // The agreed handover of an organisation's listing, batched for a page.
+  agreedOfListing(orgId: ObjectId, listingId: ObjectId) {
+    return this.agreed.load(
+      `${orgId.toHexString()}:${listingId.toHexString()}`,
+    );
+  }
+
   openOfListing(listingId: ObjectId) {
     return this.mongo.db.handovers.findFirst({
       listingId,

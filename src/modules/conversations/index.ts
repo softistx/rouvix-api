@@ -14,6 +14,7 @@ export {
   conversationKinds,
 } from "./conversations.media";
 export { LOW_TRUST } from "./conversations.rules";
+export { anonymousName } from "./conversations.texts";
 export type { Side } from "./conversations.utils";
 export { conversationResolvers as conversations } from "./resolvers";
 export {

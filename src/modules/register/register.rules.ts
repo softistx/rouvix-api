@@ -73,6 +73,21 @@ export function photoIssues(
 export const isPublishedEdit = (changed: readonly string[]) =>
   changed.every((key) => (PUBLISHED_EDITS as readonly string[]).includes(key));
 
+// A range of days that ends before it starts.
+export function rangeIssues(
+  after: string | null | undefined,
+  before: string | null | undefined,
+): FieldIssue[] {
+  return after && before && before < after
+    ? [{ path: "receivedBefore", code: "validation.errors.out-of-range" }]
+    : [];
+}
+
+// The latest reception whose item may be destroyed at `now`: what
+// `destructionDue` says, read the other way, for a query.
+export const destructionCutoff = (now: Date, delayDays: number) =>
+  new Date(now.getTime() - delayDays * DAY_MS);
+
 // The day a stored item may be destroyed: its reception plus the organisation's
 // delay.
 export const destructionDue = (receivedAt: Date, delayDays: number) =>
