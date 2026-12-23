@@ -14,7 +14,11 @@ export function retentionOf(kit: AuthApp, me: Me) {
   const system = mongo.as(SYSTEM_ACTOR);
   const retention = retentionServices(
     system,
-    { now: () => new Date(kit.clock.now()), media: kit.storage.bucket },
+    {
+      now: () => new Date(kit.clock.now()),
+      media: kit.storage.bucket,
+      embedder: kit.ollama.embedder,
+    },
     me.services,
     (line) => lines.push(line),
   );

@@ -72,4 +72,29 @@ describe("the listings' embeddings", () => {
     const found = await store.of([a._id, b._id, c._id], "nomic-embed-text");
     expect([...found.keys()]).toEqual([a._id.toHexString()]);
   });
+
+  test("lists the open listings with no current vector, page by page past those with nothing to embed", async () => {
+    const me = await listingsAs(kit, 1, { embedder: noEmbedder });
+    const nothing = await publishFound(me, { title: "Rien à lire" });
+    const current = await publishFound(me);
+    const former = await publishFound(me);
+    const missing = await publishFound(me);
+    const closed = await publishFound(me);
+    await kit.auth.background.settled();
+    await mongo.db.listings.raw.updateOne(
+      { _id: closed._id },
+      { $set: { status: "CLOSED" } },
+    );
+    const store = new ListingEmbeddings(mongo);
+    const made = embedding();
+    await store.store(current._id.toHexString(), current.version, made);
+    await store.store(former._id.toHexString(), former.version, {
+      ...made,
+      textHash: "b".repeat(64),
+    });
+    const hashFor = ({ title }: { title: string }) =>
+      title === nothing.title ? null : made.textHash;
+    const ids = await Array.fromAsync(store.pending(made.model, hashFor, 1));
+    expect(ids).toEqual([former, missing].map((l) => l._id.toHexString()));
+  });
 });

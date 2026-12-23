@@ -1,10 +1,15 @@
+import type { EmbeddingSweep } from "@/modules/ai";
 import type { ClaimsRetention } from "@/modules/claims";
 import type { ConversationsRetention } from "@/modules/conversations";
 import type { HandoversRetention } from "@/modules/handovers";
 import type { ListingRetention } from "@/modules/listings";
 import type { TrustService } from "@/modules/moderation";
 import type { RegisterRetention } from "@/modules/register";
-import { type RetentionJob, TRUST_BATCH } from "../retention.rules";
+import {
+  EMBEDDING_BATCH,
+  type RetentionJob,
+  TRUST_BATCH,
+} from "../retention.rules";
 
 export interface RetentionSweeps {
   listings: Pick<
@@ -16,6 +21,7 @@ export interface RetentionSweeps {
   register: Pick<RegisterRetention, "proposeDestructions">;
   conversations: Pick<ConversationsRetention, "purge">;
   trust: Pick<TrustService, "refreshStale">;
+  embeddings: Pick<EmbeddingSweep, "sweep">;
   log: (line: string) => void;
 }
 
@@ -40,8 +46,9 @@ export class RetentionService {
   }
 
   private dispatch(job: RetentionJob): Promise<number> {
-    const { listings, claims, handovers, register, conversations, trust } =
+    const { listings, claims, handovers, register, conversations } =
       this.sweeps;
+    const { trust, embeddings } = this.sweeps;
     switch (job) {
       case "expiry-reminder":
         return listings.remind();
@@ -63,6 +70,8 @@ export class RetentionService {
         return handovers.settleConfirmed();
       case "trust":
         return trust.refreshStale(TRUST_BATCH);
+      case "embeddings":
+        return embeddings.sweep(EMBEDDING_BATCH);
     }
   }
 }

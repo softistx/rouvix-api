@@ -13,12 +13,12 @@ describe("retentionQueue", () => {
     }
   });
 
-  test("the crash-recovery jobs run on an interval, the rest nightly in the app's zone", () => {
+  test("the crash-recovery jobs run on an interval, the rest on a cron in the app's zone", () => {
     expect(SCHEDULES.accepts).toEqual({ every: "5m" });
     expect(SCHEDULES.settle).toEqual({ every: "10m" });
-    const nightly = retentionQueue.schedules.filter((s) => s.kind === "cron");
-    expect(nightly.length).toBe(8);
-    for (const schedule of nightly) {
+    const crons = retentionQueue.schedules.filter((s) => s.kind === "cron");
+    expect(crons.length).toBe(9);
+    for (const schedule of crons) {
       expect(schedule.timezone).toBe(TIME_ZONE);
     }
   });

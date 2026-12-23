@@ -25,6 +25,9 @@
 // hour) and fails closed: each one mails an address the caller chose.
 // `receipt-check` counts the public checks of a loss receipt's token (per
 // client address) and fails closed: nobody may try tokens at scale.
+// `suggestion-write` counts the photo suggestions an account asks for (per
+// account, a day) and fails closed: each one is a paid call out of the day's
+// cap that all accounts share.
 export type ThrottleScope =
   | "visitor-read"
   | "alert-write"
@@ -36,7 +39,8 @@ export type ThrottleScope =
   | "organisation-write"
   | "verification-write"
   | "invitation-write"
-  | "receipt-check";
+  | "receipt-check"
+  | "suggestion-write";
 
 export interface ThrottleVerdict {
   allowed: boolean;

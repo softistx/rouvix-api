@@ -16,6 +16,7 @@ const everyScope = (consume: (...args: unknown[]) => Promise<never>) => ({
   "verification-write": { consume },
   "invitation-write": { consume },
   "receipt-check": { consume },
+  "suggestion-write": { consume },
 });
 
 const verdictOf = (
@@ -152,6 +153,11 @@ describe("the write limits", () => {
       per: 3_600_000,
       burst: 10,
     });
+    expect(limits["suggestion-write"]).toMatchObject({
+      limit: 20,
+      per: 86_400_000,
+      burst: 5,
+    });
     expect(limits["receipt-check"]).toMatchObject({
       limit: 30,
       per: 900_000,
@@ -171,6 +177,7 @@ describe("the write limits", () => {
       "verification-write",
       "invitation-write",
       "receipt-check",
+      "suggestion-write",
     ] as const) {
       for (const error of [
         new GuardError("TIMEOUT", scope, "no answer"),

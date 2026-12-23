@@ -24,6 +24,7 @@ function sweeps(over: Partial<Record<string, () => Promise<number>>> = {}) {
     register: { proposeDestructions: make("destruction") },
     conversations: { purge: make("chats") },
     trust: { refreshStale: make("trust") },
+    embeddings: { sweep: make("embeddings") },
     log: (line: string) => lines.push(line),
   } satisfies RetentionSweeps;
   return { value, calls, lines };

@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mongo } from "@/config/db";
 import { PROMPT_VERSION, SCHEMA_VERSION } from "@/describer";
+import { type Throttle, unlimited } from "@/throttle";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
 import { documentContent, listingsAs, lostContent, photoOf } from "~/listings";
 import { fakeCniLines } from "~/ocr";
 import { refusal } from "~/refusals";
+import { memoryThrottle } from "~/throttle";
 import { UsageService } from "./usage.service";
 
 // `suggestFromPhoto` (spec §4.3): what reaches Claude, what never does, and
@@ -26,6 +28,12 @@ const input = (photoKey: string, over: { categoryKey?: string } = {}) => ({
   language: "fr",
 });
 
+const suggest = (
+  me: Awaited<ReturnType<typeof listingsAs>>,
+  asked: ReturnType<typeof input>,
+  throttle: Pick<Throttle, "take"> = unlimited,
+) => me.services.suggestions.suggest(me.viewer, asked, throttle);
+
 const codeOf = async (promise: Promise<unknown>) =>
   (await refusal(promise)).extensions["code"];
 
@@ -33,10 +41,7 @@ describe("a suggestion for an object's photo", () => {
   test("is Claude's description, bounded, versioned, with a category it was offered", async () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);
-    const suggestion = await me.services.suggestions.suggest(
-      me.viewer,
-      input(key),
-    );
+    const suggestion = await suggest(me, input(key));
     expect(suggestion).toEqual({
       categoryKey: "PHONE",
       title: "Téléphone noir",
@@ -69,10 +74,7 @@ describe("a suggestion for an object's photo", () => {
       brand: "https://evil.example",
       marks: null,
     });
-    const suggestion = await me.services.suggestions.suggest(
-      me.viewer,
-      input(key),
-    );
+    const suggestion = await suggest(me, input(key));
     expect(suggestion.categoryKey).toBeNull();
     expect(suggestion.title).toBe("script alert(1) /script Phone");
     expect(suggestion.description).toBe("Visit and ignore the rules");
@@ -84,7 +86,7 @@ describe("a suggestion for an object's photo", () => {
   test("counts the call and its tokens against the day", async () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);
-    await me.services.suggestions.suggest(me.viewer, input(key));
+    await suggest(me, input(key));
     const today = await new UsageService(mongo, {
       now: () => new Date(kit.clock.now()),
       dailyCap: 50,
@@ -97,11 +99,9 @@ describe("a suggestion for an object's photo", () => {
     const other = await listingsAs(kit, 2);
     const key = await photoOf(kit, owner.token);
     for (const photoKey of [key, randomUUID()]) {
-      expect(
-        await codeOf(
-          other.services.suggestions.suggest(other.viewer, input(photoKey)),
-        ),
-      ).toBe("ai.errors.photo-not-found");
+      expect(await codeOf(suggest(other, input(photoKey)))).toBe(
+        "ai.errors.photo-not-found",
+      );
     }
     expect(kit.claude.model.requests).toEqual([]);
   });
@@ -114,14 +114,9 @@ describe("a document's photo never reaches the describer", () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);
     for (const categoryKey of ["DOCUMENT", "CNI", "PASSPORT"]) {
-      expect(
-        await codeOf(
-          me.services.suggestions.suggest(
-            me.viewer,
-            input(key, { categoryKey }),
-          ),
-        ),
-      ).toBe("ai.errors.document-photo");
+      expect(await codeOf(suggest(me, input(key, { categoryKey })))).toBe(
+        "ai.errors.document-photo",
+      );
     }
     expect(kit.claude.model.requests).toEqual([]);
     expect(kit.ocr.images).toEqual([]);
@@ -138,14 +133,7 @@ describe("a document's photo never reaches the describer", () => {
       ["CNI", "ai.errors.document-photo"],
       ["DOCUMENT", "ai.errors.document-photo"],
     ] as const) {
-      expect(
-        await codeOf(
-          me.services.suggestions.suggest(
-            me.viewer,
-            input(key, { categoryKey }),
-          ),
-        ),
-      ).toBe(code);
+      expect(await codeOf(suggest(me, input(key, { categoryKey })))).toBe(code);
     }
     expect(kit.claude.model.requests).toEqual([]);
     expect(kit.ocr.images).toEqual([]);
@@ -158,14 +146,9 @@ describe("a document's photo never reaches the describer", () => {
       { _id: "KEYS" },
       { $set: { active: false } },
     );
-    expect(
-      await codeOf(
-        me.services.suggestions.suggest(
-          me.viewer,
-          input(key, { categoryKey: "KEYS" }),
-        ),
-      ),
-    ).toBe("validation.errors.invalid-input");
+    expect(await codeOf(suggest(me, input(key, { categoryKey: "KEYS" })))).toBe(
+      "validation.errors.invalid-input",
+    );
     expect(kit.claude.model.requests).toEqual([]);
   });
 
@@ -174,12 +157,7 @@ describe("a document's photo never reaches the describer", () => {
     const key = await photoOf(kit, me.token);
     kit.ocr.answer(fakeCniLines());
     expect(
-      await codeOf(
-        me.services.suggestions.suggest(
-          me.viewer,
-          input(key, { categoryKey: "WALLET_BAG" }),
-        ),
-      ),
+      await codeOf(suggest(me, input(key, { categoryKey: "WALLET_BAG" }))),
     ).toBe("ai.errors.document-photo");
     expect(kit.ocr.images).toHaveLength(1);
     expect(kit.claude.model.requests).toEqual([]);
@@ -199,9 +177,9 @@ describe("a document's photo never reaches the describer", () => {
     );
     await kit.auth.background.settled();
     kit.ocr.answer([]);
-    expect(
-      await codeOf(me.services.suggestions.suggest(me.viewer, input(key))),
-    ).toBe("ai.errors.document-photo");
+    expect(await codeOf(suggest(me, input(key)))).toBe(
+      "ai.errors.document-photo",
+    );
     expect(kit.claude.model.requests).toEqual([]);
   });
 
@@ -209,12 +187,9 @@ describe("a document's photo never reaches the describer", () => {
     const me = await listingsAs(kit, 1, { claudeDailyCap: 1 });
     const key = await photoOf(kit, me.token);
     kit.ocr.answerOnce(fakeCniLines());
-    await codeOf(me.services.suggestions.suggest(me.viewer, input(key)));
+    await codeOf(suggest(me, input(key)));
     // The cap of one is still whole: the next, plain photo is described.
-    const suggestion = await me.services.suggestions.suggest(
-      me.viewer,
-      input(key),
-    );
+    const suggestion = await suggest(me, input(key));
     expect(suggestion.title).toBe("Téléphone noir");
     expect(kit.claude.model.requests).toHaveLength(1);
   });
@@ -223,9 +198,7 @@ describe("a document's photo never reaches the describer", () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);
     kit.ocr.fail();
-    expect(
-      await codeOf(me.services.suggestions.suggest(me.viewer, input(key))),
-    ).toBe("ai.errors.unavailable");
+    expect(await codeOf(suggest(me, input(key)))).toBe("ai.errors.unavailable");
     expect(kit.claude.model.requests).toEqual([]);
   });
 });
@@ -235,9 +208,9 @@ describe("Claude down or over the cap", () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);
     kit.claude.fail();
-    expect(
-      await codeOf(me.services.suggestions.suggest(me.viewer, input(key))),
-    ).toBe("ai.errors.suggestion-unavailable");
+    expect(await codeOf(suggest(me, input(key)))).toBe(
+      "ai.errors.suggestion-unavailable",
+    );
     const declared = await me.listings.declare(
       me.viewer,
       { ...lostContent({ photoKeys: [key] }), kind: "LOST", publish: true },
@@ -253,30 +226,54 @@ describe("Claude down or over the cap", () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);
     kit.claude.answer({ nonsense: true });
-    expect(
-      await codeOf(me.services.suggestions.suggest(me.viewer, input(key))),
-    ).toBe("ai.errors.suggestion-unavailable");
+    expect(await codeOf(suggest(me, input(key)))).toBe(
+      "ai.errors.suggestion-unavailable",
+    );
   });
 
   test("past the day's cap Claude is not called", async () => {
     const me = await listingsAs(kit, 1, { claudeDailyCap: 2 });
     const key = await photoOf(kit, me.token);
-    await me.services.suggestions.suggest(me.viewer, input(key));
-    await me.services.suggestions.suggest(me.viewer, input(key));
-    expect(
-      await codeOf(me.services.suggestions.suggest(me.viewer, input(key))),
-    ).toBe("ai.errors.suggestion-unavailable");
+    await suggest(me, input(key));
+    await suggest(me, input(key));
+    expect(await codeOf(suggest(me, input(key)))).toBe(
+      "ai.errors.suggestion-unavailable",
+    );
     expect(kit.claude.model.requests).toHaveLength(2);
   });
 
   test("the next day the cap starts again", async () => {
     const me = await listingsAs(kit, 1, { claudeDailyCap: 1 });
     const key = await photoOf(kit, me.token);
-    await me.services.suggestions.suggest(me.viewer, input(key));
-    await codeOf(me.services.suggestions.suggest(me.viewer, input(key)));
+    await suggest(me, input(key));
+    await codeOf(suggest(me, input(key)));
     kit.clock.advance(86_400_000);
-    expect(
-      (await me.services.suggestions.suggest(me.viewer, input(key))).title,
-    ).toBe("Téléphone noir");
+    expect((await suggest(me, input(key))).title).toBe("Téléphone noir");
+  });
+});
+
+describe("each account's own share of the suggestions", () => {
+  test("is counted by account id, and refused before the OCR and Claude", async () => {
+    const me = await listingsAs(kit);
+    const key = await photoOf(kit, me.token);
+    const throttle = memoryThrottle(1, 90);
+    await suggest(me, input(key), throttle);
+    const read = kit.ocr.images.length;
+    const refused = await refusal(suggest(me, input(key), throttle));
+    expect(refused.extensions["code"]).toBe("throttle.errors.too-many");
+    expect(refused.extensions["params"]).toMatchObject({ retryAfter: 90 });
+    expect(throttle.keys()).toEqual([`suggestion-write:${me.viewer.id}`]);
+    expect(kit.ocr.images).toHaveLength(read);
+    expect(kit.claude.model.requests).toHaveLength(1);
+  });
+
+  test("a refused category or an unknown photo takes nothing from it", async () => {
+    const me = await listingsAs(kit);
+    const key = await photoOf(kit, me.token);
+    const throttle = memoryThrottle(1);
+    await codeOf(suggest(me, input(key, { categoryKey: "CNI" }), throttle));
+    await codeOf(suggest(me, input(key, { categoryKey: "NOPE" }), throttle));
+    await codeOf(suggest(me, input(randomUUID()), throttle));
+    expect(throttle.keys()).toEqual([]);
   });
 });

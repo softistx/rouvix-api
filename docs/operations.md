@@ -131,7 +131,8 @@ Two AI services, both optional: the API runs, the declare form and the search wo
   `ANTHROPIC_API_KEY` in `deploy/.env` (empty means no suggestion: `ai.errors.suggestion-unavailable`).
   `ANTHROPIC_MODEL` defaults to `claude-sonnet-5-6`, the newest Sonnet. The call is
   counted in `aiUsage` (one document per UTC day: calls and tokens) and refused past
-  `CLAUDE_DAILY_CAP` calls a day for the whole platform (default 200, `0` turns it off). Read the day's
+  `CLAUDE_DAILY_CAP` calls a day for the whole platform (default 200, `0` turns it off), and each
+  account may ask 20 times a day, 5 at once (`suggestion-write`, refused while redis is down). Read the day's
   use with `db.aiUsage.find().sort({_id: -1})`. Only an object's photo goes to Claude, through the
   remote photo guard: a document category, an ID photo's key or a photo the local OCR finds ID-like
   is refused first, and an OCR that is down refuses the photo too (fail closed).
@@ -140,7 +141,9 @@ Two AI services, both optional: the API runs, the declare form and the search wo
   query, to re-rank the matches by meaning. It sees text only and sits on `internal` with no egress; the
   model comes from `ollama-embed-pull`, a one-shot on `edge`, into the `ollama-data` volume. Down, a
   listing simply has no vector yet and a search ranks by its words. A listing published while Ollama was
-  down is embedded the next time it is edited; a backfill sweep is a later item (docs/roadmap.md).
+  down is embedded, and matched, by the hourly `embeddings` retention job (minute 35, at most 200 a
+  run; it stops at the first failure and logs it). The same job re-embeds every open listing after the
+  embedding model changes.
 
 ## Probes
 

@@ -109,6 +109,15 @@ export const limits = {
     per: 900_000,
     burst: 10,
   }),
+  // The photo suggestions one account asks for: 20 a day, 5 at once. The day's
+  // cap of calls to Claude is the platform's, so no account may spend it alone.
+  "suggestion-write": defineRateLimit({
+    name: "suggestion-write",
+    key: (p: { key: string }) => p.key,
+    limit: 20,
+    per: 86_400_000,
+    burst: 5,
+  }),
 };
 
 // The scopes that refuse when the counter cannot answer.
@@ -123,6 +132,7 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "verification-write",
   "invitation-write",
   "receipt-check",
+  "suggestion-write",
 ]);
 // What a refused-for-an-outage call is told to wait, in seconds.
 const OUTAGE_WAIT = 30;
@@ -185,5 +195,6 @@ export function boundCounters(
     "verification-write": bindRateLimit(client, limits["verification-write"]),
     "invitation-write": bindRateLimit(client, limits["invitation-write"]),
     "receipt-check": bindRateLimit(client, limits["receipt-check"]),
+    "suggestion-write": bindRateLimit(client, limits["suggestion-write"]),
   };
 }

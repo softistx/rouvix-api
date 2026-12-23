@@ -9,8 +9,6 @@ v1 is live at <https://rouvix.softistx.com>.
 ## Next
 
 - The documents an organisation attaches to a verification request or a deposit.
-- A sweep that embeds the listings published while the embedder was down, and a
-  per-account limit on photo suggestions.
 - More countries of francophone Africa, by configuration.
 
 ## Later
@@ -24,6 +22,9 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Shipped
 
+- Listings published while search by meaning was unavailable catch up on their own, within
+  the hour, and are matched then.
+- A daily limit per account on descriptions suggested from a photo.
 - Browser push notifications, once an operator installs the push key.
 - Each notice worded by the API, marking them all read at once, and choosing per type between
   the app, push and e-mail.

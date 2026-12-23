@@ -36,7 +36,7 @@ export class EmbeddingsService {
   private async embedWithRetry(listingId: string) {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.embedOnce(listingId);
+        return await this.embed(listingId);
       } catch (error) {
         if (attempt >= ATTEMPTS) throw error;
         await this.deps.pause(attempt * 500);
@@ -44,24 +44,26 @@ export class EmbeddingsService {
     }
   }
 
-  private async embedOnce(listingId: string) {
+  // One try at one listing's vector: true when a new one was stored, false when
+  // there was nothing to do. A failure of the embedder is thrown.
+  async embed(listingId: string): Promise<boolean> {
     const { embedder, listings, vectors } = this.deps;
     const listing = await listings.find(listingId);
-    if (listing?.status !== "OPEN") return;
+    if (listing?.status !== "OPEN") return false;
     const text = embeddingTextOf(listing);
-    if (text === null) return;
+    if (text === null) return false;
     const textHash = textHashOf(text);
     if (
       listing.embedding?.textHash === textHash &&
       listing.embedding.model === embedder.model
     ) {
-      return;
+      return false;
     }
     const [vector] = await embedder.embed([text], "document");
-    if (vector === undefined) return;
+    if (vector === undefined) return false;
     // Stored under the version read: a listing edited meanwhile keeps its own
     // job's vector, not this one's.
-    await vectors.store(listing._id.toHexString(), listing.version, {
+    return vectors.store(listing._id.toHexString(), listing.version, {
       model: embedder.model,
       textHash,
       vector,
