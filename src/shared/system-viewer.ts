@@ -5,14 +5,14 @@ import type { Now } from "./dates";
 // The viewer the retention jobs act as: no account, only the id that stamps
 // what they write (`mongo.as(viewer.id)`). It holds no relation, so no guard
 // ever lets it through: a job calls the services, never a resolver.
-export function systemViewer(now: Now): Viewer {
+export function systemViewer(now: Now, countryCode: string): Viewer {
   return {
     id: SYSTEM_ACTOR,
     type: "user",
     phone: "",
     provenPhone: null,
     locale: "fr",
-    countryCode: "CM",
+    countryCode,
     trustScore: 0,
     finderBadge: false,
     suspendedAt: null,

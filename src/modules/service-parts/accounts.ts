@@ -29,8 +29,8 @@ export function accountServices(
   });
   return {
     identity: deps.identity,
-    accounts: new AccountsService(deps.auth),
-    profile: new ProfileService(deps.auth),
+    accounts: new AccountsService(deps.auth, deps.countryDirectory),
+    profile: new ProfileService(deps.auth, deps.countryDirectory),
     organisations: new OrganisationsService(mongo, deps.auth, relations, {
       safePlaces: parts.safePlaces,
       uploads: parts.listings,

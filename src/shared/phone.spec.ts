@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { cameroon } from "~/countries";
 import { maskPhone, normalizePhone } from "./phone";
 
 describe("normalizePhone", () => {
@@ -21,13 +22,18 @@ describe("normalizePhone", () => {
 
 describe("maskPhone", () => {
   test("keeps the country prefix and the last two digits of a Cameroon number", () => {
-    expect(maskPhone("+237600000001")).toBe("+237•••••••01");
+    expect(maskPhone("+237600000001", cameroon)).toBe("+237•••••••01");
   });
 
   test("masks every middle digit of any number, and never shows the whole of it", () => {
-    const masked = maskPhone("+33600000078");
+    const masked = maskPhone("+33600000078", cameroon);
     expect(masked.endsWith("78")).toBe(true);
     expect(masked).not.toContain("0000");
     expect(masked.length).toBe("+33600000078".length);
+  });
+
+  test("shows exactly the dial code of a known country", () => {
+    const known = { dialCodeOf: () => "+44" };
+    expect(maskPhone("+440000000078", known)).toBe("+44••••••••78");
   });
 });

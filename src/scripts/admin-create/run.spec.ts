@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { viewerOf } from "@/auth/access";
 import { AccountsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { adminCreate } from "./run";
 
@@ -23,7 +24,7 @@ beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
   lines = [];
-  accounts = new AccountsService(kit.auth);
+  accounts = new AccountsService(kit.auth, cameroon);
 });
 
 describe("adminCreate", () => {
@@ -41,7 +42,9 @@ describe("adminCreate", () => {
     expect(account).not.toBeNull();
     if (account === null) return;
     expect(account).toMatchObject({ contactPhone: "+237600000001" });
-    expect(await accounts.roles(viewerOf(account))).toContain("PLATFORM_ADMIN");
+    expect(await accounts.roles(viewerOf(account, cameroon))).toContain(
+      "PLATFORM_ADMIN",
+    );
     expect(kit.mailer.sent).toEqual([]);
   });
 

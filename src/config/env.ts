@@ -55,6 +55,12 @@ const parsed = defineEnv({
   // need a replica set: docker-compose.yml starts a one-node one.
   MONGO_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, "not a MongoDB URI"),
   PORT: z.coerce.number().default(3000),
+  // The country of an account whose number names no active country (ISO 3166-1
+  // alpha-2).
+  DEFAULT_COUNTRY: z
+    .string()
+    .regex(/^[A-Z]{2}$/, "not two capital letters")
+    .default("CM"),
   // Outside production only, behind a proxy: its range. Production uses
   // PROXY_SECRET (the API has no public hostname, rouvix-ui's BFF calls it).
   TRUSTED_PROXIES: z

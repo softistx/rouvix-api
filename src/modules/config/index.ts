@@ -1,5 +1,12 @@
 export { aiTranslator } from "./config.ai-translator";
 export { codes, countryNotFound } from "./config.errors";
+export { readCountries } from "./config.load";
+export {
+  type CountryEntry,
+  type CountryRegistry,
+  countryRegistry,
+} from "./config.registry";
+export { type CountryDirectory, countryDirectory } from "./config.store";
 export {
   bindLabelQueue,
   type LabelTranslation,

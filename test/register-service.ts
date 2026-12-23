@@ -7,6 +7,7 @@ import { OrganisationsService } from "@/modules/organisations/services/organisat
 import type { RegisterDeps } from "@/modules/register/services/register.types";
 import { RegisterAttachments } from "@/modules/register/services/register-attachments.service";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
 
@@ -94,7 +95,7 @@ export async function registerKit() {
   } as unknown as RegisterDeps;
 
   const viewerAt = async (n: number) =>
-    viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account);
+    viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account, cameroon);
 
   async function orgOf(
     viewer: Viewer,

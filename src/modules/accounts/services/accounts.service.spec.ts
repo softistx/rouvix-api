@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { viewerOf } from "@/auth/access";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { refusal } from "~/refusals";
@@ -12,7 +13,7 @@ let accounts: AccountsService;
 beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
-  accounts = new AccountsService(kit.auth);
+  accounts = new AccountsService(kit.auth, cameroon);
 });
 
 describe("ensurePlatformAdmin", () => {
@@ -46,7 +47,7 @@ describe("ensurePlatformAdmin", () => {
       sub: account.id,
       email: fakeEmail(fakeE164(2)),
     });
-    expect(await accounts.roles(viewerOf(account))).toEqual([
+    expect(await accounts.roles(viewerOf(account, cameroon))).toEqual([
       "USER",
       "MODERATOR",
       "PLATFORM_ADMIN",
@@ -75,7 +76,7 @@ describe("ensurePlatformAdmin", () => {
 describe("roles", () => {
   test("a plain account is a USER only", async () => {
     const { account } = await signedIn(kit);
-    expect(await accounts.roles(viewerOf(account))).toEqual(["USER"]);
+    expect(await accounts.roles(viewerOf(account, cameroon))).toEqual(["USER"]);
   });
 
   test("a moderator the platform admin named is a MODERATOR, not a PLATFORM_ADMIN", async () => {
@@ -85,7 +86,7 @@ describe("roles", () => {
       "moderators",
       { type: "user", id: account.id },
     );
-    expect(await accounts.roles(viewerOf(account))).toEqual([
+    expect(await accounts.roles(viewerOf(account, cameroon))).toEqual([
       "USER",
       "MODERATOR",
     ]);

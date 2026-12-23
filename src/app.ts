@@ -14,6 +14,7 @@ import {
   clavixViewer,
 } from "./config/clavix";
 import { serverClavixWebhooks, type Webhooks } from "./config/clavix-webhooks";
+import { serverCountries } from "./config/countries";
 import { mongo } from "./config/db";
 import { env } from "./config/env";
 import { serverGeocoder } from "./config/geocoder";
@@ -41,6 +42,7 @@ import { mailerFromEnv } from "./mail/from-env";
 import { type IdentityDirectory, identityDirectory } from "./modules/accounts";
 import { embeddingRanker } from "./modules/ai";
 import {
+  type CountryDirectory,
   labelTranslation,
   startLabelWorker,
   type TranslationParts,
@@ -90,6 +92,8 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   // The people's names and photos, read live from Clavix (cached 5 minutes);
   // a spec gives its own, shared with its webhook plugin.
   identity?: IdentityDirectory;
+  // The countries by dial code, read from the `countries` collection.
+  countries?: CountryDirectory;
   // What translates the category and country labels; a spec gives fakes.
   translation?: TranslationParts;
 };
@@ -126,9 +130,12 @@ export function createApp(options: AppOptions = {}) {
   const profileOf = clavixProfileOf(machine);
   const identity =
     options.identity ?? identityDirectory({ read: profileOf, now: Date.now });
+  const countries = options.countries ?? serverCountries();
   const clavix =
     options.clavix ??
-    (options.resolveViewer ? undefined : clavixViewer(auth, profileOf));
+    (options.resolveViewer
+      ? undefined
+      : clavixViewer(auth, profileOf, countries));
   const audit = new AuditLog(mongo, now);
   const translation = labelTranslation({
     ...(options.translation ?? serverTranslation()),
@@ -158,6 +165,7 @@ export function createApp(options: AppOptions = {}) {
     issuer,
     mail: { from, uiUrl: env.UI_URL },
     identity,
+    countryDirectory: countries,
     geocoder,
     media,
     ocr,
@@ -208,6 +216,7 @@ export function createApp(options: AppOptions = {}) {
       ),
     )
     .onStart(() => {
+      void countries.refresh();
       retention = worker?.();
       labels = startLabelWorker(mongo, translation);
       if (redis && !options.notify) deliveries = notifyWorkers(redis, notify);

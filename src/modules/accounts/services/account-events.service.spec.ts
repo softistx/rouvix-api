@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { janusAccess, PLATFORM, viewerOf } from "@/auth/access";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { signedIn } from "~/fixtures";
 import { AccountEventsService } from "./account-events.service";
@@ -40,9 +41,9 @@ describe("AccountEventsService", () => {
     await events.erase(account.id);
     await events.erase(account.id);
     expect(await kit.auth.accounts.find(account.id)).toBeNull();
-    expect(await janusAccess(kit.auth).isPlatformAdmin(viewerOf(account))).toBe(
-      false,
-    );
+    expect(
+      await janusAccess(kit.auth).isPlatformAdmin(viewerOf(account, cameroon)),
+    ).toBe(false);
   });
 
   test("erase tombstones the sub and revokes the organisation roles", async () => {

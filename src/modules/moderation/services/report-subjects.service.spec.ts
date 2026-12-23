@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ObjectId } from "mongodb";
 import { unavailable } from "@/shared/errors";
+import { cameroon } from "~/countries";
 import { refusal } from "~/refusals";
 import {
   type ReportSubjectsDeps,
@@ -20,6 +21,7 @@ const service = (over: Partial<ReportSubjectsDeps> = {}) =>
     accounts: { lookup: async () => null },
     organisations: { find: async () => undefined },
     identity: { of: async () => ({ name: "Awa" }) },
+    countries: cameroon,
     trust: { scoreOf: async () => 55 },
     audit: {
       recordRead: async (entry) => {

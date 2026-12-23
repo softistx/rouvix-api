@@ -16,6 +16,7 @@ import { textRanker } from "@/modules/search";
 import type { ImageRedactor } from "@/redactor";
 import { clavixIssuer } from "@/shared/clavix-issuer";
 import type { AuthApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { fakeE164, signedIn, uploadPhoto } from "~/fixtures";
 import { jpegOf } from "~/images";
 
@@ -32,7 +33,7 @@ export async function listingsAs(
   } = {},
 ) {
   const person = await signedIn(kit, { phone: fakeE164(n) });
-  const viewer = viewerOf(person.account);
+  const viewer = viewerOf(person.account, cameroon);
   const all = services({
     mongo,
     auth: kit.auth,
@@ -52,6 +53,7 @@ export async function listingsAs(
     }),
     issuer: clavixIssuer(),
     identity: kit.identity,
+    countryDirectory: cameroon,
     mail: { from: "no-reply@rouvix.test", uiUrl: "http://localhost:5173" },
     geocoder: kit.geocoder,
     media: kit.storage.bucket,
@@ -155,7 +157,7 @@ export const idDocumentsOver = (
     ocr: kit.ocr,
     redactor,
     vault: kit.vault,
-    countries: new CountriesService(mongo, { request() {} }),
+    countries: new CountriesService(mongo, { request() {} }, cameroon),
     now: () => new Date(kit.clock.now()),
     pause: noPause,
   });

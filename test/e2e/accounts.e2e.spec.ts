@@ -3,6 +3,7 @@ import type { ClavixProfile } from "@/config/clavix";
 import { AccountsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
@@ -94,7 +95,7 @@ describe("viewer", () => {
   });
 
   test("a platform admin made by the script holds its roles", async () => {
-    const accounts = new AccountsService(kit.auth);
+    const accounts = new AccountsService(kit.auth, cameroon);
     await accounts.ensurePlatformAdmin({
       sub: crypto.randomUUID(),
       email: fakeEmail(fakeE164(7)),

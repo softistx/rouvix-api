@@ -5,6 +5,7 @@ import { mongo } from "@/config/db";
 import { maskPhone } from "@/shared/phone";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
+import { cameroon } from "~/countries";
 import { clearDatabase, resetConfig } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
@@ -177,7 +178,7 @@ describe("report(id)", () => {
     ).toMatchObject({
       __typename: "ReportedAccount",
       id: author.viewer.id,
-      phone: maskPhone(fakeE164(1)),
+      phone: maskPhone(fakeE164(1), cameroon),
       suspendedAt: null,
     });
     expect(

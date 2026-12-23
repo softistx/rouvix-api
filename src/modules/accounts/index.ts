@@ -8,7 +8,6 @@ export {
 export { accountResolvers as accounts } from "./accounts.resolver";
 export {
   type ClavixProfileFields,
-  countryOf,
   type GlobalRole,
   type Identity,
   identityOf,

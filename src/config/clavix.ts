@@ -12,6 +12,7 @@ import {
 import { redisDpopReplayStore } from "@softistx/alxia-redis";
 import { type Viewer, viewerOf } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
+import type { CountryDirectory } from "@/modules/config";
 import { openAccount, reconcileClaims, refreshAccount } from "./clavix-account";
 import { assertMachineClient } from "./clavix-boot";
 import { refreshClock } from "./clavix-refresh";
@@ -94,7 +95,11 @@ export function clavixProfileOf(
 // refreshed profile says otherwise; a failed refresh never refuses the request.
 export function clavixViewerOf(
   auth: Pick<Auth, "accounts">,
-  ports: { profileOf: ProfileOf; now: () => number },
+  ports: {
+    profileOf: ProfileOf;
+    countries: CountryDirectory;
+    now: () => number;
+  },
 ) {
   const clock = refreshClock(ports.now);
   return async (principal: ClavixPrincipal): Promise<Viewer | null> => {
@@ -121,7 +126,8 @@ export function clavixViewerOf(
       { email, verified: principal.claims["email_verified"] },
     );
     const { exp } = principal.claims;
-    return viewerOf(account, {
+    await ports.countries.loaded();
+    return viewerOf(account, ports.countries, {
       emailVerified,
       expiresAt: typeof exp === "number" ? new Date(exp * 1000) : new Date(),
     });
@@ -131,6 +137,7 @@ export function clavixViewerOf(
 export function clavixViewer(
   auth: Pick<Auth, "accounts">,
   profileOf: ProfileOf,
+  countries: CountryDirectory,
 ) {
   const settings = clavixEnv({ resource: true });
   assertMachineClient(settings);
@@ -144,7 +151,7 @@ export function clavixViewer(
       ? redisDpopReplayStore(redis.client, { name: "rouvix:dpop" })
       : memoryDpopReplayStore(),
     carries: clavixRoutes,
-    viewerOf: clavixViewerOf(auth, { profileOf, now: Date.now }),
+    viewerOf: clavixViewerOf(auth, { profileOf, countries, now: Date.now }),
     onError: (error) => console.error("clavix viewer failed", error),
   });
 }

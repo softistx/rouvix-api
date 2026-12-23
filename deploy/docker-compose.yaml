@@ -86,6 +86,8 @@ x-limits-small: &limits-small
 
 x-api-env: &api-env
   NODE_ENV: production
+  # The country of an account whose number names no active country.
+  DEFAULT_COUNTRY: ${DEFAULT_COUNTRY:-CM}
   UI_URL: ${PUBLIC_SCHEME:-https}://${UI_HOSTNAME:?}
   MAIL_FROM: ${MAIL_FROM:-rouvix@softistx.com}
   MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Rouvix}

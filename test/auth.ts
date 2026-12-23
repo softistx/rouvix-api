@@ -6,6 +6,7 @@ import { createApp } from "@/app";
 import { createAuth } from "@/auth/auth";
 import type { ProfileOf } from "@/config/clavix";
 import { clavixWebhookPlugin } from "@/config/clavix-webhooks";
+import { serverCountries } from "@/config/countries";
 import { mongo } from "@/config/db";
 import { clientHeader } from "@/http/csrf";
 import { identityDirectory } from "@/modules/accounts";
@@ -67,10 +68,12 @@ export function authApp(
       }),
     now: Date.now,
   });
+  const countries = serverCountries();
   const app = createApp({
     auth,
     identity,
-    clavix: testResource(auth),
+    countries,
+    clavix: testResource(auth, undefined, countries),
     webhooks: clavixWebhookPlugin(auth, {
       secret: webhookSecret,
       identity,

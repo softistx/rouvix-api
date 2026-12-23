@@ -3,6 +3,7 @@ import type { ClavixPrincipal } from "@softistx/alxia-clavix";
 import { AccountEventsService } from "@/modules/accounts";
 import { type AuthApp, authApp } from "~/auth";
 import { mintToken } from "~/clavix";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { signedIn } from "~/fixtures";
 import { type ClavixProfile, clavixViewerOf, type ProfileOf } from "./clavix";
@@ -27,7 +28,11 @@ const clavix = (profiles: Record<string, ClavixProfile | Error> = {}) => {
 };
 let clock = 0;
 const viewerOf = (profileOf: ProfileOf) =>
-  clavixViewerOf(kit.auth, { profileOf, now: () => clock });
+  clavixViewerOf(kit.auth, {
+    profileOf,
+    countries: cameroon,
+    now: () => clock,
+  });
 
 const principal = (sub: string, claims: Record<string, unknown>) =>
   ({

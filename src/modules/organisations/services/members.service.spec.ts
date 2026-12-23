@@ -3,6 +3,7 @@ import { type Viewer, viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { scoped } from "@/tenancy";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { issuesOf, refusal } from "~/refusals";
@@ -37,11 +38,14 @@ beforeEach(async () => {
 });
 
 const viewerAt = async (n: number): Promise<Viewer> =>
-  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account);
+  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account, cameroon);
 
 // A viewer whose e-mail address was never proved.
 const unverifiedAt = async (n: number): Promise<Viewer> =>
-  viewerOf((await accountOf(kit, fakeE164(n), "Unproved", false)) as never);
+  viewerOf(
+    (await accountOf(kit, fakeE164(n), "Unproved", false)) as never,
+    cameroon,
+  );
 
 async function organisationOf(slug: string, admin: Viewer) {
   return organisations.create(admin, {
@@ -247,6 +251,7 @@ describe("accept", () => {
         countryCode: "CM",
         emailVerified: true,
       })) as never,
+      cameroon,
     );
     expect(squatter.phone).toBe(number);
     expect(squatter.provenPhone).toBeNull();
@@ -257,6 +262,7 @@ describe("accept", () => {
     // The account janus proved the number for takes it.
     const holder = viewerOf(
       (await accountOf(kit, number, "Holder", false)) as never,
+      cameroon,
     );
     expect(holder.provenPhone).toBe(number);
     expect((await members.accept(holder, invitation.token)).member.status).toBe(

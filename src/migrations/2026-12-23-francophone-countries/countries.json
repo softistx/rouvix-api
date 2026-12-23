@@ -1,0 +1,580 @@
+[
+  {
+    "_id": "BJ",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Bénin",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Benin",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+229",
+    "phonePattern": "^\\+229\\d{8,10}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 9.3,
+      "longitude": 2.3
+    },
+    "mapZoom": 7,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "BF",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Burkina Faso",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Burkina Faso",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+226",
+    "phonePattern": "^\\+226\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 12.3,
+      "longitude": -1.6
+    },
+    "mapZoom": 6,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "BI",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Burundi",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Burundi",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+257",
+    "phonePattern": "^\\+257\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": -3.4,
+      "longitude": 29.9
+    },
+    "mapZoom": 8,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "CF",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "République centrafricaine",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Central African Republic",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+236",
+    "phonePattern": "^\\+236\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 6.6,
+      "longitude": 20.9
+    },
+    "mapZoom": 6,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "TD",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Tchad",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Chad",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+235",
+    "phonePattern": "^\\+235\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 15.5,
+      "longitude": 18.7
+    },
+    "mapZoom": 5,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "KM",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Comores",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Comoros",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+269",
+    "phonePattern": "^\\+269\\d{7}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": -11.9,
+      "longitude": 43.9
+    },
+    "mapZoom": 9,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "CG",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "République du Congo",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Republic of the Congo",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+242",
+    "phonePattern": "^\\+242\\d{9}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": -0.2,
+      "longitude": 15.8
+    },
+    "mapZoom": 6,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "CD",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "République démocratique du Congo",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Democratic Republic of the Congo",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+243",
+    "phonePattern": "^\\+243\\d{7,9}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": -4.0,
+      "longitude": 21.8
+    },
+    "mapZoom": 5,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "CI",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Côte d’Ivoire",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Côte d’Ivoire",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+225",
+    "phonePattern": "^\\+225\\d{10}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 7.5,
+      "longitude": -5.5
+    },
+    "mapZoom": 6,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "DJ",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Djibouti",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Djibouti",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+253",
+    "phonePattern": "^\\+253\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 11.8,
+      "longitude": 42.6
+    },
+    "mapZoom": 8,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "GA",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Gabon",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Gabon",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+241",
+    "phonePattern": "^\\+241\\d{7,9}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": -0.8,
+      "longitude": 11.6
+    },
+    "mapZoom": 6,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "GN",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Guinée",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Guinea",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+224",
+    "phonePattern": "^\\+224\\d{9}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 9.9,
+      "longitude": -9.7
+    },
+    "mapZoom": 6,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "MG",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Madagascar",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Madagascar",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+261",
+    "phonePattern": "^\\+261\\d{9}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": -18.8,
+      "longitude": 46.9
+    },
+    "mapZoom": 5,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "ML",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Mali",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Mali",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+223",
+    "phonePattern": "^\\+223\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 17.6,
+      "longitude": -4.0
+    },
+    "mapZoom": 5,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "NE",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Niger",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Niger",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+227",
+    "phonePattern": "^\\+227\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 17.6,
+      "longitude": 8.1
+    },
+    "mapZoom": 5,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "SN",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Sénégal",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Senegal",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+221",
+    "phonePattern": "^\\+221\\d{9}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 14.5,
+      "longitude": -14.5
+    },
+    "mapZoom": 6,
+    "idNumberPatterns": [],
+    "active": false
+  },
+  {
+    "_id": "TG",
+    "texts": [
+      {
+        "language": "FR",
+        "text": "Togo",
+        "origin": "HUMAN",
+        "needsReview": false
+      },
+      {
+        "language": "EN",
+        "text": "Togo",
+        "origin": "HUMAN",
+        "needsReview": false
+      }
+    ],
+    "dialCode": "+228",
+    "phonePattern": "^\\+228\\d{8}$",
+    "documentTypes": [
+      "CNI",
+      "PASSPORT",
+      "DRIVING_LICENCE",
+      "STUDENT_CARD",
+      "OTHER_CARD"
+    ],
+    "languages": ["FR"],
+    "mapCenter": {
+      "latitude": 8.6,
+      "longitude": 0.8
+    },
+    "mapZoom": 7,
+    "idNumberPatterns": [],
+    "active": false
+  }
+]

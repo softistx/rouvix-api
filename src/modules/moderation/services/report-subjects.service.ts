@@ -29,6 +29,7 @@ export interface ReportSubjectsDeps {
   };
   identity: { of(id: string): Promise<{ name: string | null }> };
   trust: { scoreOf(id: string): Promise<number> };
+  countries: { dialCodeOf(phone: string): string | null };
   audit: Pick<AuditWriter, "recordRead">;
 }
 
@@ -96,7 +97,10 @@ export class ReportSubjectsService {
       __typename: "ReportedAccount" as const,
       id,
       displayName: identity.name,
-      phone: found.phone === null ? null : maskPhone(found.phone),
+      phone:
+        found.phone === null
+          ? null
+          : maskPhone(found.phone, this.deps.countries),
       trustScore,
       suspendedAt: found.suspendedAt,
     };

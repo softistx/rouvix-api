@@ -4,6 +4,7 @@ import { mongo } from "@/config/db";
 import { maskPhone } from "@/shared/phone";
 import { type AuthApp, authApp } from "~/auth";
 import { codeOf } from "~/codes";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
@@ -156,7 +157,7 @@ describe("what a moderator reads of another account", () => {
       expect(node).toMatchObject({
         id: other.account.id,
         displayName: "Odile",
-        phone: maskPhone(phone),
+        phone: maskPhone(phone, cameroon),
         email: null,
         trustScore: 50,
         suspendedAt: suspendedAt.toISOString(),
@@ -219,7 +220,7 @@ describe("Moderator.account", () => {
         account: {
           id: mod.account.id,
           displayName: "Staff 9",
-          phone: maskPhone(fakeE164(9)),
+          phone: maskPhone(fakeE164(9), cameroon),
           email: null,
         },
       },
