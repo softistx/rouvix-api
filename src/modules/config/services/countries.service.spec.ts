@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mongo } from "@/config/db";
+import { cameroon } from "~/countries";
 import { clearDatabase, resetConfig } from "~/db";
 import { issuesOf } from "~/refusals";
 import { CountriesService, type CountryInput } from "./countries.service";
 
 const requested: unknown[] = [];
-const service = new CountriesService(mongo, {
-  request: (job) => void requested.push(job),
-});
+const service = new CountriesService(
+  mongo,
+  {
+    request: (job) => void requested.push(job),
+  },
+  cameroon,
+);
 const set = (over: Parameters<typeof input>[0] = {}) =>
   service.set(input(over), "FR");
 beforeEach(async () => {
@@ -17,16 +22,16 @@ beforeEach(async () => {
 });
 
 const input = (over: Partial<CountryInput> = {}): CountryInput => ({
-  code: "GA",
+  code: "RW",
   labels: [
-    { language: "FR", label: "Gabon" },
-    { language: "EN", label: "Gabon" },
+    { language: "FR", label: "Rwanda" },
+    { language: "EN", label: "Rwanda" },
   ],
-  dialCode: "+241",
-  phonePattern: "^\\+241\\d{8}$",
+  dialCode: "+250",
+  phonePattern: "^\\+250\\d{9}$",
   documentTypes: ["CNI", "PASSPORT"],
   languages: ["FR"],
-  mapCenter: { latitude: -0.8, longitude: 11.6 },
+  mapCenter: { latitude: -1.9, longitude: 29.9 },
   mapZoom: 6,
   idNumberPatterns: [{ documentType: "CNI", pattern: "^\\d{8}$" }],
   ...over,
@@ -61,25 +66,26 @@ describe("the seed", () => {
 describe("set", () => {
   test("adds a country, then replaces it, stamping the actor", async () => {
     const made = await set();
-    expect(made).toMatchObject({ _id: "GA", active: true, version: 0 });
+    expect(made).toMatchObject({ _id: "RW", active: true, version: 0 });
     const again = await set({
       labels: [
-        { language: "FR", label: "Gabon" },
-        { language: "EN", label: "Gabon!" },
+        { language: "FR", label: "Rwanda" },
+        { language: "EN", label: "Rwanda!" },
       ],
       active: false,
     });
     expect(again).toMatchObject({
-      texts: [{ text: "Gabon" }, { text: "Gabon!" }],
+      texts: [{ text: "Rwanda" }, { text: "Rwanda!" }],
       active: false,
     });
     expect(again.version).toBeGreaterThan(made.version);
-    expect(await mongo.db.countries.count({})).toBe(2);
+    // The seeded countries, and the new one.
+    expect(await mongo.db.countries.count({})).toBe(19);
   });
 
   test("two sets of one new code at once leave one country", async () => {
     await Promise.all([set(), set({ mapZoom: 7 })]);
-    expect(await mongo.db.countries.count({ _id: "GA" })).toBe(1);
+    expect(await mongo.db.countries.count({ _id: "RW" })).toBe(1);
   });
 
   test("a bad pattern or an unknown document type is one invalid-input with each issue", async () => {
@@ -94,7 +100,7 @@ describe("set", () => {
       "phonePattern:validation.errors.invalid-format",
       "documentTypes.1:config.errors.document-type-unknown",
     ]);
-    expect(await service.find("GA")).toBeUndefined();
+    expect(await service.find("RW")).toBeUndefined();
   });
 
   test("a document type of an inactive category is refused", async () => {
@@ -108,8 +114,10 @@ describe("list and active", () => {
   test("an inactive country is out of the public list and not active", async () => {
     await set({ active: false });
     expect((await service.list(false)).map((c) => c._id)).toEqual(["CM"]);
-    expect((await service.list(true)).map((c) => c._id)).toEqual(["CM", "GA"]);
-    expect(await service.active("GA")).toBeUndefined();
+    const all = (await service.list(true)).map((c) => c._id);
+    expect(all).toContain("RW");
+    expect(all).toHaveLength(19);
+    expect(await service.active("RW")).toBeUndefined();
     expect((await service.active("CM"))?._id).toBe("CM");
   });
 });
@@ -134,7 +142,7 @@ describe("labels", () => {
 
   test("a missing language asks for a translation once saved", async () => {
     await set({ labels: [{ language: "FR", label: "Seul" }] });
-    expect(requested).toEqual([{ kind: "country", id: "GA", source: "FR" }]);
+    expect(requested).toEqual([{ kind: "country", id: "RW", source: "FR" }]);
     requested.length = 0;
     await set({
       labels: [

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { mongo } from "@/config/db";
+import { cameroon } from "~/countries";
 import { clearDatabase, resetConfig } from "~/db";
 import { issuesOf, refusal } from "~/refusals";
 import { CountriesService } from "./countries.service";
@@ -9,7 +10,7 @@ import { type SafePlaceInput, SafePlacesService } from "./safe-places.service";
 
 const service = new SafePlacesService(
   mongo,
-  new CountriesService(mongo, { request() {} }),
+  new CountriesService(mongo, { request() {} }, cameroon),
 );
 beforeEach(async () => {
   await clearDatabase();

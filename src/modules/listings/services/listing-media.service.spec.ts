@@ -7,6 +7,7 @@ import { AuditLog, ReportEvidenceService } from "@/modules/moderation";
 import { OrganisationRelations } from "@/modules/organisations/organisations.janus";
 import { RegisterAttachments } from "@/modules/register";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase, resetConfig } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
 import { listingsAs, lostContent, photoOf } from "~/listings";
@@ -47,7 +48,7 @@ const rulesFor = (
   });
 const as = async (n: number) => {
   const person = await signedIn(kit, { phone: fakeE164(n) });
-  return { ...person, viewer: viewerOf(person.account) };
+  return { ...person, viewer: viewerOf(person.account, cameroon) };
 };
 const uploaded = (key: string): MediaUploaded => ({
   key,

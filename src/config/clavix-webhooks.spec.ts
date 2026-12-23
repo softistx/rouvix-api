@@ -4,6 +4,7 @@ import { janusAccess, PLATFORM, viewerOf } from "@/auth/access";
 import type { ClavixProfile } from "@/config/clavix";
 import { type AuthApp, authApp } from "~/auth";
 import { webhookSecret } from "~/clavix";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { signedIn } from "~/fixtures";
 
@@ -122,9 +123,9 @@ describe("POST /webhooks/clavix", () => {
     await kit.auth.permissions.grant(PLATFORM, "admins", holder);
     expect((await deliver(event("user.deleted", account.id))).status).toBe(200);
     expect(await kit.auth.accounts.find(account.id)).toBeNull();
-    expect(await janusAccess(kit.auth).isPlatformAdmin(viewerOf(account))).toBe(
-      false,
-    );
+    expect(
+      await janusAccess(kit.auth).isPlatformAdmin(viewerOf(account, cameroon)),
+    ).toBe(false);
   });
 
   test("user.deleted erases the notifications, and a failure is retried", async () => {

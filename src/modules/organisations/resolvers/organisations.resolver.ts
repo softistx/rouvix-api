@@ -111,7 +111,9 @@ export const organisationResolvers: Resolvers = {
     id: (member) => member._id.toHexString(),
     emailMasked: (member) =>
       member.email === null ? null : maskEmail(member.email),
-    phoneMasked: (member) =>
-      member.phone === null ? null : maskPhone(member.phone),
+    phoneMasked: (member, _, ctx) =>
+      member.phone === null
+        ? null
+        : maskPhone(member.phone, ctx.services.countryDirectory),
   },
 };

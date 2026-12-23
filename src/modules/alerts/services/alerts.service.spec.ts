@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase, resetConfig } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
 import { issuesOf, refusal } from "~/refusals";
@@ -17,7 +18,7 @@ beforeEach(async () => {
 });
 
 const account = async (n = 1) =>
-  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account);
+  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account, cameroon);
 
 const document = {
   kind: "MY_DOCUMENT",

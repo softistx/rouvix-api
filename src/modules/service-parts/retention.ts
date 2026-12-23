@@ -14,7 +14,7 @@ import type { ServiceDeps, Services } from "../services";
 // and runs through that module's own service.
 export function retentionServices(
   mongo: AppMongo,
-  deps: Pick<ServiceDeps, "now" | "media" | "embedder">,
+  deps: Pick<ServiceDeps, "now" | "media" | "embedder" | "countryDirectory">,
   s: Pick<
     Services,
     | "photos"
@@ -48,7 +48,7 @@ export function retentionServices(
     handovers: new HandoversRetention(mongo, {
       listings: s.listings,
       handovers: s.handovers,
-      viewer: systemViewer(now),
+      viewer: systemViewer(now, deps.countryDirectory.fallback),
       now,
     }),
     register: new RegisterRetention(mongo, {

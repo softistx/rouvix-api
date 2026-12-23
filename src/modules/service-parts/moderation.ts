@@ -76,6 +76,7 @@ export function moderationServices(
     accounts: parts.accounts,
     organisations: parts.organisations,
     identity: deps.identity,
+    countries: deps.countryDirectory,
     trust,
     audit,
   });

@@ -30,7 +30,7 @@ export const accountResolvers: Resolvers = {
     phone: (account, _, ctx) =>
       account.phone === null || ctx.viewer?.id === account.id
         ? account.phone
-        : maskPhone(account.phone),
+        : maskPhone(account.phone, ctx.services.countryDirectory),
     email: (account, _, ctx) =>
       ctx.viewer?.id === account.id ? account.email : null,
     // Another account's name parts and photo are not read through this type.

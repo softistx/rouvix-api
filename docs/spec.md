@@ -150,7 +150,11 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
 ### 5.2 `config`: countries, categories, places
 
 - `Country { code, name, dialCode, phonePattern, documentTypes[], languages, mapCenter,
-  idNumberPatterns[] }`, seeded with Cameroon (`CM`) by migration.
+  idNumberPatterns[] }`, seeded with Cameroon (`CM`) by migration; the other francophone
+  African countries are seeded inactive, with a phone pattern that checks a length only.
+- Opening a country is configuration only (`setCountry(active: true)`): a phone number's
+  country is read from the active countries' dial codes, else it is `DEFAULT_COUNTRY`, and
+  a person may choose an active one (`updateProfile(countryCode)`).
 - `Category { key, labels, parent?, isDocument }`: documents (CNI, récépissé, passport,
   licence, student card, other card), phones, wallets and bags, keys, electronics,
   jewellery, clothing, pets, other.

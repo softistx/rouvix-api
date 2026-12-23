@@ -111,6 +111,11 @@ input UpdateProfileInput {
   (400, `phone`).
   """
   phone: PhoneNumber
+  """
+  The holder's country, among the active ones (`countries`). An unknown or
+  inactive one is `config.errors.country-not-found`.
+  """
+  countryCode: String @constraint(pattern: "^[A-Z]{2}$")
 }
 
 extend type Mutation {

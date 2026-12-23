@@ -2,6 +2,7 @@ import { mongo } from "@/config/db";
 import { retentionServices } from "@/modules/service-parts";
 import { SYSTEM_ACTOR } from "@/shared/actors";
 import type { AuthApp } from "~/auth";
+import { cameroon } from "~/countries";
 import type { listingsAs } from "~/listings";
 
 type Me = Awaited<ReturnType<typeof listingsAs>>;
@@ -18,6 +19,7 @@ export function retentionOf(kit: AuthApp, me: Me) {
       now: () => new Date(kit.clock.now()),
       media: kit.storage.bucket,
       embedder: kit.ollama.embedder,
+      countryDirectory: cameroon,
     },
     me.services,
     (line) => lines.push(line),

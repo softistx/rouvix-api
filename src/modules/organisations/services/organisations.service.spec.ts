@@ -4,6 +4,7 @@ import { viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { scoped } from "@/tenancy";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
 import { refusal } from "~/refusals";
@@ -51,7 +52,7 @@ const input = (slug: string) => ({
 });
 
 const viewerAt = async (n: number) =>
-  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account);
+  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account, cameroon);
 
 describe("create", () => {
   test("makes the organisation, its creator becoming an active admin of it", async () => {

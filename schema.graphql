@@ -2811,6 +2811,11 @@ input UpdateOrganisationInput {
 
 """What `updateProfile` changes: a field left out stays as it is."""
 input UpdateProfileInput {
+  """
+  The holder's country, among the active ones (`countries`). An unknown or
+  inactive one is `config.errors.country-not-found`.
+  """
+  countryCode: String @constraint(pattern: "^[A-Z]{2}$")
   locale: Language
   """
   The account's contact number, in international form (`+237 6 00 00 00 00`;

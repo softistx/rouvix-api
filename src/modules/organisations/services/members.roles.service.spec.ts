@@ -3,6 +3,7 @@ import { type Viewer, viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { scoped } from "@/tenancy";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { refusal } from "~/refusals";
@@ -36,7 +37,7 @@ beforeEach(async () => {
 });
 
 const viewerAt = async (n: number): Promise<Viewer> =>
-  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account);
+  viewerOf((await signedIn(kit, { phone: fakeE164(n) })).account, cameroon);
 
 async function organisationOf(slug: string, admin: Viewer) {
   return organisations.create(admin, {

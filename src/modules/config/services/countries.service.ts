@@ -2,6 +2,7 @@ import type { ReadDocumentOf } from "@softistx/mongo";
 import type { AppMongo } from "@/config/db";
 import { invalidInput } from "@/shared/errors";
 import { locked } from "../config.errors";
+import type { CountryDirectory } from "../config.store";
 import type { LabelTranslation } from "../config.translation-queue";
 import type { countries, Language } from "../models";
 import {
@@ -34,6 +35,7 @@ export class CountriesService {
   constructor(
     private readonly mongo: AppMongo,
     private readonly translation: Pick<LabelTranslation, "request">,
+    private readonly directory: Pick<CountryDirectory, "refresh">,
   ) {}
 
   list(includeInactive: boolean) {
@@ -82,6 +84,8 @@ export class CountriesService {
         return { saved, source: merged.source };
       }),
     );
+    // Once committed: this instance serves the change at once.
+    await this.directory.refresh();
     if (source && pendingLanguages(saved?.texts ?? [], source).length > 0) {
       this.translation.request({ kind: "country", id: code, source });
     }

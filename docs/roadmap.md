@@ -8,8 +8,6 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Next
 
-- More countries of francophone Africa, by configuration.
-
 ## Later
 
 - **v2: money**: mobile-money rewards and paid organisation plans.
@@ -21,6 +19,8 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Shipped
 
+- More countries of francophone Africa are ready by configuration: the platform admin opens
+  one with no new version, and a person can then choose it. Only Cameroon is open.
 - Documents attached to a register deposit, read by the organisation's agents only, each read
   audited.
 - A colleague's photos of a register entry can be seen and published by any agent of the

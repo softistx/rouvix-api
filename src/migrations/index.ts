@@ -29,6 +29,7 @@ import { emailSignupErrors } from "./2026-12-08-email-signup-errors.migration";
 import { listingsSearchWords } from "./2026-12-18-listings-search-words.migration";
 import { handoverCodeErrors } from "./2026-12-22-handover-code-errors.migration";
 import { accountsOldNames } from "./2026-12-23-accounts-old-names.migration";
+import { francophoneCountries } from "./2026-12-23-francophone-countries.migration";
 import { labelTexts } from "./2026-12-23-label-texts.migration";
 import { notifyData } from "./2026-12-23-notify-data.migration";
 import { notifyErrors } from "./2026-12-23-notify-errors.migration";
@@ -74,4 +75,5 @@ export const migrations: readonly Migration[] = [
   accountsOldNames,
   notifyErrors,
   notifyData,
+  francophoneCountries,
 ];

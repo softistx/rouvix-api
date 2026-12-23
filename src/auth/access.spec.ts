@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { ObjectId } from "mongodb";
 import { type AuthApp, authApp } from "~/auth";
+import { cameroon } from "~/countries";
 import { clearDatabase } from "~/db";
 import { signedIn } from "~/fixtures";
 import { janusAccess, PLATFORM, viewerOf } from "./access";
@@ -15,7 +16,7 @@ describe("janusAccess", () => {
   test("a plain account holds nothing", async () => {
     const { account } = await signedIn(kit);
     const access = janusAccess(kit.auth);
-    const viewer = viewerOf(account);
+    const viewer = viewerOf(account, cameroon);
     expect(await access.isModerator(viewer)).toBe(false);
     expect(await access.isPlatformAdmin(viewer)).toBe(false);
     expect(await access.isOrgAgent(viewer, new ObjectId())).toBe(false);
@@ -32,12 +33,18 @@ describe("janusAccess", () => {
     await grant(owner.account.id, "admins");
     await grant(moderator.account.id, "moderators");
     const access = janusAccess(kit.auth);
-    expect(await access.isPlatformAdmin(viewerOf(owner.account))).toBe(true);
-    expect(await access.isModerator(viewerOf(owner.account))).toBe(true);
-    expect(await access.isModerator(viewerOf(moderator.account))).toBe(true);
-    expect(await access.isPlatformAdmin(viewerOf(moderator.account))).toBe(
-      false,
+    expect(
+      await access.isPlatformAdmin(viewerOf(owner.account, cameroon)),
+    ).toBe(true);
+    expect(await access.isModerator(viewerOf(owner.account, cameroon))).toBe(
+      true,
     );
+    expect(
+      await access.isModerator(viewerOf(moderator.account, cameroon)),
+    ).toBe(true);
+    expect(
+      await access.isPlatformAdmin(viewerOf(moderator.account, cameroon)),
+    ).toBe(false);
   });
 
   test("an organisation's relations give nothing in another organisation or on the platform", async () => {
@@ -49,7 +56,7 @@ describe("janusAccess", () => {
       { type: "user", id: account.id },
     );
     const access = janusAccess(kit.auth);
-    const viewer = viewerOf(account);
+    const viewer = viewerOf(account, cameroon);
     expect(await access.isOrgAdmin(viewer, a)).toBe(true);
     expect(await access.isOrgAgent(viewer, a)).toBe(true);
     expect(await access.isOrgAgent(viewer, b)).toBe(false);
@@ -68,16 +75,22 @@ describe("janusAccess moderators", () => {
       id: owner.account.id,
     });
     const access = janusAccess(kit.auth);
-    expect(await access.isStaff(viewerOf(person.account))).toBe(false);
+    expect(await access.isStaff(viewerOf(person.account, cameroon))).toBe(
+      false,
+    );
     await access.setModerator(person.account, true);
     await access.setModerator(person.account, true);
     expect(await access.moderators()).toEqual([person.account.id]);
-    expect(await access.isModerator(viewerOf(person.account))).toBe(true);
-    expect(await access.isStaff(viewerOf(person.account))).toBe(true);
-    expect(await access.isStaff(viewerOf(owner.account))).toBe(true);
+    expect(await access.isModerator(viewerOf(person.account, cameroon))).toBe(
+      true,
+    );
+    expect(await access.isStaff(viewerOf(person.account, cameroon))).toBe(true);
+    expect(await access.isStaff(viewerOf(owner.account, cameroon))).toBe(true);
     await access.setModerator(person.account, false);
     await access.setModerator(person.account, false);
     expect(await access.moderators()).toEqual([]);
-    expect(await access.isStaff(viewerOf(person.account))).toBe(false);
+    expect(await access.isStaff(viewerOf(person.account, cameroon))).toBe(
+      false,
+    );
   });
 });

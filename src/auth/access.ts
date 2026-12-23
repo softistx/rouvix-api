@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { AccountUser } from "@/modules/accounts/accounts.repository";
-import { countryOf } from "@/modules/accounts/accounts.utils";
+import type { CountryDirectory } from "@/modules/config";
 import type { AccountType, Auth } from "./auth";
 
 // Who sends the request: the account of the verified Clavix token, or null. `id` is the
@@ -117,6 +117,7 @@ export function janusAccess(auth: Pick<Auth, "permissions">): Access {
 // moderation or one Clavix set (`user.disabled`) both read as `suspendedAt`.
 export const viewerOf = (
   user: AccountUser,
+  countries: Pick<CountryDirectory, "ofPhone" | "fallback">,
   token?: { emailVerified: boolean; expiresAt: Date },
 ): Viewer => ({
   id: user.id,
@@ -127,8 +128,8 @@ export const viewerOf = (
   // Set by the profile; the number's own country meanwhile.
   countryCode:
     user.countryCode ??
-    countryOf(user.contactPhone ?? user.provenPhone ?? "") ??
-    "CM",
+    countries.ofPhone(user.contactPhone ?? user.provenPhone ?? "") ??
+    countries.fallback,
   trustScore: user.trustScore,
   finderBadge: user.finderBadge,
   suspendedAt: user.suspendedAt ?? user.disabledAt,
