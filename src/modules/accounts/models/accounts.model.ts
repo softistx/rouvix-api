@@ -16,8 +16,8 @@ export const accounts = defineCollection({
     _id: accountId,
     email: z.string().min(3),
     // No name, given or family name or photo URL: the identity is Clavix's,
-    // read live (owner rule 2026-12-06). Rows written before still hold the old
-    // fields, which are no longer read.
+    // read live (owner rule 2026-12-06). The rows written before lost their
+    // copies (`2026-12-23-accounts-old-names`).
     locale: z.enum(["fr", "en"]).default("fr"),
     countryCode: z
       .string()
