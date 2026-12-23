@@ -28,6 +28,7 @@ import { documentsErrors } from "./2026-12-07-documents-errors.migration";
 import { emailSignupErrors } from "./2026-12-08-email-signup-errors.migration";
 import { listingsSearchWords } from "./2026-12-18-listings-search-words.migration";
 import { handoverCodeErrors } from "./2026-12-22-handover-code-errors.migration";
+import { accountsOldNames } from "./2026-12-23-accounts-old-names.migration";
 import { labelTexts } from "./2026-12-23-label-texts.migration";
 
 // The migrations `bun run db:migrate` applies, in EXECUTION order: the only
@@ -68,4 +69,5 @@ export const migrations: readonly Migration[] = [
   listingsSearchWords,
   handoverCodeErrors,
   labelTexts,
+  accountsOldNames,
 ];
