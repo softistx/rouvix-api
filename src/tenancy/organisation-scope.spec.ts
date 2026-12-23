@@ -81,6 +81,7 @@ describe("the collections", () => {
     const names = Object.keys(collections).sort();
     expect(names).toEqual([
       "accountSettings",
+      "accounts",
       "aiUsage",
       "alertHits",
       "auditLog",
@@ -89,6 +90,7 @@ describe("the collections", () => {
       "claims",
       "conversations",
       "countries",
+      "erasedSubs",
       "handoverAttempts",
       "handovers",
       "listingUploads",
@@ -109,6 +111,7 @@ describe("the collections", () => {
       "safePlaces",
       "savedAlerts",
       "suspensions",
+      "translationUsage",
       "translations",
       "trustScores",
     ]);
@@ -136,6 +139,9 @@ describe("the collections", () => {
       collections.suspensions,
       collections.trustScores,
       collections.auditLog,
+      collections.accounts,
+      collections.erasedSubs,
+      collections.translationUsage,
     ]) {
       expect(isTenantOwned(own, "organisationId")).toBe(false);
     }
