@@ -1,6 +1,6 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import { fromGeoJson } from "@/modules/config";
+import { fromGeoJson } from "@/shared/geo";
 import { throttleVisitor } from "@/throttle";
 import { listingIdOf } from "../listings.errors";
 import { dateString, publicPoint, publicTitle } from "../listings.utils";

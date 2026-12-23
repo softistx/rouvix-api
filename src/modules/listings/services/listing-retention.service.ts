@@ -1,7 +1,8 @@
 import type { AppMongo } from "@/config/db";
-import { fromGeoJson, type SafePlacesService } from "@/modules/config";
+import type { SafePlacesService } from "@/modules/config";
 import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
+import { fromGeoJson } from "@/shared/geo";
 import { quietly } from "@/shared/quietly";
 import {
   ENDED_STATUSES,

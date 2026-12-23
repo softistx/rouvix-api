@@ -2,14 +2,9 @@ import type { ReadDocumentOf } from "@softistx/mongo";
 import type { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
 import { isDuplicate } from "@/shared/duplicate-key";
+import { distanceM, fromGeoJson, type GeoPoint, toGeoJson } from "@/shared/geo";
 import { toConnection } from "@/shared/pagination";
 import { countryNotFound, locked, safePlaceNotFound } from "../config.errors";
-import {
-  distanceM,
-  fromGeoJson,
-  type GeoPoint,
-  toGeoJson,
-} from "../config.utils";
 import type { SafePlaceKind, safePlaces } from "../models";
 import type { CountriesService } from "./countries.service";
 

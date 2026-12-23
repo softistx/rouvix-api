@@ -2,7 +2,7 @@ import { isObjectIdString, type ReadDocumentOf } from "@softistx/mongo";
 import { ObjectId } from "mongodb";
 import type { Access, Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
-import { fromGeoJson, type SafePlacesService } from "@/modules/config";
+import type { SafePlacesService } from "@/modules/config";
 import type { ConversationDocument } from "@/modules/conversations";
 import { conversationBlocked, sideOf } from "@/modules/conversations";
 import type { ListingDocument } from "@/modules/listings";
@@ -11,6 +11,7 @@ import type { NotifyService } from "@/modules/notifications";
 import type { Now } from "@/shared/dates";
 import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
+import { fromGeoJson } from "@/shared/geo";
 import { sameHash } from "@/shared/same-hash";
 import type { IdVault } from "@/vault";
 import {

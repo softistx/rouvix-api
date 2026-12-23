@@ -1,4 +1,5 @@
 import type { AppMongo } from "@/config/db";
+import type { AccountsService } from "../accounts";
 import type { ClaimsService } from "../claims";
 import type { CategoriesService } from "../config";
 import { janusDirectory } from "../conversations";
@@ -12,7 +13,11 @@ import type { ServiceDeps } from "../services";
 export function registerServices(
   mongo: AppMongo,
   deps: ServiceDeps,
-  parts: {
+  {
+    accounts,
+    ...parts
+  }: {
+    accounts: AccountsService;
     listings: ListingsService;
     handovers: HandoversService;
     categories: CategoriesService;
@@ -21,7 +26,7 @@ export function registerServices(
 ) {
   return new RegisterService(mongo, {
     ...parts,
-    directory: janusDirectory(deps.auth, deps.identity),
+    directory: janusDirectory(accounts, deps.identity),
     now: deps.now,
   });
 }

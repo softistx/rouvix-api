@@ -1,8 +1,8 @@
 import type { ObjectId } from "mongodb";
-import { fromGeoJson } from "@/modules/config";
 import type { ListingContent } from "@/modules/listings";
 import { dateString, dayOfString } from "@/modules/listings";
 import type { OrganisationDocument } from "@/modules/organisations";
+import { fromGeoJson } from "@/shared/geo";
 import type { RegisterEvent, RegisterEventType } from "./models";
 
 // One line of the history of an entry.

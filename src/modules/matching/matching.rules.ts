@@ -1,8 +1,8 @@
 import { cosine } from "@/modules/ai";
-import { distanceM, fromGeoJson } from "@/modules/config";
 import type { ListingDocument } from "@/modules/listings";
 import { DAY_MS } from "@/shared/dates";
 import type { FieldIssue } from "@/shared/errors";
+import { distanceM, fromGeoJson } from "@/shared/geo";
 import {
   clamp01,
   mean,

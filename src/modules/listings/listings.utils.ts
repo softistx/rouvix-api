@@ -1,7 +1,7 @@
 import { mediaObjectKey } from "@softistx/alxia-media";
 import { searchWords } from "@softistx/mongo/search";
-import { type GeoPoint, toGeoJson } from "@/modules/config";
 import { DAY_MS } from "@/shared/dates";
+import { type GeoPoint, toGeoJson } from "@/shared/geo";
 import { BLURRED_KIND, PHOTO_FULL, PHOTO_KIND } from "./listings.media";
 import type { KeptAt, ListingPhoto, ListingStatus } from "./models";
 

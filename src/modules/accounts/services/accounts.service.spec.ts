@@ -112,3 +112,18 @@ describe("lookupMany", () => {
     expect(found.map((one) => one?.id ?? null)).toEqual([null, account.id]);
   });
 });
+
+describe("setFinderBadge", () => {
+  test("writes the badge and takes it back", async () => {
+    const { account } = await signedIn(kit, { phone: fakeE164(3) });
+    await accounts.setFinderBadge(account.id, true);
+    expect((await accounts.find(account.id))?.finderBadge).toBe(true);
+    await accounts.setFinderBadge(account.id, false);
+    expect((await accounts.find(account.id))?.finderBadge).toBe(false);
+  });
+
+  test("an unknown account makes no row", async () => {
+    await accounts.setFinderBadge(crypto.randomUUID(), true);
+    expect(await kit.auth.accounts.count()).toBe(0);
+  });
+});
