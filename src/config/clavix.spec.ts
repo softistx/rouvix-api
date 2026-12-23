@@ -164,6 +164,18 @@ describe("clavixViewerOf", () => {
     expect(await kit.auth.accounts.count()).toBe(0);
   });
 
+  test("a sub erased while its row is being made gets no row and no viewer", async () => {
+    const sub = crypto.randomUUID();
+    const events = new AccountEventsService(kit.auth);
+    // The deletion lands after the first tombstone check, before the upsert.
+    const read = viewerOf(async () => {
+      await events.erase(sub);
+      return { email: "late@rouvix.test", emailVerified: true, name: null };
+    });
+    expect(await read(principal(sub, {}))).toBeNull();
+    expect(await kit.auth.accounts.find(sub)).toBeNull();
+  });
+
   test("a known sub is refreshed from the profile at most once a minute", async () => {
     const { account } = await signedIn(kit);
     await kit.auth.accounts.update(account, { emailVerified: false });

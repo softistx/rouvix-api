@@ -128,6 +128,12 @@ export function clavixViewerOf(
         email: address,
         locale,
       });
+      // `user.deleted` may have run since the check above: its tombstone is
+      // written before its delete, so a row this upsert made back is seen here.
+      if (await auth.accounts.isErased(sub)) {
+        await auth.accounts.delete(sub);
+        return null;
+      }
       if (
         profile !== undefined &&
         account.emailVerified !== profile.emailVerified

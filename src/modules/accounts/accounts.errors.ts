@@ -37,27 +37,6 @@ export const unknownCountry = (phone?: string) =>
 export const invalidPhone = () =>
   fail("accounts.errors.invalid-phone", { status: 400, field: "phone" });
 
-// A sign-in channel no code can be sent through yet (the e-mail one waits for
-// janus: a phone-first account has no e-mail field its e-mail flows can use).
-export const channelUnavailable = () =>
-  fail("accounts.errors.channel-unavailable", {
-    status: 400,
-    field: "channel",
-  });
-
-// The code does not match; `attemptsLeft` more tries, 0 once the code is spent.
-export const codeInvalid = (attemptsLeft: number) =>
-  fail("accounts.errors.code-invalid", {
-    status: 401,
-    field: "code",
-    params: { attemptsLeft },
-  });
-
-// No code to check: unknown, spent, expired or sent to another number. One
-// answer for all, which tells nothing about the number: ask for a new code.
-export const codeExpired = () =>
-  fail("accounts.errors.code-expired", { status: 400, field: "code" });
-
 // Declaring and claiming need a phone number to reach the account's holder
 // (owner, 2026-12-01): the profile's `phone`, set through `updateProfile`.
 export const phoneRequired = () =>
@@ -67,27 +46,3 @@ export const phoneRequired = () =>
 // mailed at sign-up): a signed-in account with an unproved one may do the rest.
 export const emailNotVerified = () =>
   fail("accounts.errors.email-not-verified", { status: 403 });
-
-// A verification link asked for an account that holds no e-mail address (a
-// legacy phone-code account): there is nowhere to mail it. It signs up again
-// by e-mail, which `requestEmailVerification` cannot do for it.
-export const emailMissing = () =>
-  fail("accounts.errors.email-missing", { status: 400, field: "email" });
-
-// One answer for an unknown address, an account with no password and a wrong
-// password, so nothing tells which accounts exist.
-export const credentialsInvalid = () =>
-  fail("accounts.errors.credentials-invalid", { status: 401 });
-
-// A password under the policy's length, with it in the params.
-export const passwordTooShort = (minLength: number) =>
-  fail("accounts.errors.password-too-short", {
-    status: 400,
-    field: "password",
-    params: { minLength },
-  });
-
-// A mailed link that no longer works: unknown, spent, lapsed or issued for an
-// address the account left. One answer for all: ask for a new link.
-export const linkInvalid = () =>
-  fail("accounts.errors.link-invalid", { status: 400, field: "token" });

@@ -40,7 +40,10 @@ export function clavixWebhookPlugin(
     order: shared
       ? redisWebhookStatusOrderStore(shared, { name: "rouvix:clavix-order" })
       : memoryStatusOrderStore(),
-    resolve: async (sub) => (await auth.accounts.find(sub))?.id ?? null,
+    // Every sub resolves, held or not: `user.deleted` of one the app has not
+    // seen yet still writes its tombstone, so a token minted before the deletion
+    // makes no row. The other handlers only update, which matches no row.
+    resolve: (sub) => sub,
     on: {
       "user.disabled": ({ user, at }) => events.disable(user, at ?? new Date()),
       "user.enabled": ({ user }) => events.enable(user),

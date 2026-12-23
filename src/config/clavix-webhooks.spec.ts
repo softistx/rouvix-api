@@ -129,9 +129,18 @@ describe("POST /webhooks/clavix", () => {
 
   test("a sub the app does not hold is answered 200 and changes nothing", async () => {
     const { account } = await signedIn(kit);
-    const response = await deliver(event("user.deleted", crypto.randomUUID()));
-    expect(response.status).toBe(200);
-    expect(await kit.auth.accounts.find(account.id)).not.toBeNull();
+    const unknown = crypto.randomUUID();
+    for (const type of ["user.disabled", "user.enabled", "user.deleted"]) {
+      expect((await deliver(event(type, unknown))).status).toBe(200);
+    }
+    expect(await kit.auth.accounts.count()).toBe(1);
+    expect((await kit.auth.accounts.find(account.id))?.disabledAt).toBeNull();
+  });
+
+  test("user.deleted of a sub not seen yet tombstones it", async () => {
+    const unknown = crypto.randomUUID();
+    expect((await deliver(event("user.deleted", unknown))).status).toBe(200);
+    expect(await kit.auth.accounts.isErased(unknown)).toBe(true);
   });
 
   const profile = (extra: Partial<ClavixProfile> = {}): ClavixProfile => ({
