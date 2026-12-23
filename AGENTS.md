@@ -38,7 +38,7 @@ plugin's (`build-an-alxia-graphql-api`, `add-a-module`, its `conventions-reviewe
 ## Source layout
 
 `src/` has the entry points at its root (`server.ts`, `app.ts`, its spec) and a folder per
-concern: `config` (env, db, redis, sms, auth, ai), `http` (context, schema, csrf, limits),
+concern: `config` (env, db, redis, sms, auth, ai, and `createApp`'s ports and lifecycle), `http` (context, schema, csrf, limits),
 `auth` (`auth.ts` janus, `access.ts`, `guards.ts`), `tenancy` (`scoped()`, the directory),
 `i18n` (the `ErrorCode` inventory), `sms`, `mail`, `geocoder`, `describer`, `embedder`, `throttle`, `storage`, `ocr`
 (with the readers of OCR text: the zone, the ID-like check), `redactor` and `vault` (the ports'
@@ -69,7 +69,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   (a legacy phone-only account; production holds none). The webhooks are `POST /webhooks/clavix` (`src/config/clavix-webhooks.ts`, secret file mode 0600).
   **The profile is Clavix's, read live, never copied** (owner rule 2026-12-06): the app stores no name, given or family name or
   picture URL (the old `name`, `givenName`, `familyName` and `pictureUrl` fields of existing rows are no longer read nor written, and
-  stay until the owner says to remove them). `IdentityDirectory` (`src/modules/accounts/accounts.identity.ts`, built in `createApp`,
+  stay until the owner says to remove them). `IdentityDirectory` (`src/modules/accounts/accounts.identity.ts`, built in `createApp` (`src/config/app-ports.ts`),
   passed explicitly) reads the user through the machine client (`machine.user({ id: sub })`) and caches it per `sub` for 5 minutes
   at most, in process; a failed read logs and answers empty fields, never an error. `Account.displayName`, `givenName`,
   `familyName`, `hasPicture` and `locale` (Clavix's when it holds one, else the row's) and the other side's name in a chat read it;
