@@ -65,13 +65,16 @@ describe("scoped members", () => {
 });
 
 describe("the collections", () => {
-  test("every organisation-owned collection leads every index with organisationId", () => {
+  test("every organisation-owned collection leads every index with organisationId, the attachments' aside", () => {
+    // A media read names a key alone (`RegisterAttachments`).
+    const byKey = ["register_entries_photos", "register_entries_documents"];
     const owned = Object.entries(collections).filter(([, definition]) =>
       isTenantOwned(definition, "organisationId"),
     );
     expect(owned.map(([name]) => name)).toEqual(["members", "registerEntries"]);
     for (const [, definition] of owned) {
       for (const index of definition.indexes) {
+        if (byKey.includes(index.name ?? "")) continue;
         expect(Object.keys(index.key)[0]).toBe("organisationId");
       }
     }

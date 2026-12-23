@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import { type AuthApp, authApp } from "~/auth";
+import { issuer } from "~/clavix";
 import { clearDatabase, resetConfig } from "~/db";
 import { signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
@@ -21,6 +22,11 @@ const DECLARE_MUTATION = graphql(`
   }
 `);
 
+const ISSUER_READS = [
+  `${issuer}/.well-known/openid-configuration`,
+  `${issuer}/jwks.json`,
+];
+
 let kit: AuthApp;
 let fetched: string[];
 const realFetch = globalThis.fetch;
@@ -32,7 +38,9 @@ beforeEach(async () => {
   fetched = [];
   globalThis.fetch = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) => {
-      fetched.push(String(input instanceof Request ? input.url : input));
+      const url = String(input instanceof Request ? input.url : input);
+      // The bearer token's check reads the local issuer's keys.
+      if (!ISSUER_READS.includes(url)) fetched.push(url);
       return realFetch(input, init);
     },
     realFetch,
@@ -104,6 +112,13 @@ const REMOTE = [
   "openai",
 ];
 
+// The label translation's files: text only, no photo reaches them.
+const TRANSLATION = [
+  "src/config/translation.ts",
+  "src/modules/config/config.ai-translator.ts",
+  "src/modules/config/rules/labels.rules.ts",
+];
+
 const importsOf = async (path: string) =>
   [...(await Bun.file(path).text()).matchAll(/from "([^"]+)"/g)].map(
     (m) => m[1] as string,
@@ -134,7 +149,8 @@ describe("an ID document's photo, in the code", () => {
 
   test("no source imports a provider SDK, and the house AI SDK only in the AI adapters", async () => {
     // The describer and the embedder ports with the server's choice of their
-    // adapters (src/config/ai.ts), and the ai module's own files.
+    // adapters (src/config/ai.ts), the ai module's own files, and the
+    // translation of the labels, which sends a category's or a country's name.
     const allowed = ["src/modules/ai/", "src/describer/", "src/embedder/"];
     const found: string[] = [];
     for (const path of await sources(["src/**/*.ts"])) {
@@ -145,6 +161,7 @@ describe("an ID document's photo, in the code", () => {
           provider.test(from) ||
           (ai &&
             path !== "src/config/ai.ts" &&
+            !TRANSLATION.includes(path) &&
             !allowed.some((prefix) => path.startsWith(prefix)))
         ) {
           found.push(`${path}: ${from}`);
@@ -157,7 +174,8 @@ describe("an ID document's photo, in the code", () => {
   test("Claude is reached through the remote photo guard and nothing else", async () => {
     // `ObjectDescriber.describe` is called by one file, whose call sits in the
     // guard's callback; the Anthropic adapter is built by the server's config
-    // and by nothing else.
+    // (the suggestions', and the label translation's with its own key) and by
+    // nothing else.
     const callers: string[] = [];
     const adapters: string[] = [];
     for (const path of await sources(["src/**/*.ts", "test/**/*.ts"])) {
@@ -166,7 +184,10 @@ describe("an ID document's photo, in the code", () => {
       if (/from "@softistx\/ai-anthropic"/.test(text)) adapters.push(path);
     }
     expect(callers).toEqual(["src/modules/ai/services/suggestions.service.ts"]);
-    expect(adapters).toEqual(["src/config/ai.ts"]);
+    expect(adapters.sort()).toEqual([
+      "src/config/ai.ts",
+      "src/config/translation.ts",
+    ]);
     const service = await Bun.file(callers[0] as string).text();
     expect(service).toMatch(/guard\.send\(/);
   });
