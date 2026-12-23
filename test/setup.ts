@@ -4,8 +4,11 @@ import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 // Preloaded by `bun test` (bunfig.toml), before any spec imports src/: one
 // in-memory MongoDB, a one-node replica set so that transactions work, for
 // the whole run. src/config/env.ts then reads its URI as MONGO_URI.
+// The binary is pinned to production's series (deploy/docker-compose.yaml,
+// mongo:8.0), not the library's newer default.
 const replSet = await MongoMemoryReplSet.create({
   replSet: { count: 1, storageEngine: "wiredTiger" },
+  binary: { version: "8.0.40" },
 });
 Bun.env["MONGO_URI"] = replSet.getUri("rouvix-test");
 // Specs never reach a Redis of the developer's .env, nor a real SMS provider:
