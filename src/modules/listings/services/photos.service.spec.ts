@@ -145,7 +145,10 @@ describe("discard", () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);
     const { bucket, calls } = flaky("delete", 2);
-    await photosOver(kit, bucket).discard([{ key, blurredKey: null }]);
+    await photosOver(kit, bucket).discard(
+      [{ key, status: "READY", blurredKey: null }],
+      null,
+    );
     expect(calls.count).toBe(3);
     expect(kit.storage.objects.size).toBe(0);
     // The upload record stays: it is the hourly budget's ledger.
@@ -160,7 +163,10 @@ describe("discard", () => {
     const original = console.error;
     console.error = (...args: unknown[]) => logged.push(args);
     try {
-      await photosOver(kit, bucket).discard([{ key, blurredKey: null }]);
+      await photosOver(kit, bucket).discard(
+        [{ key, status: "READY", blurredKey: null }],
+        null,
+      );
     } finally {
       console.error = original;
     }

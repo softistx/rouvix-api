@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mediaObjectKey } from "@softistx/alxia-media";
 import { mongo } from "@/config/db";
+import { RegisterAttachments } from "@/modules/register";
 import { RedactionError } from "@/redactor";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
@@ -139,9 +140,12 @@ describe("a photo the blur cannot decode", () => {
         throw new RedactionError("broken");
       },
     });
-    await new PhotosService(mongo, kit.storage.bucket, documents).settle(
-      listing._id.toHexString(),
-    );
+    await new PhotosService(
+      mongo,
+      kit.storage.bucket,
+      documents,
+      new RegisterAttachments(mongo),
+    ).settle(listing._id.toHexString());
     expect(await me.listings.find(listing._id.toHexString())).toMatchObject({
       status: "OPEN",
       photos: [],
@@ -171,9 +175,12 @@ describe("a document type that changes while the job reads", () => {
       });
       return checks;
     };
-    await new PhotosService(mongo, kit.storage.bucket, documents).settle(
-      listing._id.toHexString(),
-    );
+    await new PhotosService(
+      mongo,
+      kit.storage.bucket,
+      documents,
+      new RegisterAttachments(mongo),
+    ).settle(listing._id.toHexString());
     expect(await me.listings.find(listing._id.toHexString())).toMatchObject({
       status: "PENDING",
       photos: [{ key, status: "PENDING", blurredKey: null }],
@@ -197,9 +204,12 @@ describe("a listing closed while the job reads", () => {
       await me.listings.close(me.viewer, first._id.toHexString(), "OTHER");
       return checks;
     };
-    await new PhotosService(mongo, kit.storage.bucket, documents).settle(
-      listing._id.toHexString(),
-    );
+    await new PhotosService(
+      mongo,
+      kit.storage.bucket,
+      documents,
+      new RegisterAttachments(mongo),
+    ).settle(listing._id.toHexString());
     expect(await me.listings.find(listing._id.toHexString())).toMatchObject({
       status: "CLOSED",
       photos: [],

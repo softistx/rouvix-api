@@ -95,8 +95,9 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   verification request) are read by its agents only, never by a moderator, and reach no listing
   and no public type. Such a read of a document, or a colleague's of a document category's
   photo, is audited. A media read names a key alone, so `RegisterAttachments` looks entries up
-  by key across organisations: a deliberate exception to `scoped()`, which writes nothing and
-  whose caller checks the viewer against the organisation found.
+  by key across organisations: a deliberate exception to `scoped()`, whose caller checks the
+  viewer against the organisation found. Its one write drops the keys of photos that no longer
+  exist (see "Listings and photos").
 - A phone number never leaves the API whole but to its holder
   (`Account.phone`, reachable through `Viewer.account`; the moderators' account
   lookups read it masked and get no e-mail); everywhere else it is masked
@@ -213,6 +214,16 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   three times by the job and left pending (any later update of the listing settles it again); the
   removal of an ID document's photos at close is tried three times per photo and a failure is
   logged, the orphan sweep taking what remains.
+- A register entry and the listing published from it share photo keys, and entries are never
+  deleted. When a listing lets a photo go (update, close, expiry, removal), its own reference
+  goes; `PhotosService.discard`, through its `EntryPhotos` port, then decides for the object:
+  - an object's photo keeps its stored rendition while an entry carries the key (the blurred
+    copy, the listing's own, is always deleted), and the organisation's agents still read it;
+  - an ID's (a document listing's, a photo the OCR found ID-like, or one never checked) never
+    outlives the listing: it is deleted, and only once it is gone do the entries drop the key
+    (a `$pull` that raises their version, so a stale edit is refused).
+  - an entry edit that drops a key deletes the object when no listing and no other entry holds
+    it.
 - A found item may be kept at an organisation only in that organisation's register; `AT_POLICE` is
   the author's word until a safe place is linked to the listing.
 
@@ -306,7 +317,8 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
 - Every job is idempotent and every state change is a conditional write on the state it leaves, so
   two runs overlapping, or an author extending while the expiry runs, change a row once. A deletion
   comes before the write that drops its key: a listing whose objects could not all be deleted
-  (`PhotosService.discard` answers the failure count) keeps its keys for the next run.
+  (`PhotosService.discard` answers the failure count; a photo kept for a register entry is not a
+  failure) keeps its keys for the next run.
 - Jobs: `expiry-reminder` (7 days before; `extend` clears `expiryReminderAt`), `expiry` (hourly; 90
   days, ID photos, blurred copies and fields go), `id-unclaimed` (a found ID document open after 30 days
   flags `unclaimedId` with the 5 nearest safe places within 10 km and tells its author), `id-data`

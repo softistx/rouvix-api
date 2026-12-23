@@ -60,4 +60,16 @@ describe("RegisterAttachments", () => {
       ),
     ).toEqual(new Set());
   });
+
+  test("releases deleted photos from every entry, once, raising its version", async () => {
+    const first = await entryOf(1, "mairie-a");
+    const second = await entryOf(2, "mairie-b");
+    await attachments.releasePhotoKeys([KEY]);
+    await attachments.releasePhotoKeys([KEY]);
+    for (const { entry } of [first, second]) {
+      const after = await mongo.db.registerEntries.findById(entry._id);
+      expect(after?.photoKeys).toEqual([]);
+      expect(after?.version).toBe(entry.version + 1);
+    }
+  });
 });

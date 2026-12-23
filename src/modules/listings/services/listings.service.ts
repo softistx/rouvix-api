@@ -344,7 +344,10 @@ export class ListingsService {
         ...(content.documentType && { embedding: null }),
         version,
       });
-      await this.deps.photos.discard(removed);
+      await this.deps.photos.discard(
+        removed,
+        listing.documentType ?? content.documentType ?? null,
+      );
       if (again)
         await this.deps.photos.discardBlurred(
           listing.photos.filter((photo) => !removed.includes(photo)),
@@ -352,6 +355,22 @@ export class ListingsService {
       this.settleLater(written);
       return written;
     });
+  }
+
+  // Deletes the photos a register entry let go of that no listing carries; the
+  // photo service keeps those another entry still holds.
+  async discardUnlisted(keys: readonly string[]) {
+    if (keys.length === 0) return;
+    const carriers = await this.mongo.db.listings.findMany({
+      filter: { "photos.key": { $in: [...keys] } },
+    });
+    const listed = new Set(carriers.flatMap((l) => l.photos.map((p) => p.key)));
+    await this.deps.photos.discard(
+      keys
+        .filter((key) => !listed.has(key))
+        .map((key) => ({ key, status: "READY", blurredKey: null })),
+      null,
+    );
   }
 
   // Adds 90 days to an open listing, three times at most.
@@ -399,7 +418,7 @@ export class ListingsService {
         ...NO_ID_FIELDS,
         version: listing.version,
       });
-      await this.deps.photos.discard(gone);
+      await this.deps.photos.discard(gone, listing.documentType);
       await this.deps.claims.settle(id);
       return closed;
     });
@@ -418,7 +437,7 @@ export class ListingsService {
         ...NO_ID_FIELDS,
         version: listing.version,
       });
-      await this.deps.photos.discard(listing.photos);
+      await this.deps.photos.discard(listing.photos, listing.documentType);
       await this.deps.claims.settle(id);
       return id;
     });

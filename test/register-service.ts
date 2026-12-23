@@ -67,6 +67,7 @@ export async function registerKit() {
         state.closed.push(id);
       },
       upload: async (key: string) => state.uploads[key],
+      discardUnlisted: async () => {},
       countOpenOfOrganisation: async () =>
         state.openCounts.shift() ?? state.openCount,
       claimableIdsOfOrganisation: async () => state.claimable,

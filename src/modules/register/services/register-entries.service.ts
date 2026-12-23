@@ -100,15 +100,16 @@ export class RegisterEntries {
 
   // Changes what the agents state of the entry, under the `version` they read.
   // A published entry changes only where it lies and who brought it: its words
-  // and photos are its listing's.
-  edit(
+  // and photos are its listing's. A photo the edit drops is deleted once
+  // written, unless a listing or another entry holds it.
+  async edit(
     viewer: Viewer,
     organisationId: ObjectId,
     id: string,
     input: EditInput,
     version: number,
   ) {
-    return lockedOn(async () => {
+    const { written, dropped } = await lockedOn(async () => {
       const entry = await this.get(organisationId, id);
       if (!FROM.edit.includes(entry.status)) {
         throw invalidStatus(entry.status);
@@ -137,8 +138,14 @@ export class RegisterEntries {
             entryDocumentIssues(input.documentKeys ?? [], new Set()),
           );
         });
-      return written;
+      const dropped = entry.photoKeys.filter(
+        (key) =>
+          patch.photoKeys !== undefined && !patch.photoKeys.includes(key),
+      );
+      return { written, dropped };
     });
+    await this.deps.listings.discardUnlisted(dropped);
+    return written;
   }
 
   // The checks on the date, the photos and the documents. The entry's own keys

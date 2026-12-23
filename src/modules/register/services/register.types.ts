@@ -15,6 +15,7 @@ export interface RegisterDeps {
     ListingsService,
     | "declare"
     | "close"
+    | "discardUnlisted"
     | "upload"
     | "countOpenOfOrganisation"
     | "claimableIdsOfOrganisation"
