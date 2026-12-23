@@ -185,9 +185,13 @@ const parsed = defineEnv({
   ANTHROPIC_MODEL: z.string().min(1).default("claude-sonnet-5-6"),
   // Claude calls a day, for the whole platform; past it, no suggestion.
   CLAUDE_DAILY_CAP: z.coerce.number().int().min(0).default(200),
-  // The automatic translation of the category and country labels, off unless
-  // `true`: ANTHROPIC_API_KEY alone turns on the photo suggestion only. It also
-  // needs that key and Redis.
+  // The automatic translation of the category and country labels has its own
+  // Anthropic key, in a secret file (read and shape-checked at start-up,
+  // src/config/translation.ts), apart from ANTHROPIC_API_KEY: neither turns the
+  // other on.
+  TRANSLATION_ANTHROPIC_API_KEY_FILE: optionalEmpty(z.string().min(1)),
+  // The translation's off switch: off unless `true` (the deploy's translation
+  // overlay sets it). It also needs the key file and Redis.
   TRANSLATION_ENABLED: z
     .enum(["true", "false", ""])
     .default("false")

@@ -15,6 +15,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
+import { composeFiles } from "./compose-files";
 import { staleImageRefs } from "./images";
 
 // VPS deploys run one at a time (owner, 2026-12-16): on a host with flock,
@@ -58,8 +59,9 @@ const info = await Bun.file(envFile)
 if (info === null) fail(`${envFile} does not exist (copy deploy/.env.example)`);
 if (((info?.mode ?? 0) & 0o077) !== 0) fail(`${envFile} must be mode 600`);
 
+const files = composeFiles(join(root, "deploy"));
 const compose = (...rest: string[]) =>
-  $`docker compose -f ${join(root, "deploy/docker-compose.yaml")} --env-file ${envFile} ${rest}`;
+  $`docker compose ${files} --env-file ${envFile} ${rest}`;
 
 const tokenFile = join(homedir(), ".config/secrets/npm-sofistx-read-token");
 const token =

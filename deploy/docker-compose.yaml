@@ -128,8 +128,8 @@ x-api-env: &api-env
   OLLAMA_URL: http://rouvix-ollama:11434
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   CLAUDE_DAILY_CAP: ${CLAUDE_DAILY_CAP:-200}
-  # The labels' translation: off unless asked, even with a Claude key.
-  TRANSLATION_ENABLED: ${TRANSLATION_ENABLED:-false}
+  # The labels' translation is off here, whatever ANTHROPIC_API_KEY is:
+  # docker-compose.translation.yaml turns it on. The cap is tokens a month.
   TRANSLATION_MONTHLY_TOKEN_CAP: ${TRANSLATION_MONTHLY_TOKEN_CAP:-1000000}
 
 services:

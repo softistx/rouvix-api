@@ -1,0 +1,19 @@
+# Added by deploy.ts (deploy/compose-files.ts) only when the file
+# deploy/secrets/translation-anthropic-key exists: the API then translates the
+# category and country labels. Without the file this one is not read and the
+# translation is off.
+# The key is a file, never a variable or a line of this one: mode 0600, owned
+# by the container's user (bun, uid 1000), mounted read-only at
+# /run/secrets/translation-anthropic-key (docs/operations.md).
+# Only `api` gets it: it queues the jobs and runs their worker.
+services:
+  api:
+    environment:
+      TRANSLATION_ENABLED: "true"
+      TRANSLATION_ANTHROPIC_API_KEY_FILE: /run/secrets/translation-anthropic-key
+    secrets:
+      - translation-anthropic-key
+
+secrets:
+  translation-anthropic-key:
+    file: ./secrets/translation-anthropic-key

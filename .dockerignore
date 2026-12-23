@@ -6,3 +6,4 @@ dist
 **/*.spec.ts
 deploy/.env
 deploy/*.env
+deploy/secrets

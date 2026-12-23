@@ -188,6 +188,15 @@ describe("env", () => {
     await expect(parsed({ CLAUDE_DAILY_CAP: "-1" })).rejects.toThrow();
   });
 
+  test("the translation key file is a path, or unset", async () => {
+    const set = await parsed({
+      TRANSLATION_ANTHROPIC_API_KEY_FILE: "/run/secrets/key",
+    });
+    expect(set.env.TRANSLATION_ANTHROPIC_API_KEY_FILE).toBe("/run/secrets/key");
+    const empty = await parsed({ TRANSLATION_ANTHROPIC_API_KEY_FILE: "" });
+    expect(empty.env.TRANSLATION_ANTHROPIC_API_KEY_FILE).toBeUndefined();
+  });
+
   test("the labels' translation is off unless asked, with a monthly cap", async () => {
     const none = await parsed({
       TRANSLATION_ENABLED: undefined,
