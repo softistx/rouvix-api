@@ -24,6 +24,13 @@ test("the console mailer prints a mail's tokens under NODE_ENV=development alone
   expect(lines[0]).toContain("token=[redacted]");
 });
 
+test("redactTokens hides an invitation code, in its link and on its own", () => {
+  const code = `${"0".repeat(24)}.${"a".repeat(43)}`;
+  expect(redactTokens(`/organisations/join?code=${code}\n${code}\n`)).toBe(
+    "/organisations/join?code=[redacted]\n[redacted]\n",
+  );
+});
+
 test("redactTokens leaves a text without a token as it is", () => {
   expect(redactTokens("no link here")).toBe("no link here");
 });

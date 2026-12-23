@@ -140,7 +140,8 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
   trustScore, finderBadge, suspendedAt, createdAt }`. `viewer` returns the account, its
   roles and its organisations.
 - Organisations and members (slice 1): `createOrganisation(name, kind, slug, city)`
-  (the creator becomes `ADMIN`), `inviteMember(slug, email, role)`,
+  (the creator becomes `ADMIN`), `inviteMember(slug, email, role)`
+  (the invited address is mailed the link and code; throttled per account),
   `acceptMembership(token)`, `setMemberRole`, `removeMember`; the last admin cannot be
   removed or demoted.
 

@@ -21,6 +21,8 @@
 // account, a day) and `verification-write` its verification requests (per
 // account, a day): both fail closed, since a registration is open to any
 // account and a request puts documents in front of a moderator.
+// `invitation-write` counts the invitations an account sends (per account, an
+// hour) and fails closed: each one mails an address the caller chose.
 // `receipt-check` counts the public checks of a loss receipt's token (per
 // client address) and fails closed: nobody may try tokens at scale.
 export type ThrottleScope =
@@ -33,6 +35,7 @@ export type ThrottleScope =
   | "proposal-write"
   | "organisation-write"
   | "verification-write"
+  | "invitation-write"
   | "receipt-check";
 
 export interface ThrottleVerdict {

@@ -18,7 +18,12 @@ describe("throttleOrganisation", () => {
     const { port, taken } = throttle(true);
     await throttleOrganisation({ throttle: port }, "organisation-write", "a1");
     await throttleOrganisation({ throttle: port }, "verification-write", "a1");
-    expect(taken).toEqual(["organisation-write:a1", "verification-write:a1"]);
+    await throttleOrganisation({ throttle: port }, "invitation-write", "a1");
+    expect(taken).toEqual([
+      "organisation-write:a1",
+      "verification-write:a1",
+      "invitation-write:a1",
+    ]);
   });
 
   test("refuses with too-many past the limit", async () => {

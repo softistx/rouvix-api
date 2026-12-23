@@ -49,5 +49,7 @@ Nothing in progress: v1 is live at <https://rouvix.softistx.com>, and what comes
   - a loss receipt anyone can verify and a shareable poster;
   - listings that expire after 90 days, unclaimed ID documents flagged after 30 days,
     and ID photos deleted when a listing closes.
+- An invitation to join an organisation is mailed to the invited address, with a link and
+  a code, in French or English.
 - The towns that have open listings, for a town picker, and the title and day of each
   listing on the map.

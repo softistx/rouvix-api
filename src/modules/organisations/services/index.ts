@@ -1,3 +1,7 @@
+export {
+  type InvitationMailDeps,
+  InvitationMailService,
+} from "./invitation-mail.service";
 export { type MemberDocument, MembersService } from "./members.service";
 export { OrganisationMedia } from "./organisation-media.service";
 export {

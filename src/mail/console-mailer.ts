@@ -1,10 +1,12 @@
 import type { Mailer, MailMessage } from "@softistx/mail";
 
-// A link's token, up to the end of its value: what the console must not
-// print outside development, where a log is read by more than the developer.
-const tokens = /([?&]token=)[^\s&"'<>)]+/g;
+// A link's token or invitation code, up to the end of its value, and an
+// invitation code written on its own: what the console must not print outside
+// development, where a log is read by more than the developer.
+const tokens = /([?&](?:token|code)=)[^\s&"'<>)]+/g;
+const invitationCodes = /\b[0-9a-f]{24}\.[A-Za-z0-9_-]{43,}/g;
 export const redactTokens = (text: string) =>
-  text.replace(tokens, "$1[redacted]");
+  text.replace(tokens, "$1[redacted]").replace(invitationCodes, "[redacted]");
 
 // A mailer that sends nothing: it prints each mail's recipients, subject and
 // text to the console, for development without an SMTP server (MAIL_URL

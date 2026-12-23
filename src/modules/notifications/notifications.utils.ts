@@ -1,20 +1,11 @@
 import type { ReadDocumentOf } from "@softistx/mongo";
+import { escapeHtml } from "@/shared/html";
 import type { NotificationKind, notifications } from "./models";
 import {
   type NotificationSettings,
   SETTING_NAMES,
 } from "./notifications.rules";
 import { footerOf, noticeWords } from "./notifications.texts";
-
-const escapes: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-export const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => escapes[char] as string);
 
 // The fields of an `updateSettings` input that were given (null is absent).
 export function givenSettings(

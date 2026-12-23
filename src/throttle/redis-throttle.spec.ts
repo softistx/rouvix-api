@@ -14,6 +14,7 @@ const everyScope = (consume: (...args: unknown[]) => Promise<never>) => ({
   "proposal-write": { consume },
   "organisation-write": { consume },
   "verification-write": { consume },
+  "invitation-write": { consume },
   "receipt-check": { consume },
 });
 
@@ -146,6 +147,11 @@ describe("the write limits", () => {
       per: 86_400_000,
       burst: 3,
     });
+    expect(limits["invitation-write"]).toMatchObject({
+      limit: 20,
+      per: 3_600_000,
+      burst: 10,
+    });
     expect(limits["receipt-check"]).toMatchObject({
       limit: 30,
       per: 900_000,
@@ -163,6 +169,7 @@ describe("the write limits", () => {
       "proposal-write",
       "organisation-write",
       "verification-write",
+      "invitation-write",
       "receipt-check",
     ] as const) {
       for (const error of [

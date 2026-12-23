@@ -711,10 +711,11 @@ input IdNumberPatternInput {
 type InviteMemberPayload {
   member: Member!
   """
-  The invitation token, shown once (only its hash is kept): hand it to the
-  invited person, who gives it to `acceptMembership` signed in with the invited
-  address, verified. It is useless to any other account. A new invitation to the
-  same address replaces it. Valid for 7 days.
+  The invitation token, shown once (only its hash is kept). It is also mailed to
+  the invited address, so an administrator hands it over only when the mail does
+  not arrive. The invited person gives it to `acceptMembership` signed in with
+  the invited address, verified; it is useless to any other account. A new
+  invitation to the same address replaces it. Valid for 7 days.
   """
   token: String!
 }
@@ -1364,8 +1365,12 @@ type Mutation {
   already invited. Needs an administrator with a verified e-mail
   (`accounts.errors.email-not-verified`, 403) and the refusals of
   `organisationMembers`; an address already a member is
-  `organisations.errors.already-member` (409). Sends no mail: the token is
-  returned.
+  `organisations.errors.already-member` (409). After the write, mails the
+  address in the background, in the request's language: the organisation, the
+  role, the inviter's name, a link to join and the code, which expires after 7
+  days. A mail that fails does not fail the invitation: the token is returned
+  all the same. Past 20 invitations an hour for the account (10 at once):
+  `throttle.errors.too-many` (429).
   """
   inviteMember(email: EmailAddress!, role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): InviteMemberPayload!
   """
