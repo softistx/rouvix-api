@@ -14,13 +14,14 @@ export const DOCUMENT_FULL = "full";
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 export const MAX_DOCUMENT_SIDE = 2400;
 
-// The official letter or registration an organisation sends with its
-// verification request (spec §5.12), as a photo or a scan. Written like a
+// A private document of an organisation, as a photo or a scan: the official
+// letter or registration it sends with its verification request (spec §5.12),
+// or a paper attached to a register entry (a deposit slip). Written like a
 // photo (a signed-in, unsuspended account, the same hourly upload budget),
 // sniffed, re-encoded as one WebP of 2400 px at most with no metadata, the
 // upload itself never kept. Private: read by the uploader until it is attached,
-// then by the administrators of the organisation that carries it and by the
-// moderators, never public. `no-store`: no cache keeps it.
+// then as `OrganisationMedia` says, never public. `no-store`: no cache keeps
+// it.
 export const organisationDocuments = defineMediaKind<DocumentRequirements>({
   name: DOCUMENT_KIND,
   accept: ["image/jpeg", "image/png", "image/webp"],

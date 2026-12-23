@@ -8,7 +8,6 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Next
 
-- The documents an organisation attaches to a verification request or a deposit.
 - More countries of francophone Africa, by configuration.
 
 ## Later
@@ -22,6 +21,10 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Shipped
 
+- Documents attached to a register deposit, read by the organisation's agents only, each read
+  audited.
+- A colleague's photos of a register entry can be seen and published by any agent of the
+  organisation.
 - Listings published while search by meaning was unavailable catch up on their own, within
   the hour, and are matched then.
 - A daily limit per account on descriptions suggested from a photo.

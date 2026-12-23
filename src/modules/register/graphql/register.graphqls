@@ -98,7 +98,18 @@ type RegisterEntry {
   categoryKey: String!
   title: String!
   description: String
+  """
+  Media keys of the item's photos, under `/media/listing-photos`. Until a listing
+  carries one, its uploader and the agents of the organisation read it.
+  """
   photoKeys: [ID!]! @listSize(assumedSize: 5)
+  """
+  Media keys of the deposit's private papers, under
+  `/media/organisation-documents`. Only the agents of the organisation read them
+  (each read is audited): never a moderator, never the public, and no listing
+  carries them.
+  """
+  documentKeys: [ID!]! @listSize(assumedSize: 5)
   storage: RegisterStorage!
   status: RegisterStatus!
   "The FOUND listing the entry was published as."
@@ -124,8 +135,8 @@ type RegisterEntryConnection {
 }
 
 input RegisterStorageInput {
-  shelf: String @constraint(minLength: 1, maxLength: 60)
-  box: String @constraint(minLength: 1, maxLength: 60)
+  shelf: String @constraint(minLength: 1, maxLength: 40)
+  box: String @constraint(minLength: 1, maxLength: 40)
 }
 
 "What an agent states when an item is received."
@@ -140,6 +151,12 @@ input RegisterIntakeInput {
   description: String @constraint(maxLength: 2000)
   "Media keys of photos the agent uploaded to `/media/listing-photos`, five at most."
   photoKeys: [ID!]! @constraint(maxItems: 5)
+  """
+  Media keys of documents the agent uploaded to `/media/organisation-documents`,
+  five at most, on no other entry and no verification request. Read by the
+  organisation's agents only.
+  """
+  documentKeys: [ID!] @constraint(maxItems: 5)
   storage: RegisterStorageInput
 }
 
@@ -152,6 +169,11 @@ input RegisterEditInput {
   title: String @constraint(minLength: 3, maxLength: 120)
   description: String @constraint(maxLength: 2000)
   photoKeys: [ID!] @constraint(maxItems: 5)
+  """
+  The whole new list: the entry's own documents, or new uploads of the agent's
+  as on intake. Also allowed once the entry is published.
+  """
+  documentKeys: [ID!] @constraint(maxItems: 5)
   storage: RegisterStorageInput
 }
 
@@ -214,7 +236,8 @@ extend type Mutation {
   """
   Writes an item into the register under the next number. Needs an agent;
   `validation.errors.invalid-input` lists each field (`foundAt` in the future,
-  `photoKeys.<i>` with `listings.errors.photo-invalid`).
+  `photoKeys.<i>` with `listings.errors.photo-invalid`, `documentKeys.<i>` with
+  `validation.errors.invalid`).
   """
   receiveRegisterItem(
     slug: String! @constraint(minLength: 2, maxLength: 63)
@@ -223,8 +246,9 @@ extend type Mutation {
   """
   Edits a stored or published entry under `version`
   (`register.errors.stale-version` 409). A published entry changes only
-  `receivedFrom` and `storage`: another field is `register.errors.invalid-status`
-  (409). `register.errors.entry-not-found` (404).
+  `receivedFrom`, `storage` and `documentKeys`: another field is
+  `register.errors.invalid-status` (409). `register.errors.entry-not-found`
+  (404). Bad keys are `validation.errors.invalid-input` as on intake.
   """
   updateRegisterEntry(
     slug: String! @constraint(minLength: 2, maxLength: 63)
@@ -236,6 +260,8 @@ extend type Mutation {
   Publishes a stored entry as a FOUND listing kept at the organisation.
   `organisations.errors.no-location` (409) while the organisation has no map
   point; `register.errors.invalid-status` (409) unless the entry is stored.
+  Any agent publishes the entry's photos, a colleague's uploads included; a key
+  only `input.photoKeys` names must be the agent's own upload.
   """
   publishRegisterEntry(
     slug: String! @constraint(minLength: 2, maxLength: 63)

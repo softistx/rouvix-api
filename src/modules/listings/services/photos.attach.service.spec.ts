@@ -48,6 +48,24 @@ describe("who may attach a photo", () => {
     expect(stranger[0]?.path).toBe("photoKeys.0");
   });
 
+  test("a trusted key is another's to attach, unless a listing carries it", async () => {
+    const [author, agent] = [
+      await listingsAs(kit, 1),
+      await listingsAs(kit, 2),
+    ];
+    const key = await photoOf(kit, author.token);
+    const declare = () =>
+      agent.listings.declare(
+        agent.viewer,
+        { ...lostContent({ photoKeys: [key] }), kind: "LOST" },
+        null,
+        { trustedKeys: [key] },
+      );
+    const declared = await declare();
+    expect(declared.photos.map((photo) => photo.key)).toEqual([key]);
+    expect((await issuesOf(declare()))[0]?.path).toBe("photoKeys.0");
+  });
+
   test("two declarations racing for one uploaded key: one wins, the other is refused", async () => {
     const me = await listingsAs(kit);
     const key = await photoOf(kit, me.token);

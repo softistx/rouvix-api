@@ -143,3 +143,94 @@ describe("edit", () => {
     expect(moved.storage).toEqual({ shelf: "B", box: null });
   });
 });
+
+describe("documents", () => {
+  const DOC = "00000000-0000-4000-8000-0000000000d1";
+  const DOC2 = "00000000-0000-4000-8000-0000000000d2";
+  const uploaded = (accountId: string, ...keys: string[]) => {
+    for (const key of keys) {
+      kit.state.uploads[key] = { accountId, kind: "organisation-documents" };
+    }
+    return keys;
+  };
+  const fieldsOf = async (failing: Promise<unknown>) =>
+    ((await refusal(failing)).extensions["fields"] as Array<{ path: string }>)
+      .map((field) => field.path)
+      .sort();
+
+  test("an intake keeps the agent's own documents, none left out", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const bare = await register.intake(viewer, org._id, intake());
+    expect(bare.documentKeys).toEqual([]);
+    const documentKeys = uploaded(viewer.id, DOC);
+    const entry = await register.intake(viewer, org._id, {
+      ...intake(),
+      documentKeys,
+    });
+    expect(entry.documentKeys).toEqual([DOC]);
+  });
+
+  test("another's upload, a photo, a doubled key and a carried one are refused", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const attempt = (documentKeys: string[]) =>
+      fieldsOf(register.intake(viewer, org._id, { ...intake(), documentKeys }));
+    uploaded((await viewerAt(2)).id, DOC);
+    expect(await attempt([DOC])).toEqual(["documentKeys.0"]);
+    kit.state.uploads[DOC] = { accountId: viewer.id, kind: "listing-photos" };
+    expect(await attempt([DOC])).toEqual(["documentKeys.0"]);
+    uploaded(viewer.id, DOC, DOC2);
+    expect(await attempt([DOC, DOC])).toEqual(["documentKeys.1"]);
+    await register.intake(viewer, org._id, {
+      ...intake(),
+      documentKeys: [DOC],
+    });
+    expect(await attempt([DOC])).toEqual(["documentKeys.0"]);
+    await mongo.db.organisations.raw.updateOne(
+      { _id: org._id },
+      { $set: { verificationDocuments: [{ key: DOC2 }] } },
+    );
+    expect(await attempt([DOC2])).toEqual(["documentKeys.0"]);
+  });
+
+  test("two intakes racing for one document leave one entry", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const documentKeys = uploaded(viewer.id, DOC);
+    const settled = await Promise.allSettled(
+      [1, 2].map(() =>
+        register.intake(viewer, org._id, { ...intake(), documentKeys }),
+      ),
+    );
+    expect(settled.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+  });
+
+  test("an edit keeps the entry's own, while published too", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const entry = await register.intake(viewer, org._id, {
+      ...intake(),
+      documentKeys: uploaded(viewer.id, DOC),
+    });
+    const id = entry._id.toHexString();
+    const published = await register.publish(viewer, org, id, extra);
+    const colleague = await viewerAt(2);
+    const edited = await register.edit(
+      colleague,
+      org._id,
+      id,
+      { documentKeys: [DOC, ...uploaded(colleague.id, DOC2)] },
+      published.version,
+    );
+    expect(edited.documentKeys).toEqual([DOC, DOC2]);
+    const kept = await register.edit(
+      colleague,
+      org._id,
+      id,
+      { receivedFrom: "Un passant" },
+      edited.version,
+    );
+    expect(kept.documentKeys).toEqual([DOC, DOC2]);
+  });
+});

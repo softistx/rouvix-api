@@ -44,6 +44,22 @@ describe("publish", () => {
     });
   });
 
+  test("trusts the entry's own photos, not a key the request adds", async () => {
+    const viewer = await viewerAt(1);
+    const org = await orgOf(viewer, "mairie-a");
+    const entry = await register.intake(viewer, org._id, intake());
+    const held = crypto.randomUUID();
+    await mongo.db.registerEntries.raw.updateOne(
+      { _id: entry._id },
+      { $set: { photoKeys: [held] } },
+    );
+    await register.publish(viewer, org, entry._id.toHexString(), {
+      ...(extra as object),
+      photoKeys: [crypto.randomUUID()],
+    } as never);
+    expect(kit.state.declared[0]?.trusted).toEqual({ trustedKeys: [held] });
+  });
+
   test("an organisation without a map point cannot publish", async () => {
     const viewer = await viewerAt(1);
     const org = await orgOf(viewer, "mairie-a", false);

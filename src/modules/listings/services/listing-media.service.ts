@@ -1,4 +1,5 @@
 import type { MediaUploaded } from "@softistx/alxia-media";
+import type { ObjectId } from "mongodb";
 import type { Access, Viewer } from "@/auth/access";
 import { editsOwned } from "@/auth/guards";
 import type { AppMongo } from "@/config/db";
@@ -8,6 +9,17 @@ import { PUBLIC_STATUSES } from "../listings.utils";
 import type { ListingDocument } from "./listings.service";
 
 export const UPLOADS_PER_HOUR = 30;
+
+// The register entries that hold a photo, in any organisation.
+export interface PhotoCarriers {
+  carriersOfPhoto(key: string): Promise<
+    ReadonlyArray<{
+      _id: ObjectId;
+      organisationId: ObjectId;
+      categoryKey: string;
+    }>
+  >;
+}
 
 // The rules of the `/media/listing-photos` kind, for one request: who writes,
 // who reads which key, and the record an upload leaves.
@@ -21,6 +33,8 @@ export class ListingMedia {
       audit: AuditWriter;
       // What a report opens to a moderator.
       evidence: Pick<ReportEvidenceService, "mayOpenListing">;
+      // The register's entries, for a photo no listing carries.
+      carriers: PhotoCarriers;
     },
   ) {}
 
@@ -41,7 +55,8 @@ export class ListingMedia {
   }
 
   // The answer to a read: the author and the organisation's agents read every
-  // photo of the listing and their own uploads; anybody else reads a photo
+  // photo of the listing and their own uploads, and the agents the photos of
+  // their register's entries; anybody else reads a photo
   // that is ready, of a public listing that is not a document's, and that the
   // OCR found nothing of an ID in (no blurred copy stands for it). A moderator
   // with a report on the listing reads such a photo whatever its status.
@@ -49,10 +64,7 @@ export class ListingMedia {
     const { viewer, mongo } = this.options;
     if (viewer?.suspendedAt) return false;
     const listing = await mongo.db.listings.findFirst({ "photos.key": key });
-    if (listing === undefined) {
-      const upload = await mongo.db.listingUploads.findById(key);
-      return upload !== undefined && upload.accountId === viewer?.id;
-    }
+    if (listing === undefined) return this.readsUnlisted(key);
     if (viewer !== null && (await editsOwned(this.options, viewer, listing))) {
       if (listing.documentType !== null) {
         await this.options.audit.recordRead({
@@ -77,6 +89,30 @@ export class ListingMedia {
     return (
       PUBLIC_STATUSES.includes(listing.status) || this.readsAsEvidence(listing)
     );
+  }
+
+  // A photo no listing carries: its uploader's, and the agents' of the
+  // organisation whose register entry holds it. A colleague's read of a
+  // document category's photo is audited like an ID photo's.
+  private async readsUnlisted(key: string) {
+    const { viewer, mongo, access, carriers, audit } = this.options;
+    if (viewer === null) return false;
+    const upload = await mongo.db.listingUploads.findById(key);
+    if (upload?.accountId === viewer.id) return true;
+    for (const entry of await carriers.carriersOfPhoto(key)) {
+      if (!(await access.isOrgAgent(viewer, entry.organisationId))) continue;
+      const category = await mongo.db.categories.findById(entry.categoryKey);
+      if (category?.isDocument) {
+        await audit.recordRead({
+          actorId: viewer.id,
+          action: "id-photo.read",
+          targetType: "register-entry",
+          targetId: entry._id.toHexString(),
+        });
+      }
+      return true;
+    }
+    return false;
   }
 
   // The answer to a read of a blurred copy: the listing's editors, anybody

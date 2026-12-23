@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { MediaUploaded } from "@softistx/alxia-media";
+import { ObjectId } from "mongodb";
 import { janusAccess, PLATFORM, viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { AuditLog, ReportEvidenceService } from "@/modules/moderation";
+import { OrganisationRelations } from "@/modules/organisations/organisations.janus";
+import { RegisterAttachments } from "@/modules/register";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
@@ -40,6 +43,7 @@ const rulesFor = (
     now: () => new Date(kit.clock.now()),
     audit: audit ?? new AuditLog(mongo, () => new Date(kit.clock.now())),
     evidence: new ReportEvidenceService(mongo, janusAccess(kit.auth)),
+    carriers: new RegisterAttachments(mongo),
   });
 const as = async (n: number) => {
   const person = await signedIn(kit, { phone: fakeE164(n) });
@@ -161,6 +165,54 @@ describe("mayRead", () => {
     );
     console.error = quiet;
     expect(error.extensions["code"]).toBe("auth.errors.unavailable");
+  });
+});
+
+describe("a key of a register entry no listing carries", () => {
+  // An entry holding `me`'s upload, and an agent of its organisation.
+  const entryOf = async (categoryKey: string) => {
+    const [me, colleague] = [await as(1), await as(2)];
+    const organisationId = new ObjectId();
+    await new OrganisationRelations(kit.auth).hold(
+      organisationId,
+      colleague.account.id,
+      "AGENT",
+    );
+    const key = crypto.randomUUID();
+    await rulesFor(me.viewer).recordUpload(uploaded(key));
+    const entry = await mongo.as(me.account.id).db.registerEntries.create({
+      organisationId,
+      number: 1,
+      categoryKey,
+      title: "Un trousseau",
+      status: "STORED",
+      photoKeys: [key],
+      foundAt: new Date(kit.clock.now()),
+      receivedAt: new Date(kit.clock.now()),
+    });
+    return { colleague, key, entry };
+  };
+
+  test("its organisation's agent reads it, not a stranger or a visitor", async () => {
+    const { colleague, key } = await entryOf("KEYS");
+    const stranger = await as(3);
+    expect(await rulesFor(colleague.viewer).mayRead(key)).toBe(true);
+    expect(await rulesFor(stranger.viewer).mayRead(key)).toBe(false);
+    expect(await rulesFor(null).mayRead(key)).toBe(false);
+    expect(await mongo.db.auditLog.count({})).toBe(0);
+  });
+
+  test("a colleague's read of a document category's photo is audited", async () => {
+    const { colleague, key, entry } = await entryOf("DOCUMENT");
+    expect(await rulesFor(colleague.viewer).mayRead(key)).toBe(true);
+    expect(await mongo.db.auditLog.find({}).toArray()).toMatchObject([
+      {
+        actorId: colleague.account.id,
+        action: "id-photo.read",
+        targetType: "register-entry",
+        targetId: entry._id.toHexString(),
+      },
+    ]);
   });
 });
 

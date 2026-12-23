@@ -20,6 +20,7 @@ const other = new ObjectId();
 const MOD = crypto.randomUUID();
 const OWN_ADMIN = crypto.randomUUID();
 const OTHER_ADMIN = crypto.randomUUID();
+const AGENT = crypto.randomUUID();
 
 // Admins of `own` only; `mod` is the moderator.
 const access = {
@@ -28,6 +29,14 @@ const access = {
       ? id.equals(own)
       : v.id === OTHER_ADMIN && id.equals(other),
   isModerator: async (v: Viewer) => v.id === MOD,
+  isOrgAgent: async (v: Viewer, id: ObjectId) =>
+    (v.id === OWN_ADMIN || v.id === AGENT) && id.equals(own),
+};
+const ENTRY = new ObjectId();
+let deposited = false;
+const deposits = {
+  carrierOfDocument: async (key: string) =>
+    deposited && key === KEY ? { _id: ENTRY, organisationId: own } : undefined,
 };
 const brokenAudit = () =>
   new AuditLog(
@@ -47,9 +56,11 @@ const media = (v: Viewer | null, audit?: AuditLog) =>
     access,
     mongo,
     audit: audit ?? new AuditLog(mongo, () => new Date()),
+    deposits,
   });
 
 beforeEach(async () => {
+  deposited = false;
   await clearDatabase();
   await mongo.db.listingUploads.create({
     _id: KEY,
@@ -122,6 +133,25 @@ describe("mayRead", () => {
   test("another organisation's admin reads nothing", async () => {
     await attach();
     expect(await media(viewer(OTHER_ADMIN)).mayRead(KEY)).toBe(false);
+  });
+
+  test("a deposit's document is its agents' alone, audited on the entry", async () => {
+    deposited = true;
+    for (const id of [uploader.id, OTHER_ADMIN, MOD]) {
+      expect(await media(viewer(id)).mayRead(KEY)).toBe(false);
+    }
+    expect(await media(null).mayRead(KEY)).toBe(false);
+    expect(await media(viewer(AGENT, new Date())).mayRead(KEY)).toBe(false);
+    expect(await mongo.db.auditLog.count({})).toBe(0);
+    expect(await media(viewer(AGENT)).mayRead(KEY)).toBe(true);
+    expect(await mongo.db.auditLog.find({}).toArray()).toMatchObject([
+      {
+        actorId: AGENT,
+        action: "document.read",
+        targetType: "register-entry",
+        targetId: ENTRY.toHexString(),
+      },
+    ]);
   });
 
   test("a document of another kind is not read as an upload", async () => {

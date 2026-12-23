@@ -3,6 +3,7 @@ import {
   dateIssues,
   destructionCutoff,
   destructionDue,
+  entryDocumentIssues,
   FROM,
   isPublishedEdit,
   photoIssues,
@@ -80,5 +81,22 @@ describe("destructionCutoff", () => {
   test("an item received at the cutoff is due exactly now", () => {
     const cutoff = destructionCutoff(today, 30);
     expect(destructionDue(cutoff, 30)).toEqual(today);
+  });
+});
+
+describe("entryDocumentIssues", () => {
+  test("refuses a sixth key, a doubled one and one that is not free", () => {
+    const six = ["a", "b", "c", "d", "e", "f"];
+    expect(entryDocumentIssues(six, new Set(six))).toEqual([
+      {
+        path: "documentKeys",
+        code: "validation.errors.too-many",
+        params: { max: 5 },
+      },
+    ]);
+    expect(
+      entryDocumentIssues(["a", "a", "z"], new Set(["a"])).map((i) => i.path),
+    ).toEqual(["documentKeys.1", "documentKeys.2"]);
+    expect(entryDocumentIssues(["a"], new Set(["a"]))).toEqual([]);
   });
 });

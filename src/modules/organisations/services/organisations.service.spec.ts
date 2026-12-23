@@ -14,12 +14,14 @@ let kit: AuthApp;
 let service: OrganisationsService;
 let uploadRows: Record<string, { accountId: string; kind: string }>;
 let partners: string[];
+let deposited: Set<string>;
 
 beforeEach(async () => {
   await clearDatabase();
   kit = authApp();
   uploadRows = {};
   partners = [];
+  deposited = new Set();
   service = new OrganisationsService(
     mongo,
     kit.auth,
@@ -35,6 +37,7 @@ beforeEach(async () => {
         },
       },
       uploads: { upload: async (key: string) => uploadRows[key] },
+      deposits: { documentKeysCarried: async () => deposited },
       now: () => new Date(),
     } as never,
   );
@@ -234,6 +237,16 @@ describe("requestVerification", () => {
     expect(
       (await mongo.db.organisations.getById(org._id)).verificationStatus,
     ).toBe("NONE");
+  });
+
+  test("refuses a document a register entry carries", async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    deposited.add(upload(viewer.id));
+    const error = await refusal(
+      service.requestVerification(viewer, org, [DOC]),
+    );
+    expect(error.extensions["code"]).toBe("validation.errors.invalid-input");
   });
 
   test("two parallel requests leave one winner and one verification-pending", async () => {

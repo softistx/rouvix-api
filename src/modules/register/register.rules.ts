@@ -1,5 +1,5 @@
 import { DAY_MS } from "@/shared/dates";
-import type { FieldIssue } from "@/shared/errors";
+import { type FieldIssue, idsIssue } from "@/shared/errors";
 import type { RegisterStatus } from "./models";
 
 // The statuses each operation of the register starts from. A handed-over, a
@@ -16,11 +16,17 @@ export const FROM: Record<
   destroy: ["STORED", "PUBLISHED"],
 };
 
-// What a published entry still lets its agents change: where it lies and who
-// brought it. Its words and photos are its listing's, changed there.
-export const PUBLISHED_EDITS = ["receivedFrom", "storage"] as const;
+// What a published entry still lets its agents change: where it lies, who
+// brought it and the deposit's documents, which no listing carries. Its words
+// and photos are its listing's, changed there.
+export const PUBLISHED_EDITS = [
+  "receivedFrom",
+  "storage",
+  "documentKeys",
+] as const;
 
 export const MAX_PHOTOS = 5;
+export const MAX_ENTRY_DOCUMENTS = 5;
 
 // The items an organisation without the badge keeps open at once (owner
 // decision pending: assumed, lifted by the verification).
@@ -65,6 +71,32 @@ export function photoIssues(
         params: { reason },
       });
     }
+  });
+  return issues;
+}
+
+// The documents of an intake or an edit: at most five, each one that may be
+// attached (`free`), none repeated.
+export function entryDocumentIssues(
+  keys: readonly string[],
+  free: ReadonlySet<string>,
+): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  if (keys.length > MAX_ENTRY_DOCUMENTS) {
+    issues.push({
+      path: "documentKeys",
+      code: "validation.errors.too-many",
+      params: { max: MAX_ENTRY_DOCUMENTS },
+    });
+  }
+  const seen = new Set<string>();
+  keys.forEach((key, i) => {
+    if (seen.has(key) || !free.has(key)) {
+      issues.push(
+        idsIssue(i, "validation.errors.invalid", undefined, "documentKeys"),
+      );
+    }
+    seen.add(key);
   });
   return issues;
 }

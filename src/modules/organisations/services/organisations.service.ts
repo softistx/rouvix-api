@@ -42,6 +42,11 @@ export interface OrganisationsDeps {
       key: string,
     ): Promise<{ accountId: string; kind: string } | undefined>;
   };
+  // The documents the registers already carry: none of them is sent with a
+  // verification request.
+  deposits: {
+    documentKeysCarried(keys: readonly string[]): Promise<ReadonlySet<string>>;
+  };
   now: Now;
 }
 
@@ -181,8 +186,19 @@ export class OrganisationsService {
     });
   }
 
-  // The keys among `keys` the viewer uploaded to the documents kind and no
-  // organisation carries yet.
+  // The keys among `keys` some organisation's verification request carries.
+  async documentKeysOnRequests(keys: readonly string[]) {
+    if (keys.length === 0) return new Set<string>();
+    const taken = await this.mongo.db.organisations.findMany({
+      filter: { "verificationDocuments.key": { $in: [...keys] } },
+    });
+    return new Set(
+      taken.flatMap((one) => one.verificationDocuments.map((d) => d.key)),
+    );
+  }
+
+  // The keys among `keys` the viewer uploaded to the documents kind, that no
+  // verification request and no register entry carries yet.
   private async ownDocuments(viewer: Viewer, keys: readonly string[]) {
     const rows = await Promise.all(
       keys.map(
@@ -194,13 +210,13 @@ export class OrganisationsService {
         ([, row]) => row?.accountId === viewer.id && row.kind === DOCUMENT_KIND,
       )
       .map(([key]) => key);
-    const taken = await this.mongo.db.organisations.findMany({
-      filter: { "verificationDocuments.key": { $in: mine } },
-    });
-    const used = new Set(
-      taken.flatMap((one) => one.verificationDocuments.map((d) => d.key)),
+    const [requested, deposited] = await Promise.all([
+      this.documentKeysOnRequests(mine),
+      this.deps.deposits.documentKeysCarried(mine),
+    ]);
+    return new Set(
+      mine.filter((key) => !requested.has(key) && !deposited.has(key)),
     );
-    return new Set(mine.filter((key) => !used.has(key)));
   }
 
   // Why a conditional request wrote nothing: someone requested first, or the

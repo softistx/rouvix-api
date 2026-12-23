@@ -63,6 +63,11 @@ export interface ListingDeps {
   claims: { settle(listingId: string): Promise<void> };
 }
 
+// Photo keys a caller vouches for beside the viewer's own uploads.
+export interface TrustedPhotos {
+  trustedKeys?: readonly string[];
+}
+
 // The listings: the declaration of a lost or a found item (spec §5.3). Writes
 // lock on the version; the content is checked by the pure rules over what this
 // service looks up (the category, the country, the photos the author uploaded).
@@ -226,7 +231,15 @@ export class ListingsService {
   // A `clientKey` already used answers its listing, and so does the loser of
   // two concurrent sends: whatever refused it (the unique index, the photo
   // the winner took), the key is read again first.
-  declare(viewer: Viewer, input: DeclareInput, orgId: ObjectId | null) {
+  // `trusted` is what a caller inside the API already holds for this listing
+  // (the register: its entry's own photos, whoever of its agents publishes).
+  // Never built from a request's input.
+  declare(
+    viewer: Viewer,
+    input: DeclareInput,
+    orgId: ObjectId | null,
+    trusted: TrustedPhotos = {},
+  ) {
     const clientKey = input.clientKey?.toLowerCase() ?? null;
     // Locked so that two declarations racing for one photo key meet the unique
     // index (`photos.key`), the loser reading the key as taken.
@@ -234,7 +247,13 @@ export class ListingsService {
       const replayed = await this.declaredAs(viewer, clientKey);
       if (replayed) return replayed;
       try {
-        return await this.createDeclared(viewer, input, orgId, clientKey);
+        return await this.createDeclared(
+          viewer,
+          input,
+          orgId,
+          clientKey,
+          trusted,
+        );
       } catch (error) {
         const winner = await this.declaredAs(viewer, clientKey);
         if (winner) return winner;
@@ -260,8 +279,17 @@ export class ListingsService {
     input: DeclareInput,
     orgId: ObjectId | null,
     clientKey: string | null,
+    trusted: TrustedPhotos,
   ) {
-    const fields = await this.fieldsOf(viewer, input, input.kind, null, orgId);
+    const fields = await this.fieldsOf(
+      viewer,
+      input,
+      input.kind,
+      null,
+      orgId,
+      false,
+      trusted,
+    );
     const published = input.publish === true ? this.publishing(fields) : {};
     const created = await this.mongo.as(viewer.id).db.listings.create({
       kind: input.kind,
@@ -451,11 +479,17 @@ export class ListingsService {
     current: ListingDocument | null,
     orgId: ObjectId | null,
     again = false,
+    trusted: TrustedPhotos = {},
   ) {
     const country = await this.deps.countries.active(content.countryCode);
     if (!country) throw countryNotFound(content.countryCode);
     const category = await this.deps.categories.find(content.categoryKey);
-    const free = await this.freeKeys(viewer, content.photoKeys, current);
+    const free = await this.freeKeys(
+      viewer,
+      content.photoKeys,
+      current,
+      trusted.trustedKeys,
+    );
     const issues = contentIssues(
       {
         kind,
@@ -481,11 +515,13 @@ export class ListingsService {
     return storedFields(content, new Map(known.map((p) => [p.key, p])));
   }
 
-  // The keys the viewer uploaded that no other listing carries.
+  // The keys the viewer uploaded, and the `trusted` ones, that no other listing
+  // carries.
   private async freeKeys(
     viewer: Viewer,
     keys: readonly string[],
     current: ListingDocument | null,
+    trusted: readonly string[] = [],
   ) {
     if (keys.length === 0) return new Set<string>();
     // The listing's own photos stay attachable to whoever edits it (its
@@ -510,7 +546,9 @@ export class ListingsService {
     const taken = new Set(attached.flatMap((l) => l.photos.map((p) => p.key)));
     return new Set([
       ...own,
-      ...uploads.map((upload) => upload._id).filter((key) => !taken.has(key)),
+      ...[...trusted, ...uploads.map((upload) => upload._id)].filter(
+        (key) => !taken.has(key),
+      ),
     ]);
   }
 }

@@ -24,6 +24,7 @@ beforeEach(async () => {
       dropPartner: async () => undefined,
     },
     uploads: { upload: async () => undefined },
+    deposits: { documentKeysCarried: async () => new Set<string>() },
     now: () => new Date(),
   } as never);
   members = new MembersService(

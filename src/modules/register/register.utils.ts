@@ -60,6 +60,7 @@ export function patchOf(input: {
   title?: string | null | undefined;
   description?: string | null | undefined;
   photoKeys?: string[] | null | undefined;
+  documentKeys?: string[] | null | undefined;
   storage?:
     | { shelf?: string | null | undefined; box?: string | null | undefined }
     | null
@@ -77,6 +78,7 @@ export function patchOf(input: {
     ...(input.categoryKey && { categoryKey: input.categoryKey }),
     ...(input.title && { title: input.title }),
     ...(input.photoKeys && { photoKeys: input.photoKeys }),
+    ...(input.documentKeys && { documentKeys: input.documentKeys }),
     ...(foundAt && { foundAt }),
     ...(storage && { storage }),
   };

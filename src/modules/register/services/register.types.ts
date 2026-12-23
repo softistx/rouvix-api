@@ -4,6 +4,7 @@ import type { CategoriesService } from "@/modules/config";
 import type { Directory } from "@/modules/conversations";
 import type { HandoversService } from "@/modules/handovers";
 import type { ListingContent, ListingsService } from "@/modules/listings";
+import type { OrganisationsService } from "@/modules/organisations";
 import type { Now } from "@/shared/dates";
 import type { registerEntries } from "../models";
 
@@ -23,6 +24,8 @@ export interface RegisterDeps {
     "find" | "confirm" | "openOfListing" | "agreedOfListing"
   >;
   categories: Pick<CategoriesService, "list">;
+  // The documents the verification requests carry: none goes on an entry.
+  organisations: Pick<OrganisationsService, "documentKeysOnRequests">;
   // Read through a function: the claims are wired after the register.
   claims: () => Pick<ClaimsService, "countWaiting" | "waitingListingIds">;
   // The names the conversations show (identity port).
@@ -39,6 +42,7 @@ export interface IntakeInput {
   title: string;
   description?: string | null | undefined;
   photoKeys: string[];
+  documentKeys?: string[] | null | undefined;
   storage?:
     | { shelf?: string | null | undefined; box?: string | null | undefined }
     | null
@@ -54,6 +58,7 @@ export interface EditInput {
   title?: string | null | undefined;
   description?: string | null | undefined;
   photoKeys?: string[] | null | undefined;
+  documentKeys?: string[] | null | undefined;
   storage?: IntakeInput["storage"];
 }
 
