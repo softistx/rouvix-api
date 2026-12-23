@@ -45,15 +45,12 @@ import {
 } from "./modules/config";
 import { ListingEmbeddings } from "./modules/listings";
 import { AuditLog, ReportEvidenceService } from "./modules/moderation";
-import { startRetention } from "./modules/retention";
 import { type ListingRanker, textRanker } from "./modules/search";
-import { retentionServices } from "./modules/service-parts";
-import { services } from "./modules/services";
+import { retentionStarter } from "./modules/server-retention";
 import { cataloguesLoaded } from "./modules/translations";
 import type { Ocr } from "./ocr";
 import type { PushSender } from "./push";
 import type { ImageRedactor } from "./redactor";
-import { SYSTEM_ACTOR } from "./shared/actors";
 import type { Now } from "./shared/dates";
 import type { SmsSender } from "./sms";
 import { organisationDirectory } from "./tenancy";
@@ -154,29 +151,11 @@ export function createApp(options: AppOptions = {}) {
     now,
     translation,
   };
-  // The retention jobs run on a redis queue worker, so only where redis is
-  // configured; the system actor stamps their writes.
-  const systemMongo = mongo.as(SYSTEM_ACTOR);
-  const queues = redis;
-  const worker = queues
-    ? () => {
-        const system = {
-          ...deps,
-          mongo: systemMongo,
-          background: auth.background,
-        };
-        return startRetention(
-          queues,
-          retentionServices(
-            systemMongo,
-            system,
-            services({ ...system, viewer: null }),
-            console.log,
-          ),
-        );
-      }
-    : undefined;
-  let retention: Awaited<ReturnType<typeof startRetention>> | undefined;
+  const worker = retentionStarter(redis, {
+    ...deps,
+    background: auth.background,
+  });
+  let retention: ReturnType<NonNullable<typeof worker>> | undefined;
   let labels: ReturnType<typeof startLabelWorker>;
   return createBase({
     ...(clavix && { clavix }),

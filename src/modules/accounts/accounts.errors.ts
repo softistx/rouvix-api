@@ -19,11 +19,6 @@ export const codes = defineCodes("accounts", [
   "link-invalid",
 ]);
 
-// The account is suspended: it passes no guard (src/auth/guards.ts), and a
-// sign-in that reaches a suspended account ends here.
-export const suspended = () =>
-  fail("accounts.errors.suspended", { status: 403 });
-
 // A number whose country the dial-code table does not know: a sign-in, or a
 // script that was not told it with `--country`.
 export const unknownCountry = (phone?: string) =>
