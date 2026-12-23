@@ -1,7 +1,7 @@
 import { defineCollection } from "@softistx/mongo";
 import { z } from "zod";
 import { actors } from "@/shared/actors";
-import { localizedText } from "./countries.model";
+import { labelText, localizedText } from "./countries.model";
 
 // A category of item: a two-level tree (`parent` is a root's key or null),
 // global platform data like `countries`. `_id` is the key. A document category
@@ -11,7 +11,10 @@ export const categories = defineCollection({
   name: "categories",
   schema: z.object({
     _id: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
-    labels: localizedText,
+    // `labels` is the old pair of texts, neither read nor written any more;
+    // `texts` replaced it.
+    labels: localizedText.optional(),
+    texts: z.array(labelText).max(10).optional(),
     parent: z
       .string()
       .regex(/^[A-Z][A-Z0-9_]*$/)

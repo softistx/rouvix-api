@@ -3,7 +3,7 @@ import { viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import type { Embedder } from "@/embedder";
 import { services } from "@/modules";
-import { CountriesService } from "@/modules/config";
+import { CountriesService, labelTranslation } from "@/modules/config";
 import {
   IdDocumentsService,
   type ListingContent,
@@ -45,6 +45,12 @@ export async function listingsAs(
     claudeDailyCap: options.claudeDailyCap ?? 50,
     audit: new AuditLog(mongo, () => new Date(kit.clock.now())),
     background: kit.auth.background,
+    translation: labelTranslation({
+      translator: undefined,
+      queue: undefined,
+      monthlyCap: 0,
+      now: () => new Date(kit.clock.now()),
+    }),
     viewer,
   });
   return { ...person, viewer, services: all, listings: all.listings };
@@ -130,7 +136,7 @@ export const idDocumentsOver = (
     ocr: kit.ocr,
     redactor,
     vault: kit.vault,
-    countries: new CountriesService(mongo),
+    countries: new CountriesService(mongo, { request() {} }),
     now: () => new Date(kit.clock.now()),
     pause: noPause,
   });

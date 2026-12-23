@@ -6,7 +6,8 @@
 // load reads and a request never does, and config's `countries`, `categories`
 // and `safePlaces`: platform data, seeded by migrations, read by every request
 // and edited by the platform admin, and ai's `aiUsage`, the day's count of Claude
-// calls, moved by atomic increments of the usage service alone. The matching
+// calls, moved by atomic increments of the usage service alone, and config's
+// `translationUsage`, the month's tokens of the label translation. The matching
 // module's `matches` and `matchingSettings` and the alerts' `savedAlerts` and
 // `alertHits` are platform data too: a match is the pair of two listings (read
 // through the listing's side), the settings one document, an alert its
@@ -30,7 +31,12 @@ export { accounts, erasedSubs } from "./accounts/models";
 export { aiUsage } from "./ai/models";
 export { alertHits, savedAlerts } from "./alerts/models";
 export { claimAttempts, claims } from "./claims/models";
-export { categories, countries, safePlaces } from "./config/models";
+export {
+  categories,
+  countries,
+  safePlaces,
+  translationUsage,
+} from "./config/models";
 export {
   conversations,
   messageReports,

@@ -7,7 +7,10 @@ import { issuesOf, refusal } from "~/refusals";
 import { CountriesService } from "./countries.service";
 import { type SafePlaceInput, SafePlacesService } from "./safe-places.service";
 
-const service = new SafePlacesService(mongo, new CountriesService(mongo));
+const service = new SafePlacesService(
+  mongo,
+  new CountriesService(mongo, { request() {} }),
+);
 beforeEach(async () => {
   await clearDatabase();
   await resetConfig();

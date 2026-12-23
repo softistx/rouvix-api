@@ -17,7 +17,9 @@ import type { IdVault } from "@/vault";
 import {
   CategoriesService,
   CountriesService,
+  type LabelTranslation,
   SafePlacesService,
+  TranslationUsageService,
 } from "./config";
 import type { AuditLog } from "./moderation";
 import type { ListingRanker } from "./search";
@@ -73,6 +75,9 @@ export interface ServiceDeps {
   // The people's names and photos, read live from Clavix (cached 5 minutes),
   // passed explicitly: the app stores none.
   identity: IdentityDirectory;
+  // The automatic translation of the category and country labels, passed
+  // explicitly: off without a translator and Redis.
+  translation: LabelTranslation;
 }
 
 const pause = (ms: number) =>
@@ -83,8 +88,8 @@ const pause = (ms: number) =>
 export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const { viewer, ...rest } = deps;
   const mongo = viewer ? rest.mongo.as(viewer.id) : rest.mongo;
-  const countries = new CountriesService(mongo);
-  const categories = new CategoriesService(mongo);
+  const countries = new CountriesService(mongo, rest.translation);
+  const categories = new CategoriesService(mongo, rest.translation);
   const photos = photoServices(mongo, rest, countries, pause);
   const listings = listingServices(
     mongo,
@@ -159,6 +164,8 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     register,
     countries,
     categories,
+    labelTranslationStatus: () =>
+      new TranslationUsageService(mongo).status(rest.translation, rest.now()),
     photos,
     listings,
     ...searchServices(mongo, rest),

@@ -25,10 +25,10 @@ export interface EntryFilter {
   queue?: RegisterQueue | null | undefined;
 }
 
-// A category as a search reads it: its key and its labels, one per language.
+// A category as a search reads it: its key and its label in each language.
 export interface LabelledCategory {
   _id: string;
-  labels: Readonly<Record<string, string>>;
+  texts?: readonly { text: string }[] | undefined;
 }
 
 const TEXT_FIELDS = ["title", "receivedFrom", "description"];
@@ -44,7 +44,7 @@ function wordClause(word: string, categories: readonly LabelledCategory[]) {
   const pattern = foldedPattern(word);
   const keys = categories
     .filter((category) =>
-      Object.values(category.labels).some((label) => pattern.test(label)),
+      category.texts?.some(({ text }) => pattern.test(text)),
     )
     .map((category) => category._id);
   return {

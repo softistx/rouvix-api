@@ -4,7 +4,12 @@ A direction, not a commitment: entries carry no dates. The issues are the detail
 
 ## Now
 
-Nothing in progress: v1 is live at <https://rouvix.softistx.com>, and what comes next is below.
+v1 is live at <https://rouvix.softistx.com>.
+
+- Category labels and country names filled automatically in the languages that are missing: a
+  platform admin writes one language, Claude writes the other, marked as automatic, and a person's
+  text is never overwritten. Shipped switched off, until an operator turns it on; no publication
+  review.
 
 ## Next
 
@@ -12,8 +17,6 @@ Nothing in progress: v1 is live at <https://rouvix.softistx.com>, and what comes
 - Browser push notifications in production (notices are in the app and by e-mail today).
 - The documents an organisation attaches to a verification request or a deposit.
 - Each notice worded by the API, and marking them all read at once.
-- Category labels and country names filled automatically in the languages that are missing,
-  with a review by the administrator.
 - A sweep that embeds the listings published while the embedder was down, and a
   per-account limit on photo suggestions.
 - More countries of francophone Africa, by configuration.

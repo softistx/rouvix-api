@@ -8,6 +8,7 @@ import { clavixWebhookPlugin } from "@/config/clavix-webhooks";
 import { mongo } from "@/config/db";
 import { clientHeader } from "@/http/csrf";
 import { identityDirectory } from "@/modules/accounts";
+import type { TranslationParts } from "@/modules/config";
 import { localRedactor } from "@/redactor";
 import type { Throttle } from "@/throttle";
 import { ephemeralIdVault } from "@/vault";
@@ -32,6 +33,8 @@ export function authApp(
     profileOf?: ProfileOf;
     // Reads the Clavix picture of `GET /media/accounts/:accountId/picture`.
     readPicture?: typeof fetch;
+    // The labels' translation, off by default.
+    translation?: TranslationParts;
   } = {},
 ) {
   const clock = fixedClock(Date.now());
@@ -76,6 +79,11 @@ export function authApp(
     vault,
     describer: claude.describer,
     embedder: ollama.embedder,
+    translation: options.translation ?? {
+      translator: undefined,
+      queue: undefined,
+      monthlyCap: 1_000_000,
+    },
     ...(options.throttle && { throttle: options.throttle }),
     ...(options.readPicture && {
       picture: {

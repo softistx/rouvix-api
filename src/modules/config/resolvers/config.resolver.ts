@@ -4,8 +4,9 @@ import { i18n } from "@/i18n";
 import { audited } from "@/modules/moderation";
 import { throttleVisitor } from "@/throttle";
 import { safePlaceIdOf } from "../config.errors";
-import { fromGeoJson, labelIn } from "../config.utils";
-import { includingInactive } from "./support";
+import { fromGeoJson, languageOf } from "../config.utils";
+import { shownText } from "../rules";
+import { includingInactive, localizedLabels } from "./support";
 
 export const configResolvers: Resolvers = {
   Query: {
@@ -21,6 +22,10 @@ export const configResolvers: Resolvers = {
       ctx.services.categories.list(
         await includingInactive(ctx, includeInactive),
       ),
+    labelTranslation: async (_, __, ctx) => {
+      await requirePlatformAdmin(ctx);
+      return ctx.services.labelTranslationStatus();
+    },
     safePlaces: (_, { countryCode, city, first, after }, ctx) =>
       ctx.services.safePlaces.list({ countryCode, city }, { first, after }),
     safePlacesNear: async (_, { point, radiusM, first, countryCode }, ctx) => {
@@ -54,7 +59,7 @@ export const configResolvers: Resolvers = {
           targetType: "country",
         },
         () => input.code,
-        () => ctx.services.countries.set(input),
+        () => ctx.services.countries.set(input, languageOf(i18n.language())),
       );
     },
     setCategory: async (_, { input }, ctx) => {
@@ -68,10 +73,10 @@ export const configResolvers: Resolvers = {
         },
         () => input.key,
         () =>
-          ctx.services.categories.set({
-            ...input,
-            parent: input.parent ?? null,
-          }),
+          ctx.services.categories.set(
+            { ...input, parent: input.parent ?? null },
+            languageOf(i18n.language()),
+          ),
       );
     },
     createSafePlace: async (_, { input }, ctx) => {
@@ -125,11 +130,15 @@ export const configResolvers: Resolvers = {
   },
   Country: {
     code: (country) => country._id,
-    name: (country) => labelIn(country.names, i18n.language()),
+    name: (country) =>
+      shownText(country.texts ?? [], languageOf(i18n.language())),
+    labels: (country) => localizedLabels(country.texts),
   },
   Category: {
     key: (category) => category._id,
-    label: (category) => labelIn(category.labels, i18n.language()),
+    label: (category) =>
+      shownText(category.texts ?? [], languageOf(i18n.language())),
+    labels: (category) => localizedLabels(category.texts),
   },
   SafePlace: {
     id: (place) => place._id.toHexString(),

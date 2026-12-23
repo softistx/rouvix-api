@@ -125,8 +125,10 @@ describe("searching the register", () => {
     expect(ids).toHaveLength(3);
     expect(await numbers({ search: "12" })).toEqual([4127]);
     const phone = await mongo.db.categories.findById("PHONE");
-    expect(await numbers({ search: phone?.labels.fr })).toEqual([3]);
-    expect(await numbers({ search: phone?.labels.en })).toEqual([3]);
+    for (const { text } of phone?.texts ?? []) {
+      expect(await numbers({ search: text })).toEqual([3]);
+    }
+    expect(phone?.texts).toHaveLength(2);
     expect(await numbers({ categoryKey: "PHONE" })).toEqual([3]);
   });
 

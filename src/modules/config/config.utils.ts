@@ -1,8 +1,4 @@
-import type { LocalizedText } from "./models";
-
-// The text in the request's language: English for `en`, French (the fallback) for any other.
-export const labelIn = (texts: LocalizedText, language: string): string =>
-  language === "en" ? texts.en : texts.fr;
+import type { Language } from "./models";
 
 export interface GeoPoint {
   latitude: number;
@@ -36,3 +32,7 @@ export function distanceM(a: GeoPoint, b: GeoPoint): number {
       Math.sin(dLon / 2) ** 2;
   return Math.round(2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h)));
 }
+
+// The label language of a request's locale.
+export const languageOf = (locale: string): Language =>
+  locale === "en" ? "EN" : "FR";

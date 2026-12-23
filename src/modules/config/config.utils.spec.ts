@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { distanceM, fromGeoJson, labelIn, toGeoJson } from "./config.utils";
+import { distanceM, fromGeoJson, languageOf, toGeoJson } from "./config.utils";
 
-describe("labelIn", () => {
-  test("is the language's text, French for any other", () => {
-    const texts = { fr: "Cameroun", en: "Cameroon" };
-    expect(labelIn(texts, "en")).toBe("Cameroon");
-    expect(labelIn(texts, "fr")).toBe("Cameroun");
-    expect(labelIn(texts, "de")).toBe("Cameroun");
+describe("languageOf", () => {
+  test("is English for `en`, French for any other", () => {
+    expect(languageOf("en")).toBe("EN");
+    expect(languageOf("fr")).toBe("FR");
+    expect(languageOf("de")).toBe("FR");
   });
 });
 

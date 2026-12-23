@@ -26,6 +26,7 @@ import { serverPush } from "./config/push";
 import { redis } from "./config/redis";
 import { serverSms } from "./config/sms";
 import { serverThrottle } from "./config/throttle";
+import { serverTranslation } from "./config/translation";
 import type { ObjectDescriber } from "./describer";
 import type { Embedder } from "./embedder";
 import type { Geocoder } from "./geocoder";
@@ -37,6 +38,11 @@ import { lazyPictureHandler } from "./http/picture";
 import { mailerFromEnv } from "./mail/from-env";
 import { type IdentityDirectory, identityDirectory } from "./modules/accounts";
 import { embeddingRanker } from "./modules/ai";
+import {
+  labelTranslation,
+  startLabelWorker,
+  type TranslationParts,
+} from "./modules/config";
 import { ListingEmbeddings } from "./modules/listings";
 import { AuditLog, ReportEvidenceService } from "./modules/moderation";
 import { startRetention } from "./modules/retention";
@@ -82,6 +88,8 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   // The people's names and photos, read live from Clavix (cached 5 minutes);
   // a spec gives its own, shared with its webhook plugin.
   identity?: IdentityDirectory;
+  // What translates the category and country labels; a spec gives fakes.
+  translation?: TranslationParts;
 };
 
 // The app's entry point, where the ports are defaulted to the server's own
@@ -121,6 +129,10 @@ export function createApp(options: AppOptions = {}) {
     options.clavix ??
     (options.resolveViewer ? undefined : clavixViewer(auth, profileOf));
   const audit = new AuditLog(mongo, now);
+  const translation = labelTranslation({
+    ...(options.translation ?? serverTranslation()),
+    now,
+  });
   const deps = {
     mongo,
     auth,
@@ -140,6 +152,7 @@ export function createApp(options: AppOptions = {}) {
     claudeDailyCap: options.claudeDailyCap ?? env.CLAUDE_DAILY_CAP,
     audit,
     now,
+    translation,
   };
   // The retention jobs run on a redis queue worker, so only where redis is
   // configured; the system actor stamps their writes.
@@ -164,6 +177,7 @@ export function createApp(options: AppOptions = {}) {
       }
     : undefined;
   let retention: Awaited<ReturnType<typeof startRetention>> | undefined;
+  let labels: ReturnType<typeof startLabelWorker>;
   return createBase({
     ...(clavix && { clavix }),
     ...(options.resolveViewer && { resolveViewer: options.resolveViewer }),
@@ -195,9 +209,12 @@ export function createApp(options: AppOptions = {}) {
     )
     .onStart(() => {
       retention = worker?.();
+      labels = startLabelWorker(mongo, translation);
     })
     .onStop(async () => {
       await retention?.close();
+      await translation.settled();
+      await labels?.close();
       await mongo.close();
       await redis?.close();
     });

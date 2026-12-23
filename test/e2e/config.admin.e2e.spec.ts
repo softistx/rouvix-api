@@ -14,7 +14,7 @@ const COUNTRIES_QUERY = graphql(`
     countries(includeInactive: $includeInactive) {
       code
       name
-      names { fr en }
+      labels { language label origin needsReview }
       dialCode
       documentTypes
       languages
@@ -104,7 +104,10 @@ describe("the platform admin edits the configuration", () => {
       variables: {
         input: {
           code: "GA",
-          names: { fr: "Gabon", en: "Gabon" },
+          labels: [
+            { language: "FR", label: "Gabon" },
+            { language: "EN", label: "Gabon" },
+          ],
           dialCode: "+241",
           phonePattern: "^\\+241\\d{8}$",
           documentTypes: ["CNI"],
@@ -124,7 +127,10 @@ describe("the platform admin edits the configuration", () => {
       variables: {
         input: {
           key: "BICYCLE",
-          labels: { fr: "Vélos", en: "Bicycles" },
+          labels: [
+            { language: "FR", label: "Vélos" },
+            { language: "EN", label: "Bicycles" },
+          ],
           parent: null,
           isDocument: false,
           order: 20,
@@ -179,7 +185,10 @@ describe("the platform admin edits the configuration", () => {
       variables: {
         input: {
           code: "GA",
-          names: { fr: "Gabon", en: "Gabon" },
+          labels: [
+            { language: "FR", label: "Gabon" },
+            { language: "EN", label: "Gabon" },
+          ],
           dialCode: "+241",
           phonePattern: "(",
           documentTypes: ["NOPE"],

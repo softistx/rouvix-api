@@ -1,6 +1,7 @@
 import type { MediaBucket } from "@softistx/alxia-media";
 import type { Address, Mailer } from "@softistx/mail";
 import type { IdentityDirectory } from "@/modules/accounts";
+import type { LabelTranslation } from "@/modules/config";
 import type { Viewer } from "../auth/access";
 import type { Auth } from "../auth/auth";
 import type { AppMongo } from "../config/db";
@@ -38,6 +39,7 @@ export interface ContextDeps {
   claudeDailyCap: number;
   audit: AuditLog;
   now: Now;
+  translation: LabelTranslation;
 }
 
 // The per-request part of the resolvers' context: the services, bound to the

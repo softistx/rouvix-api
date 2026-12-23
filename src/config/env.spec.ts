@@ -188,6 +188,25 @@ describe("env", () => {
     await expect(parsed({ CLAUDE_DAILY_CAP: "-1" })).rejects.toThrow();
   });
 
+  test("the labels' translation is off unless asked, with a monthly cap", async () => {
+    const none = await parsed({
+      TRANSLATION_ENABLED: undefined,
+      TRANSLATION_MONTHLY_TOKEN_CAP: undefined,
+    });
+    expect(none.env.TRANSLATION_ENABLED).toBe(false);
+    expect(none.env.TRANSLATION_MONTHLY_TOKEN_CAP).toBe(1_000_000);
+    expect(
+      (await parsed({ TRANSLATION_ENABLED: "" })).env.TRANSLATION_ENABLED,
+    ).toBe(false);
+    const on = await parsed({
+      TRANSLATION_ENABLED: "true",
+      TRANSLATION_MONTHLY_TOKEN_CAP: "0",
+    });
+    expect(on.env.TRANSLATION_ENABLED).toBe(true);
+    expect(on.env.TRANSLATION_MONTHLY_TOKEN_CAP).toBe(0);
+    await expect(parsed({ TRANSLATION_ENABLED: "yes" })).rejects.toThrow();
+  });
+
   test("Ollama is a private service only, or unset", async () => {
     const local = await parsed({ OLLAMA_URL: "http://rouvix-ollama:11434/" });
     expect(local.env.OLLAMA_URL).toBe("http://rouvix-ollama:11434");

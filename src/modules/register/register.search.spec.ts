@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { dueForDestruction, entriesFilter, hasSearch } from "./register.search";
 
 const categories = [
-  { _id: "WALLET_BAG", labels: { fr: "Portefeuille ou sac", en: "Wallet" } },
-  { _id: "PHONE", labels: { fr: "Téléphone", en: "Phone" } },
+  {
+    _id: "WALLET_BAG",
+    texts: [{ text: "Portefeuille ou sac" }, { text: "Wallet" }],
+  },
+  { _id: "PHONE", texts: [{ text: "Téléphone" }, { text: "Phone" }] },
 ];
 
 type Or = Array<Record<string, unknown>>;

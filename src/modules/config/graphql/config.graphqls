@@ -1,12 +1,25 @@
-"A text in each language the platform speaks."
-type LocalizedText {
-  fr: String!
-  en: String!
+"Who wrote a label: a person, or the automatic translation."
+enum LabelOrigin {
+  HUMAN
+  AUTOMATIC
 }
 
-input LocalizedTextInput {
-  fr: String! @constraint(minLength: 1, maxLength: 120)
-  en: String! @constraint(minLength: 1, maxLength: 120)
+"A label in one language."
+type LocalizedLabel {
+  language: Language!
+  label: String!
+  origin: LabelOrigin!
+  "A human text whose source was edited after it was written."
+  needsReview: Boolean!
+}
+
+"""
+The label of one language. A language left out keeps its text, and so does one
+with no `label`; `label: null` drops it.
+"""
+input LabelInput {
+  language: Language!
+  label: String @constraint(minLength: 1, maxLength: 120)
 }
 
 "A point on the earth, in degrees."
@@ -40,8 +53,8 @@ type Country {
   code: String!
   "The name in the request's language."
   name: String!
-  "The name in each language, for the admin's form."
-  names: LocalizedText!
+  "The name in each language it has one, for the admin's form."
+  labels: [LocalizedLabel!]! @listSize(assumedSize: 2)
   "The international prefix, `+237`."
   dialCode: String!
   "A regular expression an E.164 number of the country matches."
@@ -59,7 +72,7 @@ type Country {
 
 input CountryInput {
   code: String! @constraint(pattern: "^[A-Z]{2}$")
-  names: LocalizedTextInput!
+  labels: [LabelInput!]! @constraint(maxItems: 2)
   dialCode: String! @constraint(pattern: "^\\+[1-9][0-9]{0,3}$")
   phonePattern: String! @constraint(minLength: 1, maxLength: 200)
   documentTypes: [String!]! @constraint(maxItems: 30)
@@ -78,8 +91,8 @@ type Category {
   key: String!
   "The label in the request's language."
   label: String!
-  "The label in each language, for the admin's form."
-  labels: LocalizedText!
+  "The label in each language it has one, for the admin's form."
+  labels: [LocalizedLabel!]! @listSize(assumedSize: 2)
   "The key of the root this category sits under; null for a root."
   parent: String
   isDocument: Boolean!
@@ -92,7 +105,7 @@ type Category {
 input CategoryInput {
   key: String!
     @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
-  labels: LocalizedTextInput!
+  labels: [LabelInput!]! @constraint(maxItems: 2)
   parent: String
     @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
   isDocument: Boolean!
@@ -128,6 +141,14 @@ input SafePlaceInput {
   kind: SafePlaceKind!
   location: GeoPointInput!
   hours: String @constraint(minLength: 1, maxLength: 200)
+}
+
+"The automatic translation of the category and country labels."
+type LabelTranslationStatus {
+  "False where it is off or not configured: nothing is then queued or sent."
+  available: Boolean!
+  tokensUsed: Int!
+  monthlyTokenCap: Int!
 }
 
 type SafePlaceEdge {
@@ -187,6 +208,12 @@ extend type Query {
     countryCode: String @constraint(pattern: "^[A-Z]{2}$")
   ): [SafePlaceNear!]! @listSize(assumedSize: 50)
   """
+  Whether labels are translated automatically, and the month's tokens (UTC).
+  Needs the platform admin (401, 403 `accounts.errors.suspended`, 403
+  `auth.errors.forbidden`).
+  """
+  labelTranslation: LabelTranslationStatus!
+  """
   Places matching a text, through the geocoding provider (cached, one request
   a second). Needs a signed-in, unsuspended account (the public provider is
   spared the anonymous traffic). `config.errors.geocoding-unavailable` (503)
@@ -206,7 +233,11 @@ extend type Query {
 
 extend type Mutation {
   """
-  Makes or replaces a country (stated whole). Needs the platform admin (401,
+  Makes or replaces a country (stated whole, but for `labels`: a language left
+  out keeps its text). A language given twice is `validation.errors.invalid` on
+  `labels.<i>.language`, and leaving no name `validation.errors.required` on
+  `labels`, both in `validation.errors.invalid-input`. Where translation is on,
+  missing or outdated languages are translated after the save. Needs the platform admin (401,
   403 `accounts.errors.suspended`, 403 `auth.errors.forbidden`). A document
   type that is no live document category is `config.errors.document-type-unknown`
   and a pattern that is no regular expression `validation.errors.invalid-format`,
@@ -214,7 +245,8 @@ extend type Mutation {
   """
   setCountry(input: CountryInput!): Country!
   """
-  Makes or replaces a category (stated whole). Needs the platform admin. A parent
+  Makes or replaces a category (stated whole, but for `labels`, as in
+  `setCountry`). Needs the platform admin. A parent
   that is unknown, not a root, the category itself, or of another document-ness
   is `config.errors.category-parent-invalid` on `parent`.
   """

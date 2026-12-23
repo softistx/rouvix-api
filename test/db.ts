@@ -3,6 +3,7 @@ import { mongo } from "@/config/db";
 import categorySeeds from "@/migrations/2026-11-26-categories/categories.json";
 import countrySeeds from "@/migrations/2026-11-26-countries/countries.json";
 import safePlaceSeeds from "@/migrations/2026-11-26-safe-places/safe-places.json";
+import { copyLabelTexts } from "@/migrations/2026-12-23-label-texts.migration";
 import { insertMissing } from "@/migrations/kit";
 
 // The collections `clearDatabase` keeps: the global ones (translations and the
@@ -58,4 +59,9 @@ export async function resetConfig() {
       documents,
     );
   }
+  await copyLabelTexts({
+    db: db as never,
+    session: undefined,
+    migration: "spec",
+  });
 }
