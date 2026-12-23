@@ -7,7 +7,19 @@ export const localizedText = z.object({
   fr: z.string().trim().min(1).max(120),
   en: z.string().trim().min(1).max(120),
 });
-export type LocalizedText = z.infer<typeof localizedText>;
+export type Language = z.infer<typeof languageCode>;
+
+// A category's label or a country's name in one language. `AUTOMATIC` was
+// translated from the text whose hash is `sourceHash`; `needsReview` marks a
+// human text whose source changed after it was written.
+export const labelText = z.object({
+  language: languageCode,
+  text: z.string().trim().min(1).max(120),
+  origin: z.enum(["HUMAN", "AUTOMATIC"]),
+  sourceHash: z.string().max(64).optional(),
+  needsReview: z.boolean(),
+});
+export type LabelText = z.infer<typeof labelText>;
 
 // A country the platform serves: configuration, not code (spec §5.2). Global
 // (no `organisationId`): platform data, written by migrations (the seed) and
@@ -18,7 +30,10 @@ export const countries = defineCollection({
   name: "countries",
   schema: z.object({
     _id: z.string().regex(/^[A-Z]{2}$/),
-    names: localizedText,
+    // The pair of texts the rows were first written with: neither read nor
+    // written any more, kept as it is (`texts` replaced it).
+    names: localizedText.optional(),
+    texts: z.array(labelText).max(10).optional(),
     dialCode: z.string().regex(/^\+[1-9]\d{0,3}$/),
     phonePattern: z.string().min(1).max(200),
     documentTypes: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).max(30),

@@ -14,7 +14,7 @@ const COUNTRIES_QUERY = graphql(`
     countries(includeInactive: $includeInactive) {
       code
       name
-      names { fr en }
+      labels { language label origin needsReview }
       dialCode
       documentTypes
       languages
@@ -98,7 +98,10 @@ describe("who may edit", () => {
       variables: {
         input: {
           code: "GA",
-          names: { fr: "G", en: "G" },
+          labels: [
+            { language: "FR", label: "G" },
+            { language: "EN", label: "G" },
+          ],
           dialCode: "+241",
           phonePattern: "x",
           documentTypes: [],

@@ -4,7 +4,11 @@ import {
   PROMPT_VERSION,
   SCHEMA_VERSION,
 } from "@/describer";
-import type { CategoriesService } from "@/modules/config";
+import {
+  type CategoriesService,
+  languageOf,
+  shownText,
+} from "@/modules/config";
 import type { PhotosService } from "@/modules/listings";
 import { invalidInput, messageOf } from "@/shared/errors";
 import {
@@ -118,7 +122,7 @@ export class SuggestionsService {
           language,
           categories: offered.map((category) => ({
             key: category._id,
-            label: language === "en" ? category.labels.en : category.labels.fr,
+            label: shownText(category.texts ?? [], languageOf(language)),
           })),
         },
       );

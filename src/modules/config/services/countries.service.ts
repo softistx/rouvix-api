@@ -2,14 +2,21 @@ import type { ReadDocumentOf } from "@softistx/mongo";
 import type { AppMongo } from "@/config/db";
 import { invalidInput } from "@/shared/errors";
 import { locked } from "../config.errors";
-import { countryIssues } from "../config.rules";
-import type { countries } from "../models";
+import type { LabelTranslation } from "../config.translation-queue";
+import type { countries, Language } from "../models";
+import {
+  countryIssues,
+  type LabelInput,
+  labelIssues,
+  mergedTexts,
+  pendingLanguages,
+} from "../rules";
 
 export type CountryDocument = ReadDocumentOf<typeof countries>;
 
 export interface CountryInput {
   code: string;
-  names: CountryDocument["names"];
+  labels: readonly LabelInput[];
   dialCode: string;
   phonePattern: string;
   documentTypes: string[];
@@ -24,7 +31,10 @@ export interface CountryInput {
 // migration and edited by the platform admin. Reads leave the inactive ones out
 // unless asked.
 export class CountriesService {
-  constructor(private readonly mongo: AppMongo) {}
+  constructor(
+    private readonly mongo: AppMongo,
+    private readonly translation: Pick<LabelTranslation, "request">,
+  ) {}
 
   list(includeInactive: boolean) {
     return this.mongo.db.countries.findMany({
@@ -45,9 +55,11 @@ export class CountriesService {
   }
 
   // Makes or replaces the country `code` (stated whole: a field given is the
-  // new value). Its document types must be live document categories.
-  async set(input: CountryInput) {
-    const { code, active = true, ...rest } = input;
+  // new value), but for its names: a language left out keeps its text. Its
+  // document types must be live document categories. `editor` is the
+  // administrator's language; a missing or outdated translation is queued.
+  async set(input: CountryInput, editor: Language) {
+    const { code, labels, active = true, ...rest } = input;
     const fields = { ...rest, active };
     const documents = await this.mongo.db.categories.findMany({
       filter: { isDocument: true, active: true },
@@ -56,14 +68,23 @@ export class CountriesService {
       rest,
       new Set(documents.map((category) => category._id)),
     );
-    if (issues.length > 0) throw invalidInput(issues);
-    return locked(false, () =>
+    const { saved, source } = await locked(false, () =>
       this.mongo.transaction(async (tx) => {
         const existing = await tx.db.countries.findById(code);
-        return existing
-          ? tx.db.countries.update(code, fields)
-          : tx.db.countries.create({ _id: code, ...fields });
+        const current = existing?.texts ?? [];
+        const all = [...issues, ...labelIssues(current, labels)];
+        if (all.length > 0) throw invalidInput(all);
+        const merged = mergedTexts(current, labels, editor);
+        const values = { ...fields, texts: merged.texts };
+        const saved = existing
+          ? await tx.db.countries.update(code, values)
+          : await tx.db.countries.create({ _id: code, ...values });
+        return { saved, source: merged.source };
       }),
     );
+    if (source && pendingLanguages(saved?.texts ?? [], source).length > 0) {
+      this.translation.request({ kind: "country", id: code, source });
+    }
+    return saved;
   }
 }

@@ -185,6 +185,19 @@ const parsed = defineEnv({
   ANTHROPIC_MODEL: z.string().min(1).default("claude-sonnet-5-6"),
   // Claude calls a day, for the whole platform; past it, no suggestion.
   CLAUDE_DAILY_CAP: z.coerce.number().int().min(0).default(200),
+  // The automatic translation of the category and country labels, off unless
+  // `true`: ANTHROPIC_API_KEY alone turns on the photo suggestion only. It also
+  // needs that key and Redis.
+  TRANSLATION_ENABLED: z
+    .enum(["true", "false", ""])
+    .default("false")
+    .transform((value) => value === "true"),
+  // The tokens its translations may spend in a month, for the whole platform.
+  TRANSLATION_MONTHLY_TOKEN_CAP: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(1_000_000),
   // The local Ollama (the `ollama-embed` service, `nomic-embed-text`) that
   // embeds the listings' text: a service on this machine or its private
   // network only. Unset, nothing is embedded and a search ranks by its text

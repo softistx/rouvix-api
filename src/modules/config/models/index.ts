@@ -1,7 +1,9 @@
 export { categories } from "./categories.model";
 export {
   countries,
-  type LocalizedText,
+  type LabelText,
+  type Language,
+  labelText,
   languageCode,
   localizedText,
 } from "./countries.model";
@@ -10,3 +12,4 @@ export {
   safePlaceKind,
   safePlaces,
 } from "./safe-places.model";
+export { translationUsage } from "./translation-usage.model";

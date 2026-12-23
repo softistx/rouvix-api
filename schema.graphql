@@ -276,8 +276,8 @@ type Category {
   key: String!
   """The label in the request's language."""
   label: String!
-  """The label in each language, for the admin's form."""
-  labels: LocalizedText!
+  """The label in each language it has one, for the admin's form."""
+  labels: [LocalizedLabel!]! @listSize(assumedSize: 2)
   """The position among its siblings."""
   order: Int!
   """The key of the root this category sits under; null for a root."""
@@ -288,7 +288,7 @@ input CategoryInput {
   active: Boolean! = true
   isDocument: Boolean!
   key: String! @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
-  labels: LocalizedTextInput!
+  labels: [LabelInput!]! @constraint(maxItems: 2)
   order: Int! @constraint(min: 0, max: 10000)
   parent: String @constraint(minLength: 1, maxLength: 40, pattern: "^[A-Z][A-Z0-9_]*$")
 }
@@ -419,14 +419,14 @@ type Country {
   """Keys of the document categories the country offers (CNI, PASSPORT…)."""
   documentTypes: [String!]! @listSize(assumedSize: 30)
   idNumberPatterns: [IdNumberPattern!]! @listSize(assumedSize: 30)
+  """The name in each language it has one, for the admin's form."""
+  labels: [LocalizedLabel!]! @listSize(assumedSize: 2)
   languages: [Language!]! @listSize(assumedSize: 2)
   mapCenter: GeoPoint!
   """The map's zoom level over the whole country, 1 to 18."""
   mapZoom: Int!
   """The name in the request's language."""
   name: String!
-  """The name in each language, for the admin's form."""
-  names: LocalizedText!
   """A regular expression an E.164 number of the country matches."""
   phonePattern: String!
 }
@@ -440,10 +440,10 @@ input CountryInput {
   dialCode: String! @constraint(pattern: "^\\+[1-9][0-9]{0,3}$")
   documentTypes: [String!]! @constraint(maxItems: 30)
   idNumberPatterns: [IdNumberPatternInput!]! @constraint(maxItems: 30)
+  labels: [LabelInput!]! @constraint(maxItems: 2)
   languages: [Language!]! @constraint(minItems: 1, maxItems: 2)
   mapCenter: GeoPointInput!
   mapZoom: Int! @constraint(min: 1, max: 18)
-  names: LocalizedTextInput!
   phonePattern: String! @constraint(minLength: 1, maxLength: 200)
 }
 
@@ -744,6 +744,31 @@ enum KeptAt {
   WITH_FINDER
 }
 
+"""
+The label of one language. A language left out keeps its text, and so does one
+with no `label`; `label: null` drops it.
+"""
+input LabelInput {
+  label: String @constraint(minLength: 1, maxLength: 120)
+  language: Language!
+}
+
+"""Who wrote a label: a person, or the automatic translation."""
+enum LabelOrigin {
+  AUTOMATIC
+  HUMAN
+}
+
+"""The automatic translation of the category and country labels."""
+type LabelTranslationStatus {
+  """
+  False where it is off or not configured: nothing is then queued or sent.
+  """
+  available: Boolean!
+  monthlyTokenCap: Int!
+  tokensUsed: Int!
+}
+
 """The language of an account and of its messages."""
 enum Language {
   EN
@@ -1015,15 +1040,13 @@ scalar LocalTime
 """A BCP 47 language tag in canonical form, such as fr-FR."""
 scalar Locale @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc5646")
 
-"""A text in each language the platform speaks."""
-type LocalizedText {
-  en: String!
-  fr: String!
-}
-
-input LocalizedTextInput {
-  en: String! @constraint(minLength: 1, maxLength: 120)
-  fr: String! @constraint(minLength: 1, maxLength: 120)
+"""A label in one language."""
+type LocalizedLabel {
+  label: String!
+  language: Language!
+  """A human text whose source was edited after it was written."""
+  needsReview: Boolean!
+  origin: LabelOrigin!
 }
 
 """
@@ -1481,13 +1504,18 @@ type Mutation {
   """
   sendMessage(conversationId: ID!, photoKey: String @constraint(minLength: 36, maxLength: 36), text: String! @constraint(maxLength: 1000)): Message!
   """
-  Makes or replaces a category (stated whole). Needs the platform admin. A parent
+  Makes or replaces a category (stated whole, but for `labels`, as in
+  `setCountry`). Needs the platform admin. A parent
   that is unknown, not a root, the category itself, or of another document-ness
   is `config.errors.category-parent-invalid` on `parent`.
   """
   setCategory(input: CategoryInput!): Category!
   """
-  Makes or replaces a country (stated whole). Needs the platform admin (401,
+  Makes or replaces a country (stated whole, but for `labels`: a language left
+  out keeps its text). A language given twice is `validation.errors.invalid` on
+  `labels.<i>.language`, and leaving no name `validation.errors.required` on
+  `labels`, both in `validation.errors.invalid-input`. Where translation is on,
+  missing or outdated languages are translated after the save. Needs the platform admin (401,
   403 `accounts.errors.suspended`, 403 `auth.errors.forbidden`). A document
   type that is no live document category is `config.errors.document-type-unknown`
   and a pattern that is no regular expression `validation.errors.invalid-format`,
@@ -2040,6 +2068,12 @@ type Query {
   when the provider does not answer.
   """
   geocode(countryCode: String @constraint(pattern: "^[A-Z]{2}$"), first: Int = 5 @constraint(min: 1, max: 10), query: String! @constraint(minLength: 2, maxLength: 200)): [GeocodeResult!]! @listSize(assumedSize: 10)
+  """
+  Whether labels are translated automatically, and the month's tokens (UTC).
+  Needs the platform admin (401, 403 `accounts.errors.suspended`, 403
+  `auth.errors.forbidden`).
+  """
+  labelTranslation: LabelTranslationStatus!
   """
   A listing a visitor may read, masked. Public. An unknown, draft, pending,
   closed, expired or removed listing is `listings.errors.listing-not-found` (404).

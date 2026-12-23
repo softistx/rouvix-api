@@ -4,15 +4,24 @@ import { clearDatabase, resetConfig } from "~/db";
 import { issuesOf } from "~/refusals";
 import { CountriesService, type CountryInput } from "./countries.service";
 
-const service = new CountriesService(mongo);
+const requested: unknown[] = [];
+const service = new CountriesService(mongo, {
+  request: (job) => void requested.push(job),
+});
+const set = (over: Parameters<typeof input>[0] = {}) =>
+  service.set(input(over), "FR");
 beforeEach(async () => {
   await clearDatabase();
   await resetConfig();
+  requested.length = 0;
 });
 
 const input = (over: Partial<CountryInput> = {}): CountryInput => ({
   code: "GA",
-  names: { fr: "Gabon", en: "Gabon" },
+  labels: [
+    { language: "FR", label: "Gabon" },
+    { language: "EN", label: "Gabon" },
+  ],
   dialCode: "+241",
   phonePattern: "^\\+241\\d{8}$",
   documentTypes: ["CNI", "PASSPORT"],
@@ -27,7 +36,7 @@ describe("the seed", () => {
   test("Cameroon is there, with its prefix, document types, patterns and map centre", async () => {
     const cameroon = await service.find("CM");
     expect(cameroon).toMatchObject({
-      names: { fr: "Cameroun", en: "Cameroon" },
+      texts: [{ text: "Cameroun" }, { text: "Cameroon" }],
       dialCode: "+237",
       languages: ["FR", "EN"],
       active: true,
@@ -51,33 +60,35 @@ describe("the seed", () => {
 
 describe("set", () => {
   test("adds a country, then replaces it, stamping the actor", async () => {
-    const made = await service.set(input());
+    const made = await set();
     expect(made).toMatchObject({ _id: "GA", active: true, version: 0 });
-    const again = await service.set(
-      input({ names: { fr: "Gabon", en: "Gabon!" }, active: false }),
-    );
-    expect(again).toMatchObject({ names: { en: "Gabon!" }, active: false });
+    const again = await set({
+      labels: [
+        { language: "FR", label: "Gabon" },
+        { language: "EN", label: "Gabon!" },
+      ],
+      active: false,
+    });
+    expect(again).toMatchObject({
+      texts: [{ text: "Gabon" }, { text: "Gabon!" }],
+      active: false,
+    });
     expect(again.version).toBeGreaterThan(made.version);
     expect(await mongo.db.countries.count({})).toBe(2);
   });
 
   test("two sets of one new code at once leave one country", async () => {
-    await Promise.all([
-      service.set(input()),
-      service.set(input({ mapZoom: 7 })),
-    ]);
+    await Promise.all([set(), set({ mapZoom: 7 })]);
     expect(await mongo.db.countries.count({ _id: "GA" })).toBe(1);
   });
 
   test("a bad pattern or an unknown document type is one invalid-input with each issue", async () => {
     const issues = await issuesOf(
-      service.set(
-        input({
-          phonePattern: "(",
-          documentTypes: ["CNI", "NOPE"],
-          idNumberPatterns: [],
-        }),
-      ),
+      set({
+        phonePattern: "(",
+        documentTypes: ["CNI", "NOPE"],
+        idNumberPatterns: [],
+      }),
     );
     expect(issues.map((i) => `${i.path}:${i.code}`)).toEqual([
       "phonePattern:validation.errors.invalid-format",
@@ -88,17 +99,49 @@ describe("set", () => {
 
   test("a document type of an inactive category is refused", async () => {
     await mongo.db.categories.update("PASSPORT", { active: false });
-    const issues = await issuesOf(service.set(input()));
+    const issues = await issuesOf(set());
     expect(issues.map((i) => i.path)).toEqual(["documentTypes.1"]);
   });
 });
 
 describe("list and active", () => {
   test("an inactive country is out of the public list and not active", async () => {
-    await service.set(input({ active: false }));
+    await set({ active: false });
     expect((await service.list(false)).map((c) => c._id)).toEqual(["CM"]);
     expect((await service.list(true)).map((c) => c._id)).toEqual(["CM", "GA"]);
     expect(await service.active("GA")).toBeUndefined();
     expect((await service.active("CM"))?._id).toBe("CM");
+  });
+});
+
+describe("labels", () => {
+  test("a language left out keeps its text, null drops it, the last is kept", async () => {
+    await set();
+    const kept = await set({ labels: [{ language: "FR", label: "Neuf" }] });
+    expect(kept?.texts).toMatchObject([
+      { language: "FR", text: "Neuf", needsReview: false },
+      { language: "EN", needsReview: true },
+    ]);
+    const dropped = await set({ labels: [{ language: "EN", label: null }] });
+    expect(dropped?.texts?.map((t) => t.language)).toEqual(["FR"]);
+    const issues = await issuesOf(
+      set({ labels: [{ language: "FR", label: null }] }),
+    );
+    expect(issues.map((i) => `${i.path}:${i.code}`)).toEqual([
+      "labels:validation.errors.required",
+    ]);
+  });
+
+  test("a missing language asks for a translation once saved", async () => {
+    await set({ labels: [{ language: "FR", label: "Seul" }] });
+    expect(requested).toEqual([{ kind: "country", id: "GA", source: "FR" }]);
+    requested.length = 0;
+    await set({
+      labels: [
+        { language: "FR", label: "Seul" },
+        { language: "EN", label: "Alone" },
+      ],
+    });
+    expect(requested).toEqual([]);
   });
 });

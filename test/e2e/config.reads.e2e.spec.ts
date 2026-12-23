@@ -14,7 +14,7 @@ const COUNTRIES_QUERY = graphql(`
     countries(includeInactive: $includeInactive) {
       code
       name
-      names { fr en }
+      labels { language label origin needsReview }
       dialCode
       documentTypes
       languages

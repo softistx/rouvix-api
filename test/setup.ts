@@ -17,6 +17,8 @@ delete Bun.env["OCR_URL"];
 delete Bun.env["ID_FIELDS_KEY"];
 // Nor a Claude key or an Ollama server: the AI specs inject `@softistx/ai-testing`'s fakes.
 delete Bun.env["ANTHROPIC_API_KEY"];
+delete Bun.env["TRANSLATION_ENABLED"];
+delete Bun.env["TRANSLATION_MONTHLY_TOKEN_CAP"];
 delete Bun.env["OLLAMA_URL"];
 // Nor Web Push keys: the push specs inject `fakePush`.
 delete Bun.env["VAPID_PUBLIC_KEY"];

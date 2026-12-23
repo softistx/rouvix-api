@@ -111,6 +111,10 @@ describe("the deploy compose file", () => {
     expect(api?.environment?.["SMS_LOG_IN_PRODUCTION"]).toBe(
       "${SMS_LOG_IN_PRODUCTION:-}",
     );
+    // The labels' translation is off unless the operator asks.
+    expect(api?.environment?.["TRANSLATION_ENABLED"]).toBe(
+      "${TRANSLATION_ENABLED:-false}",
+    );
   });
 
   test("the OCR, which reads ID documents, is on the internal network alone, read-only", async () => {
