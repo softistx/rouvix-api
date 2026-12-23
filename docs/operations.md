@@ -21,6 +21,32 @@ bun deploy/deploy.ts                       # build, migrate, up, prune the old i
 nothing and recreates no container. The `api` refuses to start on a pending migration, so a
 deployment is not zero-downtime.
 
+## Label translation key
+
+The API can translate the category labels and country names into the missing language with
+Claude. It is off without its key file, and it has its own key: `ANTHROPIC_API_KEY` (the photo
+suggestions) does not turn it on, and it does not turn the suggestions on.
+
+The key is `deploy/secrets/translation-anthropic-key` on the host (git-ignored and
+docker-ignored), mode 0600, owned by uid 1000 (the image runs as `bun`). From the repository's
+root, as root, typing the key at the prompt:
+
+```sh
+mkdir -p deploy/secrets
+(umask 077; read -rs -p 'Key: ' k && printf '%s' "$k" > deploy/secrets/translation-anthropic-key.new \
+  && chown 1000:1000 deploy/secrets/translation-anthropic-key.new \
+  && mv -f deploy/secrets/translation-anthropic-key.new deploy/secrets/translation-anthropic-key; unset k)
+bun deploy/deploy.ts
+```
+
+`deploy.ts` adds `deploy/docker-compose.translation.yaml` only when the file exists: it mounts it
+read-only on `api` alone and sets `TRANSLATION_ENABLED` and `TRANSLATION_ANTHROPIC_API_KEY_FILE`.
+A file that cannot be read, or holds no Anthropic key (`sk-ant-...`), stops the API at start.
+`TRANSLATION_MONTHLY_TOKEN_CAP` in `deploy/.env` (default 1,000,000) is the platform's budget of
+tokens per UTC month. To turn it off, remove the file and redeploy; translations already stored
+keep showing. After replacing the key, run `docker restart rouvix-api`: a redeploy alone does not
+recreate the container when only the file's content changed.
+
 ## ID documents
 
 An ID document's photo never leaves the VPS (spec §4.2): the API reads it with the `ocr` sidecar

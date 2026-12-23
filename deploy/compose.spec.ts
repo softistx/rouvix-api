@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { composeFiles } from "./compose-files";
 
 // The two compose files, read as YAML (anchors and merges resolved): what the
 // owner's rules require of every stack, so a service added later cannot slip by.
@@ -111,10 +112,6 @@ describe("the deploy compose file", () => {
     expect(api?.environment?.["SMS_LOG_IN_PRODUCTION"]).toBe(
       "${SMS_LOG_IN_PRODUCTION:-}",
     );
-    // The labels' translation is off unless the operator asks.
-    expect(api?.environment?.["TRANSLATION_ENABLED"]).toBe(
-      "${TRANSLATION_ENABLED:-false}",
-    );
   });
 
   test("the OCR, which reads ID documents, is on the internal network alone, read-only", async () => {
@@ -159,6 +156,41 @@ describe("the deploy compose file", () => {
       expect(value.length < 60 || value.includes("CHANGE_ME")).toBe(true);
     }
     expect(text).not.toMatch(/\+237\s*6\s*\d/);
+  });
+});
+
+describe("the translation overlay", () => {
+  const overlay = "deploy/docker-compose.translation.yaml";
+
+  test("is added only when the key file exists", () => {
+    expect(composeFiles("/d", () => false)).toEqual([
+      "-f",
+      "/d/docker-compose.yaml",
+    ]);
+    const seen: string[] = [];
+    const files = composeFiles("/d", (path) => {
+      seen.push(path);
+      return true;
+    });
+    expect(seen).toEqual(["/d/secrets/translation-anthropic-key"]);
+    expect(files.at(-1)).toBe("/d/docker-compose.translation.yaml");
+  });
+
+  test("gives api alone the key file's path, never a key", async () => {
+    const services = Object.fromEntries(await load(overlay));
+    expect(Object.keys(services)).toEqual(["api"]);
+    expect(services["api"]?.environment).toEqual({
+      TRANSLATION_ENABLED: "true",
+      TRANSLATION_ANTHROPIC_API_KEY_FILE:
+        "/run/secrets/translation-anthropic-key",
+    });
+    expect(await Bun.file(overlay).text()).not.toContain("sk-ant-");
+  });
+
+  test("the base stack has no translation secret and leaves it off", async () => {
+    const text = await Bun.file(files.deploy).text();
+    expect(text).not.toContain("translation-anthropic-key");
+    expect(text).not.toMatch(/TRANSLATION_(ENABLED|ANTHROPIC)/);
   });
 });
 
