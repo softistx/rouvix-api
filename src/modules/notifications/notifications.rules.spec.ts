@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  isPushEndpoint,
-  type PreviewSource,
-  pathOf,
-  previewOf,
-  settingsOf,
-} from "./notifications.rules";
+import { type PreviewSource, pathOf, previewOf } from "./notifications.rules";
 
 const listing = (over: Partial<PreviewSource> = {}): PreviewSource => ({
   title: "Black backpack",
@@ -14,56 +8,6 @@ const listing = (over: Partial<PreviewSource> = {}): PreviewSource => ({
   documentType: null,
   photos: [{ blurredKey: null }],
   ...over,
-});
-
-describe("settingsOf", () => {
-  test("an account that never saved has every event on, no copies, no previews", () => {
-    expect(settingsOf(undefined)).toEqual({
-      notifyMatch: true,
-      notifyMessage: true,
-      notifyClaim: true,
-      notifyAlert: true,
-      emailCopies: false,
-      pushPreviews: false,
-    });
-  });
-
-  test("keeps what was stored", () => {
-    expect(
-      settingsOf({ notifyMatch: false, pushPreviews: true }),
-    ).toMatchObject({
-      notifyMatch: false,
-      notifyMessage: true,
-      pushPreviews: true,
-    });
-  });
-});
-
-describe("isPushEndpoint", () => {
-  test.each([
-    "https://fcm.googleapis.com/fcm/send/abc",
-    "https://updates.push.services.mozilla.com/wpush/v2/abc",
-    "https://push.example.com/send/1",
-  ])("accepts %s", (endpoint) => {
-    expect(isPushEndpoint(endpoint)).toBe(true);
-  });
-
-  test.each([
-    "http://push.example.com/send/1",
-    "https://localhost/send",
-    "https://127.0.0.1/send",
-    "https://10.0.0.5/send",
-    "https://[::1]/send",
-    "https://push.example.com:8443/send",
-    "https://user:pass@push.example.com/send",
-    "https://printer.local/send",
-    "https://db.internal/send",
-    "https://intranet/send",
-    "not a url",
-    "",
-  ])("refuses %s", (endpoint) => {
-    expect(isPushEndpoint(endpoint)).toBe(false);
-  });
 });
 
 describe("previewOf", () => {

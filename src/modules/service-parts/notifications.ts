@@ -1,42 +1,24 @@
-import type { AppMongo } from "@/config/db";
 import {
-  NoticesService,
   type NotifyDeps,
   NotifyService,
-  PushSubscriptions,
-  SettingsService,
+  OwnNotifications,
 } from "../notifications";
 
 import type { ServiceDeps } from "../services";
 
-// The notifications module's services: the three an account reads and writes,
-// and the one door the later slices call to tell an account something.
+// The notifications module's services: the account's own centre, and the one
+// door the other modules call to tell an account something.
 export function notificationsServices(
-  mongo: AppMongo,
   deps: ServiceDeps,
   listing: NotifyDeps["listing"],
 ) {
-  const notices = new NoticesService(mongo, deps.now);
-  const settings = new SettingsService(mongo, deps.auth, deps.now);
-  const subscriptions = new PushSubscriptions(
-    mongo,
-    deps.push.available,
-    deps.now,
-  );
   return {
-    notices,
-    settings,
-    subscriptions,
+    notifications: new OwnNotifications(deps.notify, deps.issuer),
     notifier: new NotifyService({
-      auth: deps.auth,
-      notices,
-      settings,
-      subscriptions,
-      push: deps.push,
-      mailer: deps.mailer,
-      background: deps.background,
+      notify: deps.notify,
+      accounts: deps.auth.accounts,
       listing,
-      mail: deps.mail,
+      issuer: deps.issuer,
     }),
   };
 }

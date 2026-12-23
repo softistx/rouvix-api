@@ -1409,13 +1409,11 @@ type Mutation {
   """
   markMatchSeen(id: ID!): Match!
   """
-  Marks notices read, all or none: an id that is no notice of the account's
-  (unknown, malformed or another account's) refuses the call,
-  `notifications.errors.notification-not-found` (404) with each such id in
-  `extensions.fields`. A notice already read keeps its date. Needs a signed-in,
-  unsuspended account.
+  Marks the notices read (every unread one without `ids`); how many changed.
   """
-  markRead(ids: [ID!]! @constraint(minItems: 1, maxItems: 100)): [Notification!]! @listSize(assumedSize: 100)
+  markNoticesRead(ids: [ID!] @constraint(maxItems: 100)): Int!
+  """The bell was opened: everything up to `upTo` was seen. Reads nothing."""
+  markNoticesSeen(upTo: DateTime!): Boolean!
   """
   The finder proposes a place (one of `suggestSafePlaces`) and a time within
   14 days; a proposal or counter still waiting is replaced. `handovers.errors.not-finder`
@@ -1535,11 +1533,11 @@ type Mutation {
   """
   setSafePlace(safe: Boolean!, slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
   """
-  Subscribes the browser to Web Push; an endpoint belongs to one account (the
-  last to subscribe), and ten browsers at most are kept per account. 503
-  `notifications.errors.push-unavailable` when the server has no push adapter.
+  Registers this browser for Web Push;
+  `notifications.errors.push-unavailable` (503) while the server has no key,
+  `notifications.errors.invalid-subscription` (400) for a refused endpoint.
   """
-  subscribePush(input: PushSubscriptionInput!): Boolean!
+  subscribePush(subscription: PushSubscriptionInput!): PushDevice!
   """
   A suggestion for the photo of an object (category, title, description,
   colours, brand, marks). Needs a signed-in, unsuspended account.
@@ -1562,10 +1560,8 @@ type Mutation {
   suspendAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500), reportId: ID): Boolean!
   """Passes a stored or published entry on; its listing is closed."""
   transferRegisterEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63), to: TransferTarget!): RegisterEntry!
-  """
-  Forgets the account's subscription for `endpoint`: true when there was one.
-  """
-  unsubscribePush(endpoint: String!): Boolean!
+  """Removes this browser's subscription; whether there was one."""
+  unsubscribePush(endpoint: String! @constraint(minLength: 1, maxLength: 2000)): Boolean!
   """
   Replaces the content of the viewer's own alert. Needs a signed-in,
   unsuspended account, and counts in the same daily limit as creation (not in
@@ -1588,6 +1584,11 @@ type Mutation {
   `validation.errors.invalid-input` (`input.threshold`, `input.weights`).
   """
   updateMatchingSettings(input: UpdateMatchingSettingsInput!): MatchingSettings!
+  """
+  Changes the choices of the rows given and the previews; refused whole with
+  `notifications.errors.channel-locked` (409) or `unknown-type` (400).
+  """
+  updateNotificationPreferences(preferences: [NotificationPreferenceInput!] @constraint(maxItems: 100), showPreviews: Boolean): NotificationPreferences!
   """
   Changes the public profile under `version` (`organisations.errors.stale-version`
   409 when someone wrote first). Needs an administrator (the refusals of
@@ -1614,8 +1615,6 @@ type Mutation {
   with `version`, `config.errors.stale-version` (409) when someone wrote first.
   """
   updateSafePlace(id: ID!, input: SafePlaceInput!, version: Int): SafePlace!
-  """Saves the settings given (and the language) and returns them all."""
-  updateSettings(input: UpdateSettingsInput!): Settings!
   """
   Takes the viewer's waiting claim back; another account's or an unknown id is `claims.errors.claim-not-found` (404), a decided one `claims.errors.not-pending` (409).
   """
@@ -1647,56 +1646,74 @@ scalar NonPositiveFloat
 scalar NonPositiveInt
 
 """
-An in-app notice, the account's own. It names the event and the listing it is
-about and nothing more: the client words it from its kind and reads the listing
-through its own guards. No phone number, no ID data, no title.
+A notice of the account's own centre, worded in its language. The title names
+the kind of event only; the body is the object's title, present when the
+account had previews on and the listing may be previewed (never an ID
+document). No phone number, no ID data.
 """
-type Notification {
+type Notice {
+  body: String
   createdAt: DateTime!
+  """
+  An app path (`/items/{listingId}`, `/messages` or `/me`) that opens what it is about.
+  """
+  href: String
   id: ID!
-  kind: NotificationKind!
-  """The listing the notice is about, when it is about one."""
-  listingId: ID
-  """When the account read it; null while unread."""
   readAt: DateTime
+  title: String!
+  """
+  What the notice is about: MATCH, MESSAGE, CLAIM, ALERT, MODERATION, EXPIRY or
+  ID_UNCLAIMED.
+  """
+  type: String!
 }
 
-type NotificationConnection {
-  edges: [NotificationEdge!]! @listSize(assumedSize: 100)
-  pageInfo: PageInfo!
-  totalCount: Int!
-  """How many notices of the account are unread."""
+type NoticeConnection {
+  edges: [NoticeEdge!]! @listSize(assumedSize: 50)
+  pageInfo: NoticePageInfo!
+  """The time the bell was last opened: what came before it was seen."""
+  seenUpTo: DateTime
+  """How many notices are unread, beyond this page."""
   unreadCount: Int!
 }
 
-type NotificationEdge {
-  node: Notification!
+type NoticeEdge {
+  cursor: String!
+  node: Notice!
 }
 
-"""
-What a notice is about (spec §5.6): the events an account chooses among.
-"""
-enum NotificationKind {
-  """A public listing satisfies one of the account's saved alerts."""
-  ALERT
-  """A claim concerns one of its listings, or one it made."""
-  CLAIM
+type NoticePageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+}
+
+"""The channels a notice type is delivered by."""
+enum NotificationChannel {
+  IN_APP
+  MAIL
+  PUSH
+}
+
+type NotificationPreference {
+  channel: NotificationChannel!
+  enabled: Boolean!
+  type: String!
+}
+
+input NotificationPreferenceInput {
+  channel: NotificationChannel!
+  """null clears the choice, back to the type's default."""
+  enabled: Boolean
+  type: String! @constraint(minLength: 1, maxLength: 60)
+}
+
+type NotificationPreferences {
+  preferences: [NotificationPreference!]! @listSize(assumedSize: 30)
+  push: PushAvailability!
   """
-  One of the account's listings is about to expire (seven days before): always on.
+  Whether a notice, a push or a mail may carry an object's title; off by default.
   """
-  EXPIRY
-  """
-  A found ID document nobody claimed in 30 days: its finder is shown the nearest safe places. Always on.
-  """
-  ID_UNCLAIMED
-  """An item may match one of the account's listings."""
-  MATCH
-  """A new message in one of its conversations."""
-  MESSAGE
-  """
-  A moderator's decision about the account or one of its listings: always on.
-  """
-  MODERATION
+  showPreviews: Boolean!
 }
 
 """A MongoDB ObjectId: 24 hexadecimal digits."""
@@ -2011,16 +2028,31 @@ type PublicPlace {
 }
 
 """
-What a browser's `PushManager.subscribe` gives: the push service's endpoint and
-the two keys that encrypt a payload for it. Secrets of the device: never returned.
+Whether Web Push can be offered: false while the server has no VAPID key, and
+subscribing then answers `notifications.errors.push-unavailable` (503).
 """
+type PushAvailability {
+  available: Boolean!
+  kid: String
+  publicKey: String
+}
+
+"""A registered push device. Its keys are write-only and never returned."""
+type PushDevice {
+  endpoint: String!
+  id: ID!
+}
+
+input PushKeysInput {
+  auth: String! @constraint(minLength: 1, maxLength: 100)
+  p256dh: String! @constraint(minLength: 1, maxLength: 200)
+}
+
 input PushSubscriptionInput {
-  """The browser's auth secret, base64url."""
-  auth: String! @constraint(minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$")
-  """An https URL of a push service."""
-  endpoint: String! @constraint(minLength: 12, maxLength: 2048)
-  """The browser's P-256 key, base64url."""
-  p256dh: String! @constraint(minLength: 20, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$")
+  endpoint: String! @constraint(minLength: 1, maxLength: 2000)
+  expirationTime: Float
+  keys: PushKeysInput!
+  userAgent: String @constraint(maxLength: 300)
 }
 
 type Query {
@@ -2149,10 +2181,16 @@ type Query {
   """
   myListings(after: String, first: Int = 20 @constraint(min: 1, max: 100)): ListingConnection!
   """
-  The signed-in account's notices, newest first. Needs a signed-in,
-  unsuspended account.
+  The signed-in account's notices, the latest first. Like every operation
+  here, needs a signed-in, unsuspended account.
   """
-  notifications(after: String, first: Int = 20 @constraint(min: 1, max: 100)): NotificationConnection!
+  notices(after: String @constraint(maxLength: 100), first: Int! = 20 @constraint(min: 1, max: 50), unread: Boolean): NoticeConnection!
+  """
+  What the account receives, by type and channel: the rows list every type.
+  IN_APP is always on; MAIL goes to a verified address only, and is off until
+  turned on.
+  """
+  notificationPreferences: NotificationPreferences!
   """
   An organisation the viewer works in. Needs an agent or an administrator of it:
   401 without a viewer, 403 `accounts.errors.suspended`, and 404
@@ -2640,31 +2678,6 @@ type SavedAlert {
 scalar SemVer @specifiedBy(url: "https://semver.org/spec/v2.0.0.html")
 
 """
-The account's notification settings (spec §5.6). An account that never saved
-holds the defaults: every event on, no e-mail copies, no previews.
-"""
-type Settings {
-  """
-  A copy of each notice that is on, by e-mail, once the address is verified.
-  """
-  emailCopies: Boolean!
-  """The account's language, which also words its pushes and e-mails."""
-  locale: Language!
-  """... for a saved alert that a listing satisfies."""
-  notifyAlert: Boolean!
-  """... for a claim."""
-  notifyClaim: Boolean!
-  """A push and an e-mail copy for a possible match."""
-  notifyMatch: Boolean!
-  """... for a new message."""
-  notifyMessage: Boolean!
-  """
-  Item detail (an object's title) in a push or a mail; off, they name the kind of event only.
-  """
-  pushPreviews: Boolean!
-}
-
-"""
 The direction of a sort. ASC is the order the sorted field documents as its
 own; DESC is its exact reverse, ties included.
 """
@@ -2782,17 +2795,6 @@ input UpdateProfileInput {
   phone: PhoneNumber
 }
 
-"""The fields given are saved, the others stay."""
-input UpdateSettingsInput {
-  emailCopies: Boolean
-  locale: Language
-  notifyAlert: Boolean
-  notifyClaim: Boolean
-  notifyMatch: Boolean
-  notifyMessage: Boolean
-  pushPreviews: Boolean
-}
-
 """A UTC offset from -12:00 to +14:00, such as +05:30."""
 scalar UtcOffset
 
@@ -2838,8 +2840,6 @@ type Viewer {
   roles: [PlatformRole!]! @listSize(assumedSize: 3)
   """When the request's access token expires."""
   sessionExpiresAt: DateTime
-  """The account's notification settings."""
-  settings: Settings!
 }
 
 """No value: always null."""

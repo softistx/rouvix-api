@@ -50,14 +50,14 @@ const DELETE_MUTATION = graphql(`
 `);
 
 const SUBSCRIBE_PUSH_MUTATION = graphql(`
-  mutation AlertSubscribePush($input: PushSubscriptionInput!) {
-    subscribePush(input: $input)
+  mutation AlertSubscribePush($subscription: PushSubscriptionInput!) {
+    subscribePush(subscription: $subscription) { id }
   }
 `);
 
 const NOTICES_QUERY = graphql(`
   query AlertNotices {
-    notifications { edges { node { kind listingId } } }
+    notices { edges { node { type href } } }
   }
 `);
 
@@ -82,8 +82,7 @@ const update = (me: Me, id: string, input: object) =>
 
 const noticesOf = async (me: Me) =>
   (
-    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notifications
-      .edges ?? []
+    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notices.edges ?? []
   ).map((edge) => edge.node);
 
 const foundCni = async (finder: Me, number = FAKE_CNI.number) => {
@@ -315,7 +314,7 @@ describe("a search alert", () => {
     await create(watcher, search);
     await create(finder, search);
     await kit.client(watcher.token).query(SUBSCRIBE_PUSH_MUTATION, {
-      variables: { input: fakeSubscription(1) },
+      variables: { subscription: fakeSubscription(1) },
     });
     const listing = await publishFound(finder, {
       place: { label: "Test", point: douala(), keptAt: "WITH_FINDER" },
@@ -323,13 +322,18 @@ describe("a search alert", () => {
     await kit.auth.background.settled();
     const id = listing._id.toHexString();
     expect(await noticesOf(watcher)).toEqual([
-      { kind: "ALERT", listingId: id },
+      { type: "ALERT", href: `/items/${id}` },
     ]);
     expect(await noticesOf(finder)).toEqual([]);
     // Its own words and its own link: the public listing, not a match page.
-    expect(kit.push.sent.map((sent) => sent.payload)).toMatchObject([
-      { body: "Une annonce correspond à votre alerte.", url: `/items/${id}` },
-    ]);
+    expect(kit.push.sent.map((sent) => JSON.parse(sent.payload))).toMatchObject(
+      [
+        {
+          title: "Une annonce correspond à votre alerte.",
+          url: `/items/${id}`,
+        },
+      ],
+    );
     // An edit, a second run: silent.
     await finder.services.matching.run(id);
     await watcher.services.matching.run(id);
@@ -358,10 +362,14 @@ describe("a search alert", () => {
     log.mockRestore();
     const id = listing._id.toHexString();
     expect(await noticesOf(first)).toEqual([]);
-    expect(await noticesOf(second)).toEqual([{ kind: "ALERT", listingId: id }]);
+    expect(await noticesOf(second)).toEqual([
+      { type: "ALERT", href: `/items/${id}` },
+    ]);
     notify.mockRestore();
     await finder.services.matching.run(id);
-    expect(await noticesOf(first)).toEqual([{ kind: "ALERT", listingId: id }]);
+    expect(await noticesOf(first)).toEqual([
+      { type: "ALERT", href: `/items/${id}` },
+    ]);
     expect(await noticesOf(second)).toHaveLength(1);
     const hits = await mongo.db.alertHits.raw.find({}).toArray();
     expect(hits).toHaveLength(2);
@@ -444,10 +452,10 @@ describe("a document alert", () => {
     });
     const foundId = await foundCni(finder);
     expect(await noticesOf(owner)).toEqual([
-      { kind: "ALERT", listingId: foundId },
+      { type: "ALERT", href: `/items/${foundId}` },
     ]);
     expect(await noticesOf(byEnding)).toEqual([
-      { kind: "ALERT", listingId: foundId },
+      { type: "ALERT", href: `/items/${foundId}` },
     ]);
     expect(await noticesOf(stranger)).toEqual([]);
     expect(await noticesOf(wrongEnding)).toEqual([]);

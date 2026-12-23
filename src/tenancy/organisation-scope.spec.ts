@@ -80,7 +80,6 @@ describe("the collections", () => {
   test("the global and the tenant collections are told apart", () => {
     const names = Object.keys(collections).sort();
     expect(names).toEqual([
-      "accountSettings",
       "accounts",
       "aiUsage",
       "alertHits",
@@ -100,9 +99,10 @@ describe("the collections", () => {
       "members",
       "messageReports",
       "messages",
-      "notifications",
+      "notifyNotices",
+      "notifyPreferences",
+      "notifyPushSubscriptions",
       "organisations",
-      "pushSubscriptions",
       "receiptCounters",
       "receipts",
       "registerEntries",
@@ -124,9 +124,9 @@ describe("the collections", () => {
     // An account's own notices, settings, push subscriptions and claims are platform
     // data keyed by the account, never an organisation's.
     for (const own of [
-      collections.notifications,
-      collections.accountSettings,
-      collections.pushSubscriptions,
+      collections.notifyNotices,
+      collections.notifyPreferences,
+      collections.notifyPushSubscriptions,
       collections.claims,
       collections.claimAttempts,
       collections.conversations,

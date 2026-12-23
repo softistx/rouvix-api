@@ -40,7 +40,7 @@ plugin's (`build-an-alxia-graphql-api`, `add-a-module`, its `conventions-reviewe
 `src/` has the entry points at its root (`server.ts`, `app.ts`, its spec) and a folder per
 concern: `config` (env, db, redis, sms, auth, ai), `http` (context, schema, csrf, limits),
 `auth` (`auth.ts` janus, `access.ts`, `guards.ts`), `tenancy` (`scoped()`, the directory),
-`i18n` (the `ErrorCode` inventory), `sms`, `mail`, `geocoder`, `push`, `describer`, `embedder`, `throttle`, `storage`, `ocr`
+`i18n` (the `ErrorCode` inventory), `sms`, `mail`, `geocoder`, `describer`, `embedder`, `throttle`, `storage`, `ocr`
 (with the readers of OCR text: the zone, the ID-like check), `redactor` and `vault` (the ports'
 adapters), `shared`,
 `migrations` (with its `kit/`), `scripts` and `modules`. A module is `modules/<name>/`:
@@ -64,7 +64,8 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 - A suspended account (`suspendedAt`, moderation) or a disabled one (`disabledAt`, Clavix's `user.disabled` webhook, lifted by
   `user.enabled`) passes no guard (`requireUser`: `accounts.errors.suspended`, 403); `viewer` still tells it. `user.deleted` tombstones the
   sub (`erasedSubs`: sub and date only, so a still-valid token gets 401 and makes no row), erases the `accounts` row and revokes the
-  platform and organisation roles (`organisation:<id>#admins|agents`). The janus-to-accounts migration skips a user with no e-mail
+  platform and organisation roles (`organisation:<id>#admins|agents`). The webhook then erases the sub's notices, preferences
+  and push subscriptions (`ErasedNotifications`, the retired copies included), after the tombstone. The janus-to-accounts migration skips a user with no e-mail
   (a legacy phone-only account; production holds none). The webhooks are `POST /webhooks/clavix` (`src/config/clavix-webhooks.ts`, secret file mode 0600).
   **The profile is Clavix's, read live, never copied** (owner rule 2026-12-06): the app stores no name, given or family name or
   picture URL (the old `name`, `givenName`, `familyName` and `pictureUrl` fields of existing rows are no longer read nor written, and
@@ -121,9 +122,9 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 
 ## Ports
 
-`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (the bumail Mail API through `@softistx/mail-bumail` when `BUMAIL_KEY_FILE` names the secret file holding the `bumail_` service key (shape-checked, never read or logged; deploy mounts `deploy/secrets/bumail-key`, owned by 1000:1000 (the image runs as `bun`), 0600, git-ignored; `BUMAIL_URL` overrides the endpoint), else SMTP through bumail with `MAIL_URL`, else the console mailer outside production; `MAIL_FROM` and `MAIL_FROM_NAME`, default `Rouvix <rouvix@softistx.com>`; production refuses to boot with no transport), `PushSender` (`src/push`: Web Push behind `VAPID_*`; the log adapter outside production, none yet for production; `fakePush` in `test/push.ts`), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write`, `invitation-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
+`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (the bumail Mail API through `@softistx/mail-bumail` when `BUMAIL_KEY_FILE` names the secret file holding the `bumail_` service key (shape-checked, never read or logged; deploy mounts `deploy/secrets/bumail-key`, owned by 1000:1000 (the image runs as `bun`), 0600, git-ignored; `BUMAIL_URL` overrides the endpoint), else SMTP through bumail with `MAIL_URL`, else the console mailer outside production; `MAIL_FROM` and `MAIL_FROM_NAME`, default `Rouvix <rouvix@softistx.com>`; production refuses to boot with no transport), the push sender (`src/config/push.ts`: `@softistx/push` behind `PUSH_VAPID_FILE`, none without it; `createFakePushSender` from `@softistx/notify/testing` in specs), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write`, `invitation-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
 and never defaulted but by `createApp`, from the environment (`SMS_PROVIDER`; the log adapter is
-refused in production unless `SMS_LOG_IN_PRODUCTION=accept-no-delivery`, temporary until #59). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and `fakePush`.
+refused in production unless `SMS_LOG_IN_PRODUCTION=accept-no-delivery`, temporary until #59). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and the fake push sender.
 
 ## Errors and migrations
 
@@ -217,22 +218,24 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
 
 ## Notifications and settings
 
-- `notifications` (`src/modules/notifications`) holds an account's own `notifications` (a notice: its
-  kind and the listing it is about, never a title, a number or ID data), `accountSettings` (defaults
-  until the first `updateSettings`; the language is the account row's) and `pushSubscriptions` (endpoint and keys,
-  secrets of the device: never returned). Every operation is the signed-in account's own.
-- The later slices tell an account something through `ctx.services.notifier.notify(accountId,
-  { kind: MATCH | MESSAGE | CLAIM, listingId? })`, and nothing else: the words, the preview and the path
-  are made inside. The notice is always recorded; the push and the e-mail copy go only when that event is
-  on, in the background, and never to a suspended account. A push carries no item detail unless
-  `pushPreviews` is on, and then only an object's own title (`previewOf`: never an ID document's, never
-  an object with a blurred copy, never a title with six digits in a row); the mail follows the same
-  rule and goes to a verified address only (`Account.email` and `emailVerified`, proved by the Clavix profile's `emailVerified`).
-  `notifications.schema.spec.ts` and `notify.service.spec.ts` hold it.
-- Web Push has no production adapter: no in-house package signs and encrypts a push, and the API writes no
-  cryptography. `VAPID_*` set in production stops the process; unset, `subscribePush` answers
-  `notifications.errors.push-unavailable`. A push endpoint must be an https URL of a named host
-  (`isPushEndpoint`), ten browsers per account at most.
+- `notifications` (`src/modules/notifications`) is rouvix's side of `@softistx/notify`: the catalogue of
+  seven types, the wording and links (`render`), the recipient and the GraphQL operations. The package
+  stores `notifyNotices`, `notifyPreferences` (channels per type, `showPreviews`) and
+  `notifyPushSubscriptions` (`@softistx/notify-mongo`; endpoint and keys are secrets of the device, never
+  returned). Every operation is the signed-in account's own; the language is the account row's.
+- The recipient is `{ iss, sub }`: the Clavix issuer (`clavixIssuer()`, the one helper) and the account id.
+- Modules tell an account something through `ctx.services.notifier.notify(accountId, { kind, listingId? })`,
+  and nothing else. In-app is locked on; push is on and e-mail off by default; previews are off. A
+  suspended account gets the in-app notice only; e-mail goes to a verified address only, and only when
+  `uiUrl` is https. An item's title appears only with previews on, through `previewOf` (never an ID
+  document's, never an object with a blurred copy or one the account may not see, never a title with six
+  digits in a row). `render.spec.ts` and `notify.service.spec.ts` hold it.
+- With Redis the deliveries go through queues whose workers run inside the API (`src/config/notify.ts`,
+  started and stopped by `src/app.ts`); without it, in the background.
+- Web Push needs `PUSH_VAPID_FILE` (`docs/operations.md`); the API never prints or logs a key. A push
+  endpoint must be an https URL of a known push service (`PUSH_HOSTS`).
+- The old `notifications` and `accountSettings` collections were copied by the `notify-data` migration
+  and stay, untouched.
 
 ## Moderation
 

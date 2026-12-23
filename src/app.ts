@@ -3,6 +3,7 @@ import type { ClavixMachine } from "@softistx/alxia-clavix/machine";
 import { graphql } from "@softistx/alxia-graphql";
 import type { MediaBucket } from "@softistx/alxia-media";
 import type { Mailer } from "@softistx/mail";
+import type { PushOptions } from "@softistx/notify";
 import { janusAccess } from "./auth/access";
 import type { Auth } from "./auth/auth";
 import { serverDescriber, serverEmbedder } from "./config/ai";
@@ -12,7 +13,7 @@ import {
   clavixProfileOf,
   clavixViewer,
 } from "./config/clavix";
-import { clavixWebhookPlugin } from "./config/clavix-webhooks";
+import { serverClavixWebhooks, type Webhooks } from "./config/clavix-webhooks";
 import { mongo } from "./config/db";
 import { env } from "./config/env";
 import { serverGeocoder } from "./config/geocoder";
@@ -22,6 +23,7 @@ import {
   serverRedactor,
 } from "./config/id-documents";
 import { serverMedia } from "./config/media";
+import { notifyWorkers, serverNotify } from "./config/notify";
 import { serverPush } from "./config/push";
 import { redis } from "./config/redis";
 import { serverSms } from "./config/sms";
@@ -45,12 +47,13 @@ import {
 } from "./modules/config";
 import { ListingEmbeddings } from "./modules/listings";
 import { AuditLog, ReportEvidenceService } from "./modules/moderation";
+import type { Notifier } from "./modules/notifications";
 import { type ListingRanker, textRanker } from "./modules/search";
 import { retentionStarter } from "./modules/server-retention";
 import { cataloguesLoaded } from "./modules/translations";
 import type { Ocr } from "./ocr";
-import type { PushSender } from "./push";
 import type { ImageRedactor } from "./redactor";
+import { clavixIssuer } from "./shared/clavix-issuer";
 import type { Now } from "./shared/dates";
 import type { SmsSender } from "./sms";
 import { organisationDirectory } from "./tenancy";
@@ -69,12 +72,14 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   redactor?: ImageRedactor;
   vault?: IdVault;
   mailer?: Mailer;
-  push?: PushSender;
+  push?: PushOptions;
+  // The notify service; a spec gives its own, with its own dispatcher.
+  notify?: Notifier;
   catalogues?: () => boolean;
   now?: Now;
   onUnexpected?: ReportUnexpected;
   // Clavix's user webhooks; a spec gives its own secret and stores.
-  webhooks?: ReturnType<typeof clavixWebhookPlugin>;
+  webhooks?: Webhooks;
   // The machine client, issuer and fetch behind `GET /media/accounts/:accountId/picture`;
   // a spec gives its own.
   picture?: {
@@ -112,7 +117,6 @@ export function createApp(options: AppOptions = {}) {
   const redactor = options.redactor ?? serverRedactor();
   const vault = options.vault ?? serverIdVault();
   const { mailer, from } = mailerFromEnv(env, options.mailer);
-  const push = options.push ?? serverPush();
   const cataloguesReady = options.catalogues ?? cataloguesLoaded;
   const now = options.now ?? (() => new Date());
   const access = options.access ?? janusAccess(auth);
@@ -130,12 +134,28 @@ export function createApp(options: AppOptions = {}) {
     ...(options.translation ?? serverTranslation()),
     now,
   });
+  const issuer = clavixIssuer();
+  const notify =
+    options.notify ??
+    serverNotify({
+      mongo,
+      accounts: auth.accounts,
+      redis,
+      push: options.push ?? serverPush,
+      mailer,
+      from,
+      uiUrl: env.UI_URL,
+      issuer,
+      background: auth.background,
+      now,
+    });
   const deps = {
     mongo,
     auth,
     sms,
     mailer,
-    push,
+    notify,
+    issuer,
     mail: { from, uiUrl: env.UI_URL },
     identity,
     geocoder,
@@ -157,6 +177,7 @@ export function createApp(options: AppOptions = {}) {
   });
   let retention: ReturnType<NonNullable<typeof worker>> | undefined;
   let labels: ReturnType<typeof startLabelWorker>;
+  let deliveries: ReturnType<typeof notifyWorkers> | undefined;
   return createBase({
     ...(clavix && { clavix }),
     ...(options.resolveViewer && { resolveViewer: options.resolveViewer }),
@@ -167,7 +188,7 @@ export function createApp(options: AppOptions = {}) {
     proxySecret: options.proxySecret ?? env.PROXY_SECRET,
   })
     .plugin(probes(cataloguesReady, clavix?.ready))
-    .plugin(options.webhooks ?? clavixWebhookPlugin(auth, { identity }))
+    .plugin(options.webhooks ?? serverClavixWebhooks(auth, identity))
     .use("/graphql", noStoreMiddleware)
     .plugin((app) => graphql(app, graphqlOptions(deps, options.onUnexpected)))
     .plugin(
@@ -189,11 +210,13 @@ export function createApp(options: AppOptions = {}) {
     .onStart(() => {
       retention = worker?.();
       labels = startLabelWorker(mongo, translation);
+      if (redis && !options.notify) deliveries = notifyWorkers(redis, notify);
     })
     .onStop(async () => {
       await retention?.close();
       await translation.settled();
       await labels?.close();
+      await deliveries?.stop({ grace: "10s" });
       await mongo.close();
       await redis?.close();
     });

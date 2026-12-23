@@ -220,7 +220,7 @@ describe("the moderators' queue", () => {
       "REMOVED",
     );
     expect(
-      await mongo.db.notifications.count({ accountId: author.viewer.id }),
+      await mongo.db.notifyNotices.count({ sub: author.viewer.id }),
     ).toBeGreaterThan(0);
     const log = await kit.client(mod.token).query(AUDIT_QUERY);
     expect(log.data?.auditLog.edges.map((e) => e.node.action)).toContain(
@@ -248,7 +248,7 @@ describe("suspending and restoring an account", () => {
       codeOf(await file(author.token, "LISTING", listingId.replace(/.$/, "1"))),
     ).toBeDefined();
     expect(
-      await mongo.db.notifications.count({ accountId: author.viewer.id }),
+      await mongo.db.notifyNotices.count({ sub: author.viewer.id }),
     ).toBeGreaterThan(0);
 
     const twice = await kit.client(mod.token).query(SUSPEND_MUTATION, {

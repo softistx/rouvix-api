@@ -54,9 +54,9 @@ describe("create", () => {
     });
     await kit.auth.background.settled();
     expect(
-      await mongo.db.notifications.count({
-        accountId: finder.viewer.id,
-        kind: "CLAIM",
+      await mongo.db.notifyNotices.count({
+        sub: finder.viewer.id,
+        type: "CLAIM",
       }),
     ).toBe(1);
   });
@@ -217,9 +217,9 @@ describe("withdraw, decide and settle", () => {
     expect((await listingOf(listing._id.toHexString())).status).toBe("CLAIMED");
     await kit.auth.background.settled();
     expect(
-      await mongo.db.notifications.count({
-        accountId: claimant.viewer.id,
-        kind: "CLAIM",
+      await mongo.db.notifyNotices.count({
+        sub: claimant.viewer.id,
+        type: "CLAIM",
       }),
     ).toBe(1);
   });

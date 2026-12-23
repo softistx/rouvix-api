@@ -227,34 +227,10 @@ describe("env", () => {
       parsed({ OLLAMA_URL: "https://ollama.example.com" }),
     ).rejects.toThrow();
   });
-  test("the VAPID keys are all three or none, and refuse a malformed key", async () => {
-    const none = await parsed({
-      VAPID_PUBLIC_KEY: undefined,
-      VAPID_PRIVATE_KEY: undefined,
-      VAPID_SUBJECT: undefined,
-    });
-    expect(none.env.VAPID_PUBLIC_KEY).toBeUndefined();
-    const pub = "A".repeat(87);
-    const priv = "B".repeat(43);
-    await expect(
-      parsed({
-        VAPID_PUBLIC_KEY: pub,
-        VAPID_PRIVATE_KEY: undefined,
-        VAPID_SUBJECT: undefined,
-      }),
-    ).rejects.toThrow("VAPID_* is incomplete");
-    await expect(
-      parsed({
-        VAPID_PUBLIC_KEY: "short",
-        VAPID_PRIVATE_KEY: priv,
-        VAPID_SUBJECT: "mailto:ops@rouvix.example.com",
-      }),
-    ).rejects.toThrow();
-    const all = await parsed({
-      VAPID_PUBLIC_KEY: pub,
-      VAPID_PRIVATE_KEY: priv,
-      VAPID_SUBJECT: "mailto:ops@rouvix.example.com",
-    });
-    expect(all.env.VAPID_SUBJECT).toBe("mailto:ops@rouvix.example.com");
+  test("the VAPID key file is optional, an empty value unset", async () => {
+    const unset = await parsed({ PUSH_VAPID_FILE: "" });
+    expect(unset.env.PUSH_VAPID_FILE).toBeUndefined();
+    const set = await parsed({ PUSH_VAPID_FILE: "/run/secrets/push.json" });
+    expect(set.env.PUSH_VAPID_FILE).toBe("/run/secrets/push.json");
   });
 });

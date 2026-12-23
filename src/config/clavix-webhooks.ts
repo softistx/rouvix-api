@@ -14,6 +14,9 @@ import {
   AccountEventsService,
   type IdentityDirectory,
 } from "@/modules/accounts";
+import { ErasedNotifications } from "@/modules/notifications";
+import { clavixIssuer } from "@/shared/clavix-issuer";
+import { mongo } from "./db";
 import { redis } from "./redis";
 
 // Clavix's user webhooks (POST /webhooks/clavix, Standard Webhooks): the
@@ -23,7 +26,11 @@ import { redis } from "./redis";
 // and Clavix retries. Shared stores in Redis, in-process ones without it.
 export function clavixWebhookPlugin(
   auth: Pick<Auth, "accounts" | "permissions">,
-  options: { secret?: string; identity: Pick<IdentityDirectory, "forget"> },
+  options: {
+    secret?: string;
+    identity: Pick<IdentityDirectory, "forget">;
+    notifications: Pick<ErasedNotifications, "erase">;
+  },
 ) {
   const events = new AccountEventsService(auth);
   const shared = redis?.client;
@@ -47,7 +54,12 @@ export function clavixWebhookPlugin(
     on: {
       "user.disabled": ({ user, at }) => events.disable(user, at ?? new Date()),
       "user.enabled": ({ user }) => events.enable(user),
-      "user.deleted": ({ user }) => events.erase(user),
+      // The tombstone first, so nothing new is written for the sub; a failure
+      // after it is thrown and Clavix delivers again.
+      "user.deleted": async ({ user }) => {
+        await events.erase(user);
+        await options.notifications.erase(user);
+      },
       "user.profileUpdated": ({ user }) => forget(user),
       "user.avatarChanged": ({ user }) => forget(user),
       "user.avatarRemoved": ({ user }) => forget(user),
@@ -56,3 +68,15 @@ export function clavixWebhookPlugin(
   });
   return clavixWebhookRoute(webhooks);
 }
+
+export type Webhooks = ReturnType<typeof clavixWebhookPlugin>;
+
+// The webhooks as the server runs them, over its database.
+export const serverClavixWebhooks = (
+  auth: Parameters<typeof clavixWebhookPlugin>[0],
+  identity: Pick<IdentityDirectory, "forget">,
+) =>
+  clavixWebhookPlugin(auth, {
+    identity,
+    notifications: new ErasedNotifications(mongo.db, clavixIssuer()),
+  });

@@ -1,19 +1,26 @@
-import { describe, expect, test } from "bun:test";
-import { serverPush } from "./push";
+import { describe, expect, spyOn, test } from "bun:test";
+import { loadPush } from "./push";
 
-describe("serverPush", () => {
-  test("without VAPID keys push is off", () => {
-    expect(serverPush(undefined, false).available).toBe(false);
-    expect(serverPush(undefined, true).available).toBe(false);
+describe("loadPush", () => {
+  const load = async (file: string | undefined) => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const push = await loadPush(file);
+    const warnings = warn.mock.calls.map((call) => call.join(" "));
+    warn.mockRestore();
+    return { push, warnings };
+  };
+
+  test.each([
+    ["no variable", undefined],
+    ["the empty default mount", "/dev/null"],
+  ])("%s: push is off, silently", async (_, file) => {
+    expect(await load(file)).toEqual({ push: undefined, warnings: [] });
   });
 
-  test("with keys outside production the log adapter stands in", () => {
-    expect(serverPush("A".repeat(87), false).available).toBe(true);
-  });
-
-  test("with keys in production it refuses to start: there is no adapter yet", () => {
-    expect(() => serverPush("A".repeat(87), true)).toThrow(
-      "no Web Push adapter",
-    );
+  test("a path with nothing there: push is off and it says so", async () => {
+    const { push, warnings } = await load("/nonexistent/push-vapid.json");
+    expect(push).toBeUndefined();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("PUSH_VAPID_FILE");
   });
 });

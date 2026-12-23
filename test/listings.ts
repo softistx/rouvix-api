@@ -1,6 +1,7 @@
 import type { MediaBucket } from "@softistx/alxia-media";
 import { viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
+import { serverNotify } from "@/config/notify";
 import type { Embedder } from "@/embedder";
 import { services } from "@/modules";
 import { CountriesService, labelTranslation } from "@/modules/config";
@@ -12,6 +13,7 @@ import {
 import { AuditLog } from "@/modules/moderation";
 import { textRanker } from "@/modules/search";
 import type { ImageRedactor } from "@/redactor";
+import { clavixIssuer } from "@/shared/clavix-issuer";
 import type { AuthApp } from "~/auth";
 import { fakeE164, signedIn, uploadPhoto } from "~/fixtures";
 import { jpegOf } from "~/images";
@@ -21,7 +23,12 @@ import { jpegOf } from "~/images";
 export async function listingsAs(
   kit: AuthApp,
   n = 1,
-  options: { claudeDailyCap?: number; embedder?: Embedder } = {},
+  options: {
+    claudeDailyCap?: number;
+    embedder?: Embedder;
+    // Where the links of a mail start; mail goes out only where it is https.
+    uiUrl?: string;
+  } = {},
 ) {
   const person = await signedIn(kit, { phone: fakeE164(n) });
   const viewer = viewerOf(person.account);
@@ -31,7 +38,18 @@ export async function listingsAs(
     now: () => new Date(kit.clock.now()),
     sms: kit.sms,
     mailer: kit.mailer,
-    push: kit.push,
+    notify: serverNotify({
+      mongo,
+      accounts: kit.auth.accounts,
+      push: kit.push,
+      mailer: kit.mailer,
+      from: "no-reply@rouvix.test",
+      uiUrl: options.uiUrl ?? "http://localhost:5173",
+      issuer: clavixIssuer(),
+      background: kit.auth.background,
+      now: () => new Date(kit.clock.now()),
+    }),
+    issuer: clavixIssuer(),
     identity: kit.identity,
     mail: { from: "no-reply@rouvix.test", uiUrl: "http://localhost:5173" },
     geocoder: kit.geocoder,

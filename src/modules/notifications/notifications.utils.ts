@@ -1,50 +1,62 @@
-import type { ReadDocumentOf } from "@softistx/mongo";
-import { escapeHtml } from "@/shared/html";
-import type { NotificationKind, notifications } from "./models";
-import {
-  type NotificationSettings,
-  SETTING_NAMES,
-} from "./notifications.rules";
-import { footerOf, noticeWords } from "./notifications.texts";
+import type { Notice } from "@softistx/notify";
+import type { Language } from "./notifications.texts";
 
-// The fields of an `updateSettings` input that were given (null is absent).
-export function givenSettings(
-  input: {
-    [K in keyof NotificationSettings]?: boolean | null | undefined;
-  },
-): Partial<NotificationSettings> {
-  const given: Partial<NotificationSettings> = {};
-  for (const name of SETTING_NAMES) {
-    const value = input[name];
-    if (value !== null && value !== undefined) given[name] = value;
+// A value of a notice's `data` read as a string; one that is not is the empty
+// one, so a render never throws.
+export const textOf = (data: Notice["data"], key: string) => {
+  const value = data[key];
+  return typeof value === "string" ? value : "";
+};
+
+// The notice's language: the recipient's, French unless it is English.
+export const languageOf = (locale: string): Language =>
+  locale.toLowerCase().startsWith("en") ? "en" : "fr";
+
+// The notify service names a person by (iss, sub): Clavix's issuer and the
+// account's id. Never an argument of a request.
+export const recipientOf = (issuer: string, accountId: string) => ({
+  iss: issuer,
+  sub: accountId,
+});
+
+const TO_CHANNEL = { IN_APP: "inApp", PUSH: "push", MAIL: "mail" } as const;
+const FROM_CHANNEL = { inApp: "IN_APP", push: "PUSH", mail: "MAIL" } as const;
+
+type Choices = Record<
+  string,
+  Partial<Record<"inApp" | "push" | "mail", boolean | null>>
+>;
+
+// The input's rows as the service's nested choices (null clears one).
+export function choicesOf(
+  rows: readonly {
+    type: string;
+    channel: keyof typeof TO_CHANNEL;
+    enabled?: boolean | null | undefined;
+  }[],
+): Choices {
+  const value: Choices = {};
+  for (const row of rows) {
+    const own = value[row.type] ?? {};
+    own[TO_CHANNEL[row.channel]] = row.enabled ?? null;
+    value[row.type] = own;
   }
-  return given;
+  return value;
 }
 
-// The e-mail copy of a notice: subject, text and html, the link a path of the UI.
-export function mailOf(options: {
-  kind: NotificationKind;
-  language: "fr" | "en";
-  preview: string | null;
-  uiUrl: string;
-  path: string;
-}) {
-  const { title, body } = noticeWords(
-    options.kind,
-    options.language,
-    options.preview,
+// The effective choices as the schema's rows, one per type and channel.
+export function preferenceRows(
+  value: Readonly<
+    Record<string, Readonly<Record<"inApp" | "push" | "mail", boolean>>>
+  >,
+) {
+  return Object.entries(value).flatMap(([type, channels]) =>
+    (Object.entries(channels) as ["inApp" | "push" | "mail", boolean][]).map(
+      ([channel, enabled]) => ({
+        type,
+        channel: FROM_CHANNEL[channel],
+        enabled,
+      }),
+    ),
   );
-  const footer = footerOf(options.language);
-  const link = `${options.uiUrl}${options.path}`;
-  const settings = `${options.uiUrl}/settings?section=notifications`;
-  return {
-    subject: `${title} · ${body}`,
-    text: `${body}\n\n${link}\n\n${footer.text}\n${footer.settings}: ${settings}`,
-    html: `<p>${escapeHtml(body)}</p><p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p><p><small>${escapeHtml(footer.text)} <a href="${escapeHtml(settings)}">${escapeHtml(footer.settings)}</a></small></p>`,
-  };
 }
-
-// A notice as the collection holds it, and the settings as `Viewer.settings`
-// and `updateSettings` answer them (the language is janus's).
-export type NotificationDocument = ReadDocumentOf<typeof notifications>;
-export type SettingsView = NotificationSettings & { locale: "fr" | "en" };

@@ -24,10 +24,8 @@ delete Bun.env["TRANSLATION_ENABLED"];
 delete Bun.env["TRANSLATION_ANTHROPIC_API_KEY_FILE"];
 delete Bun.env["TRANSLATION_MONTHLY_TOKEN_CAP"];
 delete Bun.env["OLLAMA_URL"];
-// Nor Web Push keys: the push specs inject `fakePush`.
-delete Bun.env["VAPID_PUBLIC_KEY"];
-delete Bun.env["VAPID_PRIVATE_KEY"];
-delete Bun.env["VAPID_SUBJECT"];
+// Nor Web Push keys: the push specs inject a fake sender.
+delete Bun.env["PUSH_VAPID_FILE"];
 Bun.env["SMS_PROVIDER"] = "log";
 // Clavix: the resource server's settings (specs build theirs against a local
 // issuer, test/clavix.ts) and no secret file.

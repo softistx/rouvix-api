@@ -1,11 +1,18 @@
+export {
+  catalogue,
+  NOTIFICATION_KINDS,
+  type NotificationKind,
+  type Notifier,
+} from "./notifications.catalogue";
 export { codes } from "./notifications.errors";
-export type { NotificationDocument, SettingsView } from "./notifications.utils";
+export { accountRecipients } from "./notifications.recipients";
+export { renderNotice } from "./notifications.render";
+export { recipientOf } from "./notifications.utils";
 export { notificationResolvers as notifications } from "./resolvers";
 export {
-  NoticesService,
+  ErasedNotifications,
   type NotifyDeps,
   type NotifyEvent,
   NotifyService,
-  PushSubscriptions,
-  SettingsService,
+  OwnNotifications,
 } from "./services";

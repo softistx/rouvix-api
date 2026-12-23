@@ -127,6 +127,28 @@ describe("POST /webhooks/clavix", () => {
     );
   });
 
+  test("user.deleted erases the notifications, and a failure is retried", async () => {
+    let failures = 1;
+    const erased: string[] = [];
+    kit = authApp({
+      notifications: {
+        erase: async (sub) => {
+          // The tombstone is already there: nothing new is written meanwhile.
+          expect(await kit.auth.accounts.isErased(sub)).toBe(true);
+          if (failures-- > 0) throw new Error("database away");
+          erased.push(sub);
+        },
+      },
+    });
+    const { account } = await signedIn(kit);
+    const body = event("user.deleted", account.id);
+    const id = "msg_retried";
+
+    expect((await deliver(body, { id })).status).toBe(500);
+    expect((await deliver(body, { id })).status).toBe(200);
+    expect(erased).toEqual([account.id]);
+  });
+
   test("a sub the app does not hold is answered 200 and changes nothing", async () => {
     const { account } = await signedIn(kit);
     const unknown = crypto.randomUUID();
