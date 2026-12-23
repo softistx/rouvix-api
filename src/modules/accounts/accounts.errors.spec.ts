@@ -4,7 +4,6 @@ import {
   emailNotVerified,
   invalidPhone,
   phoneRequired,
-  suspended,
   unknownCountry,
 } from "./accounts.errors";
 
@@ -28,12 +27,6 @@ describe("codes", () => {
 });
 
 describe("refusals", () => {
-  test("a suspended account is 403", () => {
-    const error = suspended();
-    expect(error.extensions["code"]).toBe("accounts.errors.suspended");
-    expect(error.extensions["http"]).toMatchObject({ status: 403 });
-  });
-
   test("an unknown country is 400 on `phone`, naming the prefix only", () => {
     const error = unknownCountry("+999600000001");
     expect(error.extensions["code"]).toBe("accounts.errors.unknown-country");

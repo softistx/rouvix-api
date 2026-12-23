@@ -12,6 +12,9 @@ import {
 import { redisDpopReplayStore } from "@softistx/alxia-redis";
 import { type Viewer, viewerOf } from "@/auth/access";
 import type { Auth } from "@/auth/auth";
+import { openAccount, reconcileClaims, refreshAccount } from "./clavix-account";
+import { assertMachineClient } from "./clavix-boot";
+import { refreshClock } from "./clavix-refresh";
 import { redis } from "./redis";
 
 // The Clavix resource server: /graphql and /media read their viewer from a
@@ -83,9 +86,6 @@ export function clavixProfileOf(
   };
 }
 
-// A known `sub`'s profile is read again at most once per minute.
-export const PROFILE_REFRESH_MS = 60_000;
-
 // The principal's account as the API's viewer. The row of an unknown `sub` is
 // made from the profile Clavix holds (`profileOf`), or from the token's claims
 // when it carries an `email`; a user Clavix does not know, or one with no
@@ -96,98 +96,33 @@ export function clavixViewerOf(
   auth: Pick<Auth, "accounts">,
   ports: { profileOf: ProfileOf; now: () => number },
 ) {
-  const refreshed = new Map<string, number>();
-  const refreshDue = (sub: string) => {
-    const now = ports.now();
-    const last = refreshed.get(sub);
-    if (last !== undefined && now - last < PROFILE_REFRESH_MS) return false;
-    if (refreshed.size > 1000) {
-      for (const [key, at] of refreshed) {
-        if (now - at >= PROFILE_REFRESH_MS) refreshed.delete(key);
-      }
-    }
-    refreshed.set(sub, now);
-    return true;
-  };
+  const clock = refreshClock(ports.now);
   return async (principal: ClavixPrincipal): Promise<Viewer | null> => {
     const sub = principal.subject;
     const email = claimOf(principal, "email");
     const known = await auth.accounts.find(sub);
-    const locale = claimOf(principal, "locale")?.startsWith("en") ? "en" : "fr";
-    const claimed = principal.claims["email_verified"];
-    let account: NonNullable<typeof known>;
-    if (known === null) {
-      if (await auth.accounts.isErased(sub)) return null;
-      const profile =
-        email === undefined ? await ports.profileOf(sub) : undefined;
-      if (profile === null) return null;
-      const address = email ?? profile?.email;
-      if (address === undefined || address.trim() === "") return null;
-      refreshed.set(sub, ports.now());
-      account = await auth.accounts.upsertFromClaims(sub, {
-        email: address,
-        locale,
-      });
-      // `user.deleted` may have run since the check above: its tombstone is
-      // written before its delete, so a row this upsert made back is seen here.
-      if (await auth.accounts.isErased(sub)) {
-        await auth.accounts.delete(sub);
-        return null;
-      }
-      if (
-        profile !== undefined &&
-        account.emailVerified !== profile.emailVerified
-      ) {
-        account =
-          (await auth.accounts.update(account, {
-            emailVerified: profile.emailVerified,
-          })) ?? account;
-      }
-    } else {
-      account = known;
-      if (email === undefined && refreshDue(sub)) {
-        try {
-          const profile = await ports.profileOf(sub);
-          const address = profile?.email.trim().toLowerCase();
-          if (
-            profile !== null &&
-            address !== undefined &&
-            address !== "" &&
-            (address !== account.email ||
-              profile.emailVerified !== account.emailVerified)
-          ) {
-            account =
-              (await auth.accounts.update(account, {
-                email: address,
-                emailVerified: profile.emailVerified,
-              })) ?? account;
-          }
-        } catch (error) {
-          console.error("clavix profile refresh failed", error);
-        }
-      }
+    let row = known;
+    if (row === null) {
+      const locale = claimOf(principal, "locale")?.startsWith("en")
+        ? "en"
+        : "fr";
+      row = await openAccount(
+        auth.accounts,
+        { sub, email, locale },
+        { profileOf: ports.profileOf, opened: () => clock.mark(sub) },
+      );
+      if (row === null) return null;
+    } else if (email === undefined && clock.due(sub)) {
+      row = await refreshAccount(auth.accounts, row, sub, ports.profileOf);
     }
-    // A claim, when the token carries one, beats the stored address and proof;
-    // a changed address never reads as verified under the old one. An absent
-    // claim leaves the stored proof alone, unless the address moved.
-    const moved =
-      email !== undefined && email.trim().toLowerCase() !== account.email;
-    const verified =
-      typeof claimed === "boolean"
-        ? claimed
-        : moved
-          ? false
-          : account.emailVerified;
-    if (moved || account.emailVerified !== verified) {
-      account =
-        (await auth.accounts.update(account, {
-          emailVerified: verified,
-          ...(moved && { email: email.trim().toLowerCase() }),
-        })) ?? account;
-    }
+    const { account, emailVerified } = await reconcileClaims(
+      auth.accounts,
+      row,
+      { email, verified: principal.claims["email_verified"] },
+    );
     const { exp } = principal.claims;
     return viewerOf(account, {
-      emailVerified: verified,
+      emailVerified,
       expiresAt: typeof exp === "number" ? new Date(exp * 1000) : new Date(),
     });
   };
@@ -198,6 +133,7 @@ export function clavixViewer(
   profileOf: ProfileOf,
 ) {
   const settings = clavixEnv({ resource: true });
+  assertMachineClient(settings);
   return clavixResource<Viewer>({
     issuer: settings.issuer,
     audience: settings.audience,

@@ -88,8 +88,6 @@ export const invalidInput = (
   options: GraphQLErrorOptions = {},
 ): GraphQLError => invalidInputError(issues, { ...options, translate });
 
-export const forbidden = () => fail("auth.errors.forbidden", { status: 403 });
-
 // A refusal (its own code, status and params) about input fields, which it
 // also lists as `extensions.fields`: a conflict (409) that a form shows beside
 // the fields at fault (@softistx/graphql-validation's `fieldsError`).
