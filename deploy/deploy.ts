@@ -73,7 +73,7 @@ const token =
 const step = (name: string, detail = "") =>
   console.log(`  ${name.padEnd(9)} ${detail}`);
 
-step("build", "api (cached layers make a rerun cheap)");
+step("build", "api, ocr, backup (cached layers make a rerun cheap)");
 await compose("build")
   .env({ ...process.env, NPM_SOFTISTX_READ_TOKEN: token })
   .cwd(root);

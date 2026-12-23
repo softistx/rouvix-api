@@ -1,0 +1,47 @@
+#!/bin/sh
+# Sourced by the backup scripts, the s3-init one-shot and restore.ts's script.
+#
+# mc reads an alias from MC_HOST_<alias>, so the keys never reach a command line,
+# where ps and /proc would show them. Keys are percent-encoded for the URL.
+
+urlenc() {
+  _ue_s="$1"
+  _ue_out=
+  while [ -n "$_ue_s" ]; do
+    _ue_rest="${_ue_s#?}"
+    _ue_c="${_ue_s%"$_ue_rest"}"
+    case "$_ue_c" in
+      [A-Za-z0-9._~-]) _ue_out="$_ue_out$_ue_c" ;;
+      *) _ue_out="$_ue_out$(printf '%%%02X' "'$_ue_c")" ;;
+    esac
+    _ue_s="$_ue_rest"
+  done
+  printf '%s' "$_ue_out"
+}
+
+# mc_host <endpoint> <access key> <secret key>: prints the MC_HOST value.
+mc_host() {
+  printf '%s://%s:%s@%s' "${1%%://*}" "$(urlenc "$2")" "$(urlenc "$3")" "${1#*://}"
+}
+
+# The live media bucket, read only (alias `local`), and the backup target (alias
+# `target`).
+mc_aliases() {
+  MC_HOST_local="$(mc_host "$S3_ENDPOINT" "$S3_ACCESS_KEY" "$S3_SECRET_KEY")"
+  MC_HOST_target="$(mc_host "$BACKUP_S3_ENDPOINT" "$BACKUP_S3_ACCESS_KEY" "$BACKUP_S3_SECRET_KEY")"
+  export MC_HOST_local MC_HOST_target
+}
+
+# list_keys <alias/bucket[/prefix]>: every object's key below it, sorted. Fails
+# when the listing fails, so an unreachable bucket is never read as empty. The
+# bucket is listed whole: `mc find` also fails on a prefix that holds nothing.
+list_keys() {
+  _lk_alias="${1%%/*}"
+  _lk_rest="${1#*/}"
+  _lk_all="$(mc find "$_lk_alias/${_lk_rest%%/*}")" || return 1
+  printf '%s\n' "$_lk_all" | while IFS= read -r _lk_path; do
+    case "$_lk_path" in
+      "$1"/?*) printf '%s\n' "${_lk_path#"$1"/}" ;;
+    esac
+  done | LC_ALL=C sort
+}

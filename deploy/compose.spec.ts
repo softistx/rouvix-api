@@ -97,6 +97,11 @@ describe("the deploy compose file", () => {
       "S3_ACCESS_KEY",
       "S3_SECRET_KEY",
       "ID_FIELDS_KEY",
+      "MONGO_BACKUP_PASSWORD",
+      "BACKUP_MEDIA_ACCESS_KEY",
+      "BACKUP_MEDIA_SECRET_KEY",
+      "BACKUP_S3_ACCESS_KEY",
+      "BACKUP_S3_SECRET_KEY",
     ]) {
       expect(text).toContain(`\${${name}:?}`);
     }
@@ -156,6 +161,38 @@ describe("the deploy compose file", () => {
       expect(value.length < 60 || value.includes("CHANGE_ME")).toBe(true);
     }
     expect(text).not.toMatch(/\+237\s*6\s*\d/);
+  });
+});
+
+describe("the deploy compose file, backup", () => {
+  test("the backup reads the database and the media with read-only credentials", async () => {
+    const services = Object.fromEntries(await load(files.deploy));
+    const env = services["backup"]?.environment ?? {};
+    expect(env["MONGO_URI"]).toContain("MONGO_BACKUP_PASSWORD");
+    expect(env["S3_ACCESS_KEY"]).toBe("${BACKUP_MEDIA_ACCESS_KEY:?}");
+    expect(env["S3_SECRET_KEY"]).toBe("${BACKUP_MEDIA_SECRET_KEY:?}");
+    expect(services["backup"]?.networks).toEqual(["internal"]);
+    const text = await Bun.file(files.deploy).text();
+    expect(text).toContain(
+      '[{ role: "read", db: process.env.MONGO_DATABASE }]',
+    );
+    expect(text).toContain(
+      'identity rouvix-backup-media "$$BACKUP_MEDIA_ACCESS_KEY" "$$BACKUP_MEDIA_SECRET_KEY" "$$BUCKET" Read List\n',
+    );
+  });
+
+  test("the API's S3 key is limited to the media bucket, so it cannot reach the backup", async () => {
+    const text = await Bun.file(files.deploy).text();
+    expect(text).toContain(
+      'identity rouvix "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" "$$BUCKET" Admin Read Write List Tagging\n',
+    );
+  });
+
+  test("the retention is 14 days unless set", async () => {
+    const services = Object.fromEntries(await load(files.deploy));
+    expect(services["backup"]?.environment?.["BACKUP_RETENTION_DAYS"]).toBe(
+      "${BACKUP_RETENTION_DAYS:-14}",
+    );
   });
 });
 

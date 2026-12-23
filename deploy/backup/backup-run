@@ -1,0 +1,56 @@
+#!/bin/sh
+# One backup: a gzip mongodump of the database (the one MONGO_URI names), copied
+# to the target bucket, then a mirror of the media bucket into it, then the
+# retention (backup-prune).
+#
+# - No --oplog: each collection is read as it stands when the dump reaches it, so
+#   writes made during the dump may be half there (docs/operations.md).
+# - The media key only reads the live bucket. This script creates no bucket.
+# - mc reads MC_HOST_* (backup-lib), mongodump a 0600 config file.
+# - The dump is written to <name>.part and renamed only when mongodump succeeds.
+# - $dir/last-success (read by the healthcheck) is written once everything worked.
+# - SIGTERM / SIGINT stop the running command and exit 143 through the cleanup.
+set -eu
+here="$(dirname "$0")"
+[ -f "$here/backup-lib" ] || here=/usr/local/bin
+. "$here/backup-lib"
+
+dir="${BACKUP_DIR:-/backups}"
+: "${MONGO_URI:?}" "${S3_ENDPOINT:?}" "${S3_ACCESS_KEY:?}" "${S3_SECRET_KEY:?}" "${S3_BUCKET:?}"
+: "${BACKUP_S3_ENDPOINT:?}" "${BACKUP_S3_BUCKET:?}" "${BACKUP_S3_ACCESS_KEY:?}" "${BACKUP_S3_SECRET_KEY:?}"
+ts="$(date -u +%Y%m%dT%H%M%SZ)"
+file="mongo-$ts.archive.gz"
+dest="target/$BACKUP_S3_BUCKET"
+conf=
+pruned=
+
+cleanup() {
+  status=$?
+  rm -f "${dir:?}/${file:?}.part"
+  [ -z "$conf" ] || rm -f "${conf:?}"
+  # The retention applies even when the backup failed.
+  [ -n "$pruned" ] || "$here/backup-prune" || true
+  [ "$status" -eq 0 ] || echo "backup: FAILED (exit $status)" >&2
+}
+trap cleanup EXIT
+child=
+trap 'if [ -n "${child:-}" ]; then kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; fi; exit 143' TERM INT
+
+# In the background and waited on, so a signal is handled at once.
+run() { "$@" & child=$!; rc=0; wait "$child" || rc=$?; child=; return $rc; }
+
+mc_aliases
+
+echo "backup: dumping to $dir/$file"
+conf="$(mktemp "${TMPBASE:-/tmp}/backup.XXXXXX")"
+printf "uri: '%s'\n" "$MONGO_URI" > "$conf"
+run mongodump --config="$conf" --gzip --archive="$dir/$file.part" --quiet
+mv "$dir/$file.part" "$dir/$file"
+run mc cp --quiet "$dir/$file" "$dest/mongo/$file"
+echo "backup: mirroring media"
+run mc mirror --quiet --overwrite "local/$S3_BUCKET" "$dest/media"
+pruned=1
+run "$here/backup-prune"
+date -u +%s > "$dir/last-success"
+
+echo "backup: done $file"
