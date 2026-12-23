@@ -64,7 +64,7 @@ describe("what a visitor reaches from the search", () => {
     ]);
   });
 
-  test("the map reaches points and circles, with no listing text, author or exact radius field", () => {
+  test("the map reaches points and circles, with the public title and day, no other listing text, author or storage field", () => {
     expect([...reachable("mapListings").keys()].sort()).toEqual([
       "BoundingBox",
       "GeoPoint",
@@ -81,16 +81,20 @@ describe("what a visitor reaches from the search", () => {
     ]);
     expect(fieldsOf("MapMarker")).toEqual([
       "categoryKey",
+      "date",
       "documentType",
       "id",
       "point",
+      "title",
     ]);
     expect(fieldsOf("MapCircle")).toEqual([
       "categoryKey",
       "center",
+      "date",
       "documentType",
       "id",
       "radiusM",
+      "title",
     ]);
     expect(fieldsOf("MapCluster")).toEqual(["bounds", "count", "point"]);
   });

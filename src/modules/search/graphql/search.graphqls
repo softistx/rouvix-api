@@ -100,6 +100,12 @@ type MapMarker {
   id: ID!
   categoryKey: String!
   documentType: String
+  """
+  The public title, null for an ID document, as `PublicListing.title`.
+  """
+  title: String
+  "The day lost or found."
+  date: Date!
   point: GeoPoint!
 }
 
@@ -118,6 +124,12 @@ type MapCircle {
   id: ID!
   categoryKey: String!
   documentType: String
+  """
+  The public title, null for an ID document, as `PublicListing.title`.
+  """
+  title: String
+  "The day lost or found."
+  date: Date!
   center: GeoPoint!
   radiusM: Int!
 }

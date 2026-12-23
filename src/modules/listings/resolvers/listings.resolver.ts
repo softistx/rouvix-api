@@ -3,7 +3,7 @@ import type { Resolvers } from "@/generated/graphql/resolvers";
 import { fromGeoJson } from "@/modules/config";
 import { throttleVisitor } from "@/throttle";
 import { listingIdOf } from "../listings.errors";
-import { dateString, publicPoint } from "../listings.utils";
+import { dateString, publicPoint, publicTitle } from "../listings.utils";
 import { publicPhotoKeys } from "../rules";
 import { declarer, editorOf } from "./support";
 
@@ -65,7 +65,7 @@ export const listingResolvers: Resolvers = {
   PublicListing: {
     id: (listing) => listing._id.toHexString(),
     date: (listing) => dateString(listing.date),
-    title: (listing) => (listing.documentType === null ? listing.title : null),
+    title: publicTitle,
     description: (listing) =>
       listing.documentType === null ? listing.description : null,
     attributes: (listing) =>

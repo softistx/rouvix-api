@@ -1054,10 +1054,14 @@ A lost listing's loss area: its centre is blurred, never the exact point.
 type MapCircle {
   categoryKey: String!
   center: GeoPoint!
+  """The day lost or found."""
+  date: Date!
   documentType: String
   """Read it with `listing(id:)`."""
   id: ID!
   radiusM: Int!
+  """The public title, null for an ID document, as `PublicListing.title`."""
+  title: String
 }
 
 """Several found listings close together at this zoom."""
@@ -1072,10 +1076,14 @@ type MapCluster {
 """A found listing on the map, at its blurred point."""
 type MapMarker {
   categoryKey: String!
+  """The day lost or found."""
+  date: Date!
   documentType: String
   """Read it with `listing(id:)`."""
   id: ID!
   point: GeoPoint!
+  """The public title, null for an ID document, as `PublicListing.title`."""
+  title: String
 }
 
 """

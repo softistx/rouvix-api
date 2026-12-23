@@ -31,9 +31,9 @@ const SEARCH = `query ($filter: ListingFilter) {
 const MAP = `query ($bbox: BoundingBoxInput!, $filter: ListingFilter) {
   mapListings(bbox: $bbox, filter: $filter, zoom: 22) {
     truncated
-    markers { id categoryKey documentType point { latitude longitude } }
+    markers { id categoryKey documentType title date point { latitude longitude } }
     clusters { count point { latitude longitude } bounds { south west north east } }
-    circles { id categoryKey documentType radiusM center { latitude longitude } }
+    circles { id categoryKey documentType title date radiusM center { latitude longitude } }
   }
 }`;
 const bbox = { south: 3.5, west: 9, north: 4.5, east: 12 };

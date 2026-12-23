@@ -1,5 +1,6 @@
 import type { AppMongo } from "@/config/db";
 import { fromGeoJson } from "@/modules/config";
+import { dateString, publicTitle } from "@/modules/listings";
 import type { Now } from "@/shared/dates";
 import { invalidInput } from "@/shared/errors";
 import {
@@ -24,6 +25,8 @@ interface MapDoc {
   _id: { toHexString(): string };
   categoryKey: string;
   documentType: string | null;
+  title: string;
+  date: Date;
   geo: { coordinates: [number, number] };
   place?: { radiusM: number | null };
 }
@@ -47,18 +50,7 @@ export class MapService {
     ]);
     const grouped = clusterPoints(found.docs.map(pointOf), zoom ?? zoomOf(box));
     return {
-      markers: grouped.flatMap((g) =>
-        "marker" in g
-          ? [
-              {
-                id: g.marker.id,
-                categoryKey: g.marker.categoryKey,
-                documentType: g.marker.documentType,
-                point: g.marker.point,
-              },
-            ]
-          : [],
-      ),
+      markers: grouped.flatMap((g) => ("marker" in g ? [g.marker] : [])),
       clusters: grouped.flatMap((g) => ("cluster" in g ? [g.cluster] : [])),
       circles: lost.docs,
       truncated: found.truncated || lost.truncated,
@@ -70,7 +62,15 @@ export class MapService {
     const docs = await this.mongo.db.listings.raw
       .find(
         { ...base, ...inBox(box), kind: "FOUND" },
-        { projection: { categoryKey: 1, documentType: 1, geo: 1 } },
+        {
+          projection: {
+            categoryKey: 1,
+            documentType: 1,
+            title: 1,
+            date: 1,
+            geo: 1,
+          },
+        },
       )
       .sort({ date: -1, _id: -1 })
       .limit(MAP_SCAN + 1)
@@ -90,6 +90,8 @@ export class MapService {
           projection: {
             categoryKey: 1,
             documentType: 1,
+            title: 1,
+            date: 1,
             geo: 1,
             "place.radiusM": 1,
           },
@@ -107,6 +109,8 @@ export class MapService {
               id: doc._id.toHexString(),
               categoryKey: doc.categoryKey,
               documentType: doc.documentType,
+              title: publicTitle(doc),
+              date: dateString(doc.date),
               center,
               radiusM,
             },
