@@ -18,6 +18,10 @@ export const searchResolvers: Resolvers = {
       await throttleVisitor(ctx);
       return ctx.services.map.map(bbox, filter ?? {}, zoom);
     },
+    listingTowns: async (_, { text, countryCode, first }, ctx) => {
+      await throttleVisitor(ctx);
+      return ctx.services.search.towns({ text, countryCode }, first);
+    },
   },
   PublicListingConnection: {
     counts: (page, _, ctx) => ctx.services.search.counts(page.filter),

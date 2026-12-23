@@ -14,6 +14,8 @@ import {
   matchOf,
   NEAR_SCAN,
   type SearchFilter,
+  type TownsFilter,
+  townsPipeline,
   wordScore,
 } from "../search.utils";
 
@@ -190,6 +192,16 @@ export class SearchService {
         .map((doc) => ({ id: doc._id, distanceM: distanceOf(doc.geo) })),
       more: dated.length > room && offset + room < MAX_DEPTH,
     };
+  }
+
+  // The towns that have open listings, each with the count a search filtered
+  // on it finds.
+  towns(filter: TownsFilter, first: number) {
+    return this.mongo.db.listings.raw
+      .aggregate<{ name: string; count: number }>(
+        townsPipeline(filter, this.deps.now(), first),
+      )
+      .toArray();
   }
 
   // The documents of `ids`, in that order (one closed, removed or expired since the first read is dropped).

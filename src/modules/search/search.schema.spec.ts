@@ -9,7 +9,7 @@ import {
 import { schema } from "@/http/schema";
 
 // The leak spec of search (spec §8, AGENTS.md "Masked by default"): what a
-// visitor can reach from `searchListings` and `mapListings`, and what a filter
+// visitor can reach from `searchListings`, `mapListings` and `listingTowns`, and what a filter
 // may name, is fixed here, so a field added to either fails until reviewed.
 
 const reachable = (operation: string) => {
@@ -99,6 +99,11 @@ describe("what a visitor reaches from the search", () => {
     expect(fieldsOf("MapCluster")).toEqual(["bounds", "count", "point"]);
   });
 
+  test("the towns reach a name and a count, never a coordinate", () => {
+    expect([...reachable("listingTowns").keys()]).toEqual(["ListingTown"]);
+    expect(fieldsOf("ListingTown")).toEqual(["count", "name"]);
+  });
+
   test("a filter names only what the masked view shows", () => {
     expect(fieldsOf("ListingFilter")).toEqual([
       "categoryKey",
@@ -130,9 +135,11 @@ describe("what a visitor reaches from the search", () => {
   test("the operations are public: they take no session argument and are on Query only", () => {
     const query = Object.keys(schema.getQueryType()?.getFields() ?? {});
     expect(query).toEqual(
-      expect.arrayContaining(["searchListings", "mapListings"]),
+      expect.arrayContaining(["searchListings", "mapListings", "listingTowns"]),
     );
     const mutation = Object.keys(schema.getMutationType()?.getFields() ?? {});
-    expect(mutation.filter((name) => /search|map/i.test(name))).toEqual([]);
+    expect(mutation.filter((name) => /search|map|town/i.test(name))).toEqual(
+      [],
+    );
   });
 });

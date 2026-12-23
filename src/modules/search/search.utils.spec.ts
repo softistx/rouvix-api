@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { searchFilter } from "@softistx/mongo/search";
-import { decodeCursor, encodeCursor, matchOf, wordScore } from "./search.utils";
+import {
+  decodeCursor,
+  encodeCursor,
+  matchOf,
+  townsPipeline,
+  wordScore,
+} from "./search.utils";
 
 const now = new Date("2026-11-27T10:00:00.000Z");
 
@@ -103,5 +109,28 @@ describe("wordScore", () => {
       ]),
     ).toBe(12);
     expect(wordScore("", words)).toBe(0);
+  });
+});
+
+describe("townsPipeline", () => {
+  test("the search's own match, towns only, narrowed and capped as asked", () => {
+    const [plain] = townsPipeline({}, now, 20);
+    expect(plain).toEqual({
+      $match: { ...matchOf({}, now), cityKey: { $ne: null } },
+    });
+    const pipeline = townsPipeline(
+      { text: "ba ss", countryCode: "CM" },
+      now,
+      5,
+    );
+    expect(pipeline[0]).toEqual({
+      $match: {
+        ...matchOf({}, now),
+        cityKey: { $ne: null },
+        countryCode: "CM",
+        $and: [searchFilter("ba ss", { field: "cityKey", mode: "raw" })],
+      },
+    });
+    expect(pipeline).toContainEqual({ $limit: 5 });
   });
 });
