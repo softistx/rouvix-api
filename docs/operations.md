@@ -2,8 +2,9 @@
 
 ## The stack
 
-`deploy/docker-compose.yaml` runs nine containers on the VPS: `mongo` (a one-node replica set,
-auth on), `mongo-init` (creates the two users), `redis`, `s3` (the private bucket's gateway),
+`deploy/docker-compose.yaml` runs eleven containers on the VPS: `mongo` (a one-node replica set,
+auth on), `mongo-init` (creates the three users), `redis`, `s3` (the private bucket's gateway), `s3-init` (the buckets), `backup` (the
+daily backup),
 `ocr` (the Tesseract sidecar, built from `docker/ocr`), `ollama-embed` (the embedder) with its
 one-shot `ollama-embed-pull`, `api-migrate` (db:sync then db:migrate) and `api`. Every service, one-shots included, has
 `deploy.resources.limits`; the healthchecks are a TCP or HTTP check in the image's own tools
@@ -20,6 +21,52 @@ bun deploy/deploy.ts                       # build, migrate, up, prune the old i
 `bun deploy/deploy.ts` is idempotent: a rerun with nothing changed rebuilds from cache, migrates
 nothing and recreates no container. The `api` refuses to start on a pending migration, so a
 deployment is not zero-downtime.
+
+## Backups
+
+The `backup` service (`rouvix-backup`, `deploy/backup/`) runs every day at `BACKUP_HOUR` (UTC,
+default 03): a gzip `mongodump` of the database and a mirror of the media bucket. Run one now:
+
+```sh
+docker compose -f deploy/docker-compose.yaml --env-file deploy/.env exec backup backup-run
+```
+
+- **Copies**: the dumps are in the `backup-data` volume and under `mongo/` in the
+  `rouvix-backup` bucket; the photos are under `media/` in that bucket.
+- **Default target: the same disk** as the data (this stack's `s3`). It protects against a
+  mistake or a corruption, not against the loss of the host.
+- **Keys**: the database user can only read; the photos are read with a key that cannot write or
+  delete them; the target key sees the backup bucket alone.
+- **Retention, 14 days** (`BACKUP_RETENTION_DAYS`), erasure included: an older dump is deleted
+  from both places, the newest too, and a photo that left the media bucket is deleted from the
+  backup within 14 days. This needs the service to run: keep it healthy. Losing the
+  `backup-data` volume restarts the count for the photos already deleted. Copies taken by hand
+  are not covered.
+- **No alert**: the container turns `unhealthy` once the last good backup is older than 26 h.
+  Check `docker ps` and `docker logs rouvix-backup`.
+- No `--oplog`: writes made during the dump may be half there.
+- `ID_FIELDS_KEY` is in no backup: without it the sealed fields of a restored dump are unreadable.
+
+### Restore
+
+```sh
+bun deploy/restore.ts                      # newest dump into rouvix_scratch_<time>, live untouched
+docker stop rouvix-api                     # before a live restore
+bun deploy/restore.ts --file mongo-<ts>.archive.gz --live --media
+```
+
+`--from-target` fetches the dump from the bucket when `backup-data` is lost. `--live` drops and
+replaces the collections in the dump; `--media` copies the photos back with the API's key. A
+restore brings back what was erased since the dump (up to 14 days): erase it again before
+`docker start rouvix-api`. Drop a scratch database when done.
+
+### Another target
+
+Any S3-compatible target works, but **an ID document's photo must never leave the VPS** (below),
+and the mirror holds them: do not point the backup off this host without the owner's decision.
+If it is taken: create the bucket and its key there, set `BACKUP_S3_ENDPOINT`,
+`BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY` and `BACKUP_S3_SECRET_KEY` in `deploy/.env`, give
+`backup` a network with egress (add `edge` to its `networks`), deploy, then run a backup.
 
 ## Label translation key
 

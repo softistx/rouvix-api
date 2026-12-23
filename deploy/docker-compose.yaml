@@ -1,8 +1,9 @@
 # ── rouvix-api, on the VPS ────────────────────────────────────────────────────
 #
-# One stack, nine containers: mongo (a one-node replica set, auth on), its
-# one-shot init, redis, an S3 gateway, the OCR sidecar, the embedder with its
-# model one-shot, the API with its migration one-shot.
+# One stack, eleven containers: mongo (a one-node replica set, auth on), its
+# one-shot init, redis, an S3 gateway with its buckets one-shot, the daily
+# backup, the OCR sidecar, the embedder with its model one-shot, the API with
+# its migration one-shot.
 # Run it with `bun deploy/deploy.ts` (build, migrate, up, prune); by hand, from
 # this folder:
 #
@@ -20,10 +21,11 @@
 #   what it really uses with headroom; healthchecks are a TCP or HTTP check
 #   written in the image's own tools (no mongosh or bun run every few seconds).
 # - Secrets are `${X:?}`: compose refuses to start with one missing.
-# - Two Mongo credentials: the app user (readWrite, what `api` runs with) and
+# - Three Mongo credentials: the app user (readWrite, what `api` runs with),
 #   the migrate user (plus dbAdmin, what `api-migrate` and `admin:create` run
-#   with; the API never syncs in production). The root user exists only to
-#   create them. The replica set member is named after the container.
+#   with; the API never syncs in production) and the backup user (read, what
+#   `backup` runs with). The root user exists to create them and to restore.
+#   The replica set member is named after the container.
 # - `api` refuses to start on a pending migration, so `api-migrate` (db:sync,
 #   then db:migrate) runs first. An upgrade is not zero-downtime.
 
@@ -48,6 +50,7 @@ volumes:
   redis-data:
   s3-data:
   ollama-data:
+  backup-data:
 
 x-common: &common
   restart: unless-stopped
@@ -200,6 +203,8 @@ services:
       APP_PASSWORD: ${MONGO_APP_PASSWORD:?}
       MIGRATE_USER: ${MONGO_MIGRATE_USER:-rx_migrate}
       MIGRATE_PASSWORD: ${MONGO_MIGRATE_PASSWORD:?}
+      BACKUP_USER: ${MONGO_BACKUP_USER:-rx_backup}
+      BACKUP_PASSWORD: ${MONGO_BACKUP_PASSWORD:?}
       MONGO_DATABASE: ${MONGO_DATABASE:-rouvix}
     # Idempotent: initiates the replica set when it is not, waits for a primary,
     # then sets each user's password and roles again, so a rotated secret in
@@ -224,6 +229,7 @@ services:
             admin.getUser(user) ? admin.updateUser(user, { pwd, roles }) : admin.createUser({ user, pwd, roles });
           upsert(process.env.APP_USER, process.env.APP_PASSWORD, [{ role: "readWrite", db: process.env.MONGO_DATABASE }]);
           upsert(process.env.MIGRATE_USER, process.env.MIGRATE_PASSWORD, [{ role: "readWrite", db: process.env.MONGO_DATABASE }, { role: "dbAdmin", db: process.env.MONGO_DATABASE }]);
+          upsert(process.env.BACKUP_USER, process.env.BACKUP_PASSWORD, [{ role: "read", db: process.env.MONGO_DATABASE }]);
           print("users ready");
         '
 
@@ -259,8 +265,12 @@ services:
       timeout: 3s
       retries: 5
 
-  # The S3 gateway of the private bucket the photos live in. Private: only the API reaches it, so on `internal` alone. The
-  # identities file is written from the environment at each start.
+  # The S3 gateway of the private bucket the photos live in, and of the default
+  # backup bucket. Private: only the API and the backup reach it, so on
+  # `internal` alone. The identities file is written from the environment at
+  # each start: the API's key is limited to the media bucket, the backup's read
+  # key can only read it, and the backup's target key sees the backup bucket
+  # alone.
   s3:
     <<: *common
     networks: [internal]
@@ -271,7 +281,23 @@ services:
       - sh
       - -c
       - |
-        printf '{"identities":[{"name":"rouvix","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        if [ "$$S3_ACCESS_KEY" = "$$BACKUP_MEDIA_ACCESS_KEY" ] || [ "$$S3_ACCESS_KEY" = "$$BACKUP_S3_ACCESS_KEY" ] || [ "$$BACKUP_MEDIA_ACCESS_KEY" = "$$BACKUP_S3_ACCESS_KEY" ] || [ "$$BUCKET" = "$$BACKUP_BUCKET" ]; then
+          echo "s3: the backup needs its own two access keys and its own bucket" >&2; exit 1
+        fi
+        identity() {
+          name=$$1 key=$$2 secret=$$3 bucket=$$4; shift 4; actions=
+          for a in "$$@"; do actions="$$actions$${actions:+,}\"$$a:$$bucket\""; done
+          printf '{"name":"%s","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":[%s]}' "$$name" "$$key" "$$secret" "$$actions"
+        }
+        {
+          printf '{"identities":['
+          identity rouvix "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" "$$BUCKET" Admin Read Write List Tagging
+          printf ,
+          identity rouvix-backup-media "$$BACKUP_MEDIA_ACCESS_KEY" "$$BACKUP_MEDIA_SECRET_KEY" "$$BUCKET" Read List
+          printf ,
+          identity rouvix-backup "$$BACKUP_S3_ACCESS_KEY" "$$BACKUP_S3_SECRET_KEY" "$$BACKUP_BUCKET" Admin Read Write List
+          printf ']}'
+        } > /tmp/s3.json
         exec weed "$$@"
       - --
     command:
@@ -289,6 +315,12 @@ services:
     environment:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+      BUCKET: ${S3_BUCKET:-rouvix-media}
+      BACKUP_MEDIA_ACCESS_KEY: ${BACKUP_MEDIA_ACCESS_KEY:?}
+      BACKUP_MEDIA_SECRET_KEY: ${BACKUP_MEDIA_SECRET_KEY:?}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:?}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:?}
+      BACKUP_BUCKET: ${BACKUP_S3_BUCKET:-rouvix-backup}
     volumes:
       - s3-data:/data
     healthcheck:
@@ -303,6 +335,94 @@ services:
       start_period: 20s
       timeout: 5s
       retries: 5
+
+  # One-shot, idempotent: creates the media bucket, so the backup finds it
+  # before the first photo, and, while the backup target is this stack's s3, the
+  # backup bucket.
+  s3-init:
+    <<: *oneshot
+    networks: [internal]
+    image: rouvix-backup:${TAG:-local}
+    build:
+      context: ./backup
+    container_name: rouvix-s3-init
+    deploy: *limits-small
+    depends_on:
+      s3:
+        condition: service_healthy
+    environment:
+      S3_ENDPOINT: http://rouvix-s3:8333
+      BUCKET: ${S3_BUCKET:-rouvix-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-http://rouvix-s3:8333}
+      BACKUP_BUCKET: ${BACKUP_S3_BUCKET:-rouvix-backup}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:?}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:?}
+    # The keys reach mc through MC_HOST_*, never its command line.
+    command:
+      - sh
+      - -ec
+      - |
+        . /usr/local/bin/backup-lib
+        export MC_HOST_app="$$(mc_host "$$S3_ENDPOINT" "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY")"
+        export MC_HOST_target="$$(mc_host "$$BACKUP_S3_ENDPOINT" "$$BACKUP_S3_ACCESS_KEY" "$$BACKUP_S3_SECRET_KEY")"
+        n=0
+        until mc mb --ignore-existing "app/$$BUCKET"; do
+          n=$$((n + 1))
+          [ "$$n" -ge 30 ] && { echo "s3-init: no bucket after 30 tries" >&2; exit 1; }
+          sleep 2
+        done
+        # An offsite bucket is made by hand.
+        [ "$$BACKUP_S3_ENDPOINT" != http://rouvix-s3:8333 ] || mc mb --ignore-existing "target/$$BACKUP_BUCKET"
+
+  # A daily dump of the database and a mirror of the media bucket (backup/), kept
+  # 14 days. Restore: deploy/restore.ts (docs/operations.md).
+  backup:
+    <<: *common
+    networks: [internal]
+    image: rouvix-backup:${TAG:-local}
+    build:
+      context: ./backup
+    container_name: rouvix-backup
+    deploy: *limits-half
+    # A real init as PID 1 reaps the children and passes `docker stop`'s TERM on.
+    init: true
+    stop_grace_period: 30s
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      s3-init:
+        condition: service_completed_successfully
+    environment:
+      MONGO_URI: mongodb://${MONGO_BACKUP_USER:-rx_backup}:${MONGO_BACKUP_PASSWORD:?}@rouvix-mongo:27017/${MONGO_DATABASE:-rouvix}?replicaSet=rs0&authSource=admin
+      S3_ENDPOINT: http://rouvix-s3:8333
+      S3_BUCKET: ${S3_BUCKET:-rouvix-media}
+      # Read and list on the media bucket, nothing else.
+      S3_ACCESS_KEY: ${BACKUP_MEDIA_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${BACKUP_MEDIA_SECRET_KEY:?}
+      # Any S3-compatible target. The default is this stack's own s3: same disk.
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-http://rouvix-s3:8333}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-rouvix-backup}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:?}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:?}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-03}
+    volumes:
+      - backup-data:/backups
+    healthcheck:
+      # Unhealthy when the last good backup is older than 26 h (a run failed or
+      # was missed). A new volume is seeded at boot.
+      test:
+        - CMD-SHELL
+        - "[ $$(( $$(date -u +%s) - $$(cat /backups/last-success) )) -lt 93600 ]"
+      interval: 300s
+      # Probes every 5 s during start_period, so `up --wait` does not wait a
+      # whole interval for the first answer.
+      start_interval: 5s
+      start_period: 30s
+      timeout: 10s
+      retries: 1
 
   # The local OCR (spec §4.2): Tesseract, French and English, behind one HTTP
   # route (docker/ocr). On `internal` alone, read-only, its photos taken on

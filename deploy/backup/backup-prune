@@ -1,0 +1,77 @@
+#!/bin/sh
+# Applies the retention, BACKUP_RETENTION_DAYS (default 14). Runs at the end of
+# every backup, failed ones included:
+# - dumps older than it are deleted, here and in the target. The newest is not
+#   spared: an erased person's data must not outlive the retention;
+# - a media file that left the live bucket is deleted from the target so that it
+#   is gone within the retention of its deletion. $dir/media-gone holds, for
+#   each such file, the last time it was known to be in the live bucket, and
+#   $dir/media-listed the time of the last comparison. Without them (a lost
+#   volume) the count starts again from now.
+# A listing that fails deletes nothing and fails the script.
+set -u
+here="$(dirname "$0")"
+[ -f "$here/backup-lib" ] || here=/usr/local/bin
+. "$here/backup-lib"
+
+dir="${BACKUP_DIR:-/backups}"
+days="${BACKUP_RETENTION_DAYS:-14}"
+case "$days" in
+  ''|*[!0-9]*|0) echo "backup: BACKUP_RETENTION_DAYS must be a number above 0 (got '$days')" >&2; exit 1 ;;
+esac
+: "${S3_BUCKET:?}" "${BACKUP_S3_BUCKET:?}"
+mc_aliases
+now="$(date -u +%s)"
+# An hour of slack: the run made `days` days later removes it, not the next one.
+cutoff=$((now - days * 86400 + 3600))
+# GNU date (the image), else BSD's (the specs on a Mac).
+stamp="$(date -u -d "@$cutoff" +%Y%m%dT%H%M%SZ 2>/dev/null || date -u -r "$cutoff" +%Y%m%dT%H%M%SZ)"
+dumps='^mongo-[0-9TZ]*\.archive\.gz$'
+# The dumps (stdin, one name a line) taken before the cutoff, by their own name.
+old() { grep "$dumps" | LC_ALL=C awk -v c="mongo-$stamp" '$0 < c'; }
+rc=0
+
+ls "${dir:?}" | old | while IFS= read -r name; do
+  rm -f "${dir:?}/${name:?}"
+done
+
+if remote="$(list_keys "target/$BACKUP_S3_BUCKET/mongo")"; then
+  for name in $(printf '%s\n' "$remote" | old); do
+    mc rm --quiet "target/$BACKUP_S3_BUCKET/mongo/$name" || rc=1
+  done
+else
+  echo "backup: could not list the target's dumps" >&2
+  rc=1
+fi
+
+work="$(mktemp -d "${TMPBASE:-/tmp}/backup.XXXXXX")" || exit 1
+trap 'rm -rf "${work:?}"' EXIT
+if list_keys "local/$S3_BUCKET" > "$work/live" \
+  && list_keys "target/$BACKUP_S3_BUCKET/media" > "$work/kept"; then
+  LC_ALL=C comm -13 "$work/live" "$work/kept" > "$work/gone"
+  seen="$(cat "$dir/media-listed" 2>/dev/null || echo "$now")"
+  : > "$work/state"
+  [ ! -f "$dir/media-gone" ] || cp "$dir/media-gone" "$work/state"
+  # Lines are "<epoch> <key>"; a key seen again in the live bucket drops out.
+  LC_ALL=C awk -v seen="$seen" '
+    FILENAME == ARGV[1] { at = $1; sub(/^[0-9]+ /, ""); since[$0] = at; next }
+    { print (($0 in since) ? since[$0] : seen) " " $0 }
+  ' "$work/state" "$work/gone" > "$work/next"
+  : > "$dir/media-gone.part"
+  while IFS= read -r line; do
+    at="${line%% *}"
+    key="${line#* }"
+    if [ "$at" -le "$cutoff" ]; then
+      mc rm --quiet "target/$BACKUP_S3_BUCKET/media/$key" && continue
+      rc=1
+    fi
+    printf '%s\n' "$line" >> "$dir/media-gone.part"
+  done < "$work/next"
+  mv "$dir/media-gone.part" "$dir/media-gone"
+  printf '%s\n' "$now" > "$dir/media-listed"
+else
+  echo "backup: could not compare the media with the live bucket" >&2
+  rc=1
+fi
+[ "$rc" -eq 0 ] || echo "backup: prune failed" >&2
+exit "$rc"

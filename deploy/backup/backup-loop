@@ -1,0 +1,28 @@
+#!/bin/sh
+# Runs backup-run every day at BACKUP_HOUR (UTC, default 03). A failed run is
+# logged and tried again the next day; the container stays up and its healthcheck
+# turns unhealthy once /backups/last-success is older than 26 h.
+hour="${BACKUP_HOUR:-03}"
+case "$hour" in
+  00|01|02|03|04|05|06|07|08|09|10|11|12|13|14|15|16|17|18|19|20|21|22|23) ;;
+  *) echo "backup: BACKUP_HOUR must be 00 to 23 (got '$hour')" >&2; exit 1 ;;
+esac
+# Clear what a killed run or restore left behind (literal paths only).
+rm -rf /backups/*.part /tmp/backup.* /tmp/restore.*
+# Healthy until the first run is due: a fresh volume starts the clock now.
+[ -f /backups/last-success ] || date -u +%s > /backups/last-success
+while true; do
+  now="$(date -u +%s)"
+  next="$(date -u -d "today ${hour}:00" +%s)"
+  [ "$next" -le "$now" ] && next=$((next + 86400))
+  echo "backup: next run at $(date -u -d "@$next" +%FT%TZ)"
+  sleep $((next - now))
+  # A hung run is stopped after 6 h. A TERM (docker stop) is forwarded to it.
+  timeout -k 60 6h backup-run &
+  runner=$!
+  trap 'kill -TERM "$runner" 2>/dev/null; wait "$runner"; exit 143' TERM INT
+  rc=0
+  wait "$runner" || rc=$?
+  trap - TERM INT
+  [ "$rc" -eq 0 ] || echo "backup: run failed or timed out (exit $rc)" >&2
+done
