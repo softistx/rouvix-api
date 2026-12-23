@@ -11,6 +11,8 @@ import {
 } from "@/modules/config";
 import type { PhotosService } from "@/modules/listings";
 import { invalidInput, messageOf } from "@/shared/errors";
+import type { Throttle } from "@/throttle";
+import { tooMany } from "@/throttle/throttle.errors";
 import {
   documentPhoto,
   photoNotFound,
@@ -55,6 +57,7 @@ export class SuggestionsService {
   async suggest(
     viewer: Viewer,
     input: SuggestInput,
+    throttle: Pick<Throttle, "take">,
   ): Promise<ObjectSuggestion> {
     // The author says what the object is before anything is sent: a photo with
     // no readable text, which the local OCR cannot tell from an ID document's,
@@ -76,6 +79,10 @@ export class SuggestionsService {
       input.photoKey,
     );
     if (bytes === undefined) throw photoNotFound();
+    // Each account's own share, taken before the OCR and the day's cap, which
+    // all accounts draw from.
+    const verdict = await throttle.take("suggestion-write", viewer.id);
+    if (!verdict.allowed) throw tooMany(verdict.retryAfter);
     const offered = (await this.deps.categories.list(false)).filter(
       (category) => category.parent === null && !category.isDocument,
     );

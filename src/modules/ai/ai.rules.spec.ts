@@ -3,6 +3,7 @@ import {
   blendedScore,
   cleanText,
   cosine,
+  embeddingHashOf,
   embeddingTextOf,
   SEMANTIC_WEIGHT,
   suggestionOf,
@@ -90,6 +91,19 @@ describe("embeddingTextOf", () => {
     expect(textHashOf("a")).toBe(textHashOf("a"));
     expect(textHashOf("a")).not.toBe(textHashOf("b"));
     expect(textHashOf("a")).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+describe("embeddingHashOf", () => {
+  const listing = {
+    documentType: null,
+    title: "Un sac",
+    description: "",
+    attributes: { colours: [], brand: null, marks: null },
+  };
+
+  test("is the hash of the embedded text, and nothing for an ID document", () => {
+    expect(embeddingHashOf(listing)).toBe(textHashOf("Un sac"));
+    expect(embeddingHashOf({ ...listing, documentType: "CNI" })).toBeNull();
   });
 });
 

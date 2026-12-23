@@ -1,9 +1,10 @@
 import type { AppMongo } from "@/config/db";
 import { systemViewer } from "@/shared/system-viewer";
+import { EmbeddingSweep } from "../ai";
 import { ClaimsRetention } from "../claims";
 import { ConversationsRetention } from "../conversations";
 import { HandoversRetention } from "../handovers";
-import { ListingRetention } from "../listings";
+import { ListingEmbeddings, ListingRetention } from "../listings";
 import { RegisterRetention } from "../register";
 import { RetentionService } from "../retention";
 import type { ServiceDeps, Services } from "../services";
@@ -13,7 +14,7 @@ import type { ServiceDeps, Services } from "../services";
 // and runs through that module's own service.
 export function retentionServices(
   mongo: AppMongo,
-  deps: Pick<ServiceDeps, "now" | "media">,
+  deps: Pick<ServiceDeps, "now" | "media" | "embedder">,
   s: Pick<
     Services,
     | "photos"
@@ -25,6 +26,8 @@ export function retentionServices(
     | "organisations"
     | "reports"
     | "trust"
+    | "embeddings"
+    | "matching"
   >,
   log: (line: string) => void,
 ) {
@@ -59,6 +62,13 @@ export function retentionServices(
       now,
     }),
     trust: s.trust,
+    embeddings: new EmbeddingSweep({
+      embedder: deps.embedder,
+      vectors: new ListingEmbeddings(mongo),
+      embeddings: s.embeddings,
+      matching: s.matching,
+      log,
+    }),
     log,
   });
 }

@@ -94,7 +94,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   const countries = new CountriesService(mongo, rest.translation);
   const categories = new CategoriesService(mongo, rest.translation);
   const photos = photoServices(mongo, rest, countries, pause);
-  const listings = listingServices(
+  const { listings, embeddings } = listingServices(
     mongo,
     rest,
     {
@@ -162,6 +162,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   return {
     ...notifications,
     ...matching,
+    embeddings,
     ...chat,
     ...moderation,
     ...suggestions,

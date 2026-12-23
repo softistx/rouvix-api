@@ -105,6 +105,12 @@ export function embeddingTextOf(listing: EmbeddableListing): string | null {
 export const textHashOf = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
+// The hash a listing's vector should carry today; null when nothing embeds it.
+export function embeddingHashOf(listing: EmbeddableListing): string | null {
+  const text = embeddingTextOf(listing);
+  return text === null ? null : textHashOf(text);
+}
+
 export function cosine(a: readonly number[], b: readonly number[]): number {
   let dot = 0;
   let normA = 0;

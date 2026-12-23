@@ -122,7 +122,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 
 ## Ports
 
-`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (the bumail Mail API through `@softistx/mail-bumail` when `BUMAIL_KEY_FILE` names the secret file holding the `bumail_` service key (shape-checked, never read or logged; deploy mounts `deploy/secrets/bumail-key`, owned by 1000:1000 (the image runs as `bun`), 0600, git-ignored; `BUMAIL_URL` overrides the endpoint), else SMTP through bumail with `MAIL_URL`, else the console mailer outside production; `MAIL_FROM` and `MAIL_FROM_NAME`, default `Rouvix <rouvix@softistx.com>`; production refuses to boot with no transport), the push sender (`src/config/push.ts`: `@softistx/push` behind `PUSH_VAPID_FILE`, none without it; `createFakePushSender` from `@softistx/notify/testing` in specs), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write`, `invitation-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
+`SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (the bumail Mail API through `@softistx/mail-bumail` when `BUMAIL_KEY_FILE` names the secret file holding the `bumail_` service key (shape-checked, never read or logged; deploy mounts `deploy/secrets/bumail-key`, owned by 1000:1000 (the image runs as `bun`), 0600, git-ignored; `BUMAIL_URL` overrides the endpoint), else SMTP through bumail with `MAIL_URL`, else the console mailer outside production; `MAIL_FROM` and `MAIL_FROM_NAME`, default `Rouvix <rouvix@softistx.com>`; production refuses to boot with no transport), the push sender (`src/config/push.ts`: `@softistx/push` behind `PUSH_VAPID_FILE`, none without it; `createFakePushSender` from `@softistx/notify/testing` in specs), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `suggestion-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write`, `invitation-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
 and never defaulted but by `createApp`, from the environment (`SMS_PROVIDER`; the log adapter is
 refused in production unless `SMS_LOG_IN_PRODUCTION=accept-no-delivery`, temporary until #59). A spec passes `memorySmsSender` (`test/sms.ts`), the memory mailer and the fake push sender.
 
@@ -191,8 +191,10 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   with a report they may open on a listing (`ReportEvidenceService`) reads its photos whatever its
   status, each read of a non-public one written to the audit log first (`listing-photo.read`, fails
   closed); an ID or ID-like photo stays its blurred copy.
-- Photo suggestions (`suggestFromPhoto`) are limited by the platform-wide `CLAUDE_DAILY_CAP` only: one
-  account can spend the day's budget (a per-account limit on the Throttle port is on the roadmap).
+- Photo suggestions (`suggestFromPhoto`) are limited per account (`suggestion-write` on the Throttle
+  port, 20 a day, 5 at once, fails closed) and by the platform-wide `CLAUDE_DAILY_CAP`. A call refused
+  for its category or an unknown photo takes nothing; the limit is taken before the OCR guard and the
+  daily cap.
 - Specs use `test/bucket.ts` (an in-memory bucket) and drawn pictures (`test/images.ts`), never a
   real photo or ID image.
 - Writes of a listing replace its content whole (a field given is the new value) under `version`,
@@ -289,7 +291,8 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   `REDIS_URL` is set (specs and a laptop without redis run no job). Schedules fire only while a worker
   runs, and the queue runs one occurrence at a time across processes.
 - The sweeps belong to the module that owns the data (`ListingRetention`, `ClaimsRetention`,
-  `HandoversRetention`, `RegisterRetention`, `ConversationsRetention`, `TrustService.refreshStale`);
+  `HandoversRetention`, `RegisterRetention`, `ConversationsRetention`, `TrustService.refreshStale`,
+  `EmbeddingSweep`);
   the jobs write only through them, as `SYSTEM_ACTOR`. Wiring is `service-parts/retention.ts`, not
   `services()`. The clock is passed in, never defaulted.
 - Every job is idempotent and every state change is a conditional write on the state it leaves, so
@@ -304,7 +307,13 @@ is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the 
   get `destructionProposedAt`; an agent destroys, never a job), `chats` (messages and chat photos 90
   days after the close unless a report is open), `accepts` (an ACCEPTED claim whose listing is still
   OPEN after a minute goes back to PENDING), `settle` (CONFIRMED handovers whose listing is still
-  CLAIMED are settled again, the claimant not told twice), `trust` (scores older than a day).
+  CLAIMED are settled again, the claimant not told twice), `trust` (scores older than a day),
+  `embeddings` (hourly at :35; open listings, never an ID document's, with no vector, another model's or
+  one from a former text, are embedded and then matched as a publish does).
+- `embeddings` stores at most 200 a run (`EMBEDDING_BATCH`), stops at the embedder's first failure and
+  does nothing without an embedder. A former text is found by comparing `textHash` while paging the open
+  listings by `_id`, so an edit keeps its old vector until the job replaces it, and listings with nothing
+  to embed take no place in the run's cap.
 - `expire` writes the state first (conditional on `status` and the `expiresAt` it read, so an extension
   wins and nothing is deleted), then deletes the objects, then drops the keys and ID fields with a second
   conditional write on `EXPIRED`; a failed delete leaves an `EXPIRED` listing for `id-data` to finish.

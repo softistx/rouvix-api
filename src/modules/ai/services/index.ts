@@ -1,3 +1,7 @@
+export {
+  EmbeddingSweep,
+  type EmbeddingSweepDeps,
+} from "./embedding-sweep.service";
 export { type EmbeddingDeps, EmbeddingsService } from "./embeddings.service";
 export {
   type RemotePhoto,

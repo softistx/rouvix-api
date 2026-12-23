@@ -113,11 +113,13 @@ READY | FAILED`); a failed photo is dropped with a notice to its author.
   brand, distinctive marks, each the user accepts or edits. Nothing is published from the
   model alone. Prompt and schema are versioned; output framed as untrusted data.
 - Claude down or out of budget: the form works without a suggestion.
+- Each account may ask 20 times a day, 5 at once.
 
 ### 4.4 Embeddings
 
 - Each published listing's text (title, description, accepted attributes; never the ID
-  fields) is embedded with `Embedder` and stored on the listing (`embedding`, 768).
+  fields) is embedded with `Embedder` and stored on the listing (`embedding`, 768). An hourly job
+  catches up the open listings left without a current vector and matches them.
 - Matching narrows candidates by category, country, place and date before comparing
   vectors, so an exact cosine over the candidates is enough; no vector index in v1.
 
@@ -337,7 +339,7 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
 
 ## 7. Retention jobs
 
-Daily jobs (worker, `Clock` passed in, idempotent, logged):
+Scheduled jobs, daily unless said (worker, `Clock` passed in, idempotent, logged):
 
 | Job             | Rule                                                                                                                                                        |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -347,6 +349,7 @@ Daily jobs (worker, `Clock` passed in, idempotent, logged):
 | org destruction | a register entry stored past its org's `destructionDelayDays` is proposed for destruction (never destroyed automatically)                                   |
 | chats           | a conversation's messages are deleted 90 days after its listing closes (kept longer only under an open report)                                              |
 | codes           | sign-in and handover codes expire (Redis TTL)                                                                                                               |
+| embeddings      | hourly: an open listing with no current vector (never an ID document) is embedded and matched                                                               |
 
 ## 8. Security and anti-fraud
 

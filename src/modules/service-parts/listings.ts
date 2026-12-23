@@ -65,5 +65,5 @@ export function listingServices(
     vectors: new ListingEmbeddings(mongo),
     pause,
   });
-  return listings;
+  return { listings, embeddings };
 }

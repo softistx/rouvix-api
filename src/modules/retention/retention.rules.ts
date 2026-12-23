@@ -13,6 +13,7 @@ export const retentionJob = z.enum([
   "accepts",
   "settle",
   "trust",
+  "embeddings",
 ]);
 export type RetentionJob = z.infer<typeof retentionJob>;
 
@@ -27,6 +28,7 @@ export const SCHEDULES = {
   destruction: { cron: "50 2 * * *" },
   chats: { cron: "0 3 * * *" },
   trust: { cron: "10 3 * * *" },
+  embeddings: { cron: "35 * * * *" },
   accepts: { every: "5m" },
   settle: { every: "10m" },
 } as const satisfies Record<
@@ -38,3 +40,7 @@ export const TIME_ZONE = "Africa/Douala";
 
 // How many stale trust scores one nightly run refreshes.
 export const TRUST_BATCH = 500;
+
+// How many listings one run of `embeddings` embeds at most; the next hour takes
+// the rest. It keeps a run well inside the queue's timeout.
+export const EMBEDDING_BATCH = 200;
