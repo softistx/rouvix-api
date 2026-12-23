@@ -6,17 +6,9 @@ A direction, not a commitment: entries carry no dates. The issues are the detail
 
 v1 is live at <https://rouvix.softistx.com>.
 
-- Category labels and country names filled automatically in the languages that are missing: a
-  platform admin writes one language, Claude writes the other, marked as automatic, and a person's
-  text is never overwritten. Shipped switched off, until an operator turns it on; no publication
-  review.
-
 ## Next
 
-- SMS and WhatsApp alerts, and a phone number verified by SMS.
-- Browser push notifications in production (notices are in the app and by e-mail today).
 - The documents an organisation attaches to a verification request or a deposit.
-- Each notice worded by the API, and marking them all read at once.
 - A sweep that embeds the listings published while the embedder was down, and a
   per-account limit on photo suggestions.
 - More countries of francophone Africa, by configuration.
@@ -32,6 +24,13 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Shipped
 
+- Browser push notifications, once an operator installs the push key.
+- Each notice worded by the API, marking them all read at once, and choosing per type between
+  the app, push and e-mail.
+- Category labels and country names filled automatically in the languages that are missing: a
+  platform admin writes one language, Claude writes the other, marked as automatic, and a person's
+  text is never overwritten. Shipped switched off, until an operator turns it on; no publication
+  review.
 - **v1: lost & found for documents and objects, Cameroon first.** People and organisations get:
   - search and a map open to everyone, "around me", and filters by kind, category, town
     and date;

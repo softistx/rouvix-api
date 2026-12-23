@@ -1,0 +1,7 @@
+{
+  "notifications.errors.invalid-subscription": "This device cannot receive notifications: its subscription is not valid.",
+  "notifications.errors.invalid-argument": "This request is not valid. Check the values and try again.",
+  "notifications.errors.unknown-type": "This type of notification does not exist.",
+  "notifications.errors.unknown-channel": "This notification channel does not exist.",
+  "notifications.errors.channel-locked": "This channel cannot be turned off for this type of notification."
+}

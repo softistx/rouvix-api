@@ -557,8 +557,12 @@ services:
       # variable). deploy/secrets/bumail-key is owned by 1000:1000 (the image runs as
       # USER bun, uid 1000), mode 0600.
       BUMAIL_KEY_FILE: /run/secrets/bumail-key
+      # Web Push's VAPID key file, optional: empty (and /dev/null mounted) means
+      # push is unavailable. Same owner and mode as the bumail key.
+      PUSH_VAPID_FILE: ${PUSH_VAPID_FILE:-}
     volumes:
       - ./secrets/bumail-key:/run/secrets/bumail-key:ro
+      - ${PUSH_VAPID_HOST_FILE:-/dev/null}:/run/secrets/push-vapid.json:ro
       - ${HOME}/.config/secrets/rouvix-clavix/rouvix-machine-client-secret:/run/secrets/rouvix-machine-client:ro
       - ${HOME}/.config/secrets/rouvix-clavix/rouvix-webhook-secret:/run/secrets/rouvix-webhook-secret:ro
     # The image's own HEALTHCHECK (bash, a request on /ready every 30 s) stands:

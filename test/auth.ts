@@ -1,6 +1,7 @@
 import { graphqlClient } from "@softistx/alxia-graphql/testing";
 import { fixedClock } from "@softistx/janus";
 import { createMemoryMailer } from "@softistx/mail";
+import { createFakePushSender } from "@softistx/notify/testing";
 import { createApp } from "@/app";
 import { createAuth } from "@/auth/auth";
 import type { ProfileOf } from "@/config/clavix";
@@ -17,7 +18,6 @@ import { memoryBucket } from "~/bucket";
 import { testResource, webhookSecret } from "~/clavix";
 import { fakeGeocoder } from "~/geocoder";
 import { fakeOcr } from "~/ocr";
-import { fakePush } from "~/push";
 import { memorySmsSender } from "~/sms";
 
 // The app with the REAL accounts and relations, its stores in the test
@@ -40,7 +40,9 @@ export function authApp(
   const clock = fixedClock(Date.now());
   const mailer = createMemoryMailer();
   const sms = memorySmsSender();
-  const push = fakePush();
+  const push = createFakePushSender({
+    keys: { kid: "spec-key", publicKey: "BPublicKeyForSpecs" },
+  });
   const geocoder = fakeGeocoder();
   const storage = memoryBucket();
   const ocr = fakeOcr();

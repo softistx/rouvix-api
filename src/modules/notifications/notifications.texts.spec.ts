@@ -1,18 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { noticeWords } from "./notifications.texts";
+import { NOTIFICATION_KINDS } from "./notifications.catalogue";
+import { SENTENCES } from "./notifications.texts";
 
-describe("noticeWords", () => {
-  test("names the kind of event only, in the account's language", () => {
-    expect(noticeWords("MESSAGE", "en", null)).toEqual({
-      title: "Rouvix",
-      body: "You have a new message.",
-    });
-    expect(noticeWords("MATCH", "fr", null).body).toContain("correspondre");
-  });
-
-  test("appends the preview when there is one", () => {
-    expect(noticeWords("CLAIM", "en", "Black backpack").body).toBe(
-      "A claim concerns you. « Black backpack »",
-    );
-  });
+describe("SENTENCES", () => {
+  test.each(["fr", "en"] as const)(
+    "names every kind in %s, with no placeholder for item detail",
+    (language) => {
+      for (const kind of NOTIFICATION_KINDS) {
+        expect(SENTENCES[language][kind]).not.toBe("");
+        expect(SENTENCES[language][kind]).not.toContain("{");
+      }
+    },
+  );
 });

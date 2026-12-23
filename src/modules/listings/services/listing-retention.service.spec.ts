@@ -17,7 +17,7 @@ beforeEach(async () => {
 });
 
 const noticesOf = (kind: string) =>
-  mongo.db.notifications.findMany({ filter: { kind } as never });
+  mongo.db.notifyNotices.findMany({ filter: { type: kind } as never });
 
 describe("remind", () => {
   test("tells the author once, 7 days before the expiry, and not again", async () => {

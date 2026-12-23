@@ -1,0 +1,7 @@
+{
+  "notifications.errors.invalid-subscription": "Cet appareil ne peut pas recevoir de notifications : son abonnement n'est pas valide.",
+  "notifications.errors.invalid-argument": "Cette demande n'est pas valide. Vérifiez les valeurs et réessayez.",
+  "notifications.errors.unknown-type": "Ce type de notification n'existe pas.",
+  "notifications.errors.unknown-channel": "Ce canal de notification n'existe pas.",
+  "notifications.errors.channel-locked": "Ce canal ne peut pas être désactivé pour ce type de notification."
+}

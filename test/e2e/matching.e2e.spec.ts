@@ -60,7 +60,7 @@ const UPDATE_SETTINGS_MUTATION = graphql(`
 
 const NOTICES_QUERY = graphql(`
   query MatchNotices {
-    notifications { totalCount edges { node { kind listingId } } }
+    notices { edges { node { type href } } }
   }
 `);
 
@@ -119,8 +119,7 @@ const matchesOf = async (me: Me, listingId: string) => {
 
 const noticesOf = async (me: Me) =>
   (
-    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notifications
-      .edges ?? []
+    (await kit.client(me.token).query(NOTICES_QUERY)).data?.notices.edges ?? []
   ).map((edge) => edge.node);
 
 const countsOf = async (me: Me) => {
@@ -149,10 +148,10 @@ describe("a lost and a found listing that fit", () => {
     expect(theirs?.id).toBe(mine?.id as string);
 
     expect(await noticesOf(owner)).toEqual([
-      { kind: "MATCH", listingId: lostId },
+      { type: "MATCH", href: `/items/${lostId}` },
     ]);
     expect(await noticesOf(finder)).toEqual([
-      { kind: "MATCH", listingId: foundId },
+      { type: "MATCH", href: `/items/${foundId}` },
     ]);
   });
 
@@ -199,7 +198,7 @@ describe("a notice that fails", () => {
     notify.mockRestore();
     await finder.services.matching.run(foundId);
     expect(await noticesOf(owner)).toEqual([
-      { kind: "MATCH", listingId: lostId },
+      { type: "MATCH", href: `/items/${lostId}` },
     ]);
     expect((await mongo.db.matches.raw.findOne({}))?.notifiedAt).toBeInstanceOf(
       Date,

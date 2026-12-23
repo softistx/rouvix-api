@@ -30,6 +30,8 @@ import { listingsSearchWords } from "./2026-12-18-listings-search-words.migratio
 import { handoverCodeErrors } from "./2026-12-22-handover-code-errors.migration";
 import { accountsOldNames } from "./2026-12-23-accounts-old-names.migration";
 import { labelTexts } from "./2026-12-23-label-texts.migration";
+import { notifyData } from "./2026-12-23-notify-data.migration";
+import { notifyErrors } from "./2026-12-23-notify-errors.migration";
 
 // The migrations `bun run db:migrate` applies, in EXECUTION order: the only
 // thing `migrate`, `rollback` and the boot check read. A new migration is
@@ -70,4 +72,6 @@ export const migrations: readonly Migration[] = [
   handoverCodeErrors,
   labelTexts,
   accountsOldNames,
+  notifyErrors,
+  notifyData,
 ];

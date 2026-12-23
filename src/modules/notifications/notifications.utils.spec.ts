@@ -1,38 +1,58 @@
 import { describe, expect, test } from "bun:test";
-import { givenSettings, mailOf } from "./notifications.utils";
+import {
+  choicesOf,
+  languageOf,
+  preferenceRows,
+  recipientOf,
+  textOf,
+} from "./notifications.utils";
 
-describe("givenSettings", () => {
-  test("keeps the fields given, null and absent alike dropped", () => {
-    expect(
-      givenSettings({
-        notifyMatch: false,
-        emailCopies: null,
-        pushPreviews: true,
-      }),
-    ).toEqual({ notifyMatch: false, pushPreviews: true });
-    expect(givenSettings({})).toEqual({});
+describe("textOf", () => {
+  test("a string, else the empty one", () => {
+    expect(textOf({ a: "x", b: 1 }, "a")).toBe("x");
+    expect(textOf({ b: 1 }, "b")).toBe("");
+    expect(textOf({}, "c")).toBe("");
   });
 });
 
-describe("mailOf", () => {
-  const options = {
-    kind: "CLAIM" as const,
-    language: "en" as const,
-    uiUrl: "https://app.example.test",
-    path: "/me",
-  };
+describe("languageOf", () => {
+  test("English when asked, French otherwise", () => {
+    expect(languageOf("en-GB")).toBe("en");
+    expect(languageOf("fr")).toBe("fr");
+    expect(languageOf("de")).toBe("fr");
+  });
+});
 
-  test("a mail with no preview names the kind of event and links the UI", () => {
-    const mail = mailOf({ ...options, preview: null });
-    expect(mail.subject).toBe("Rouvix · A claim concerns you.");
-    expect(mail.text).toContain("https://app.example.test/me");
-    expect(mail.text).toContain("section=notifications");
-    expect(mail.html).toContain('href="https://app.example.test/me"');
+describe("recipientOf", () => {
+  test("is the issuer and the account", () => {
+    expect(recipientOf("https://id.example", "a1")).toEqual({
+      iss: "https://id.example",
+      sub: "a1",
+    });
+  });
+});
+
+describe("preferences", () => {
+  test("rows become choices per type, null clearing one", () => {
+    expect(
+      choicesOf([
+        { type: "MATCH", channel: "PUSH", enabled: false },
+        { type: "MATCH", channel: "MAIL" },
+        { type: "CLAIM", channel: "IN_APP", enabled: true },
+      ]),
+    ).toEqual({
+      MATCH: { push: false, mail: null },
+      CLAIM: { inApp: true },
+    });
   });
 
-  test("a preview is escaped in the html", () => {
-    const mail = mailOf({ ...options, preview: "<b>Bag</b>" });
-    expect(mail.html).toContain("&lt;b&gt;Bag&lt;/b&gt;");
-    expect(mail.html).not.toContain("<b>Bag");
+  test("effective choices become one row per type and channel", () => {
+    expect(
+      preferenceRows({ MATCH: { inApp: true, push: true, mail: false } }),
+    ).toEqual([
+      { type: "MATCH", channel: "IN_APP", enabled: true },
+      { type: "MATCH", channel: "PUSH", enabled: true },
+      { type: "MATCH", channel: "MAIL", enabled: false },
+    ]);
   });
 });

@@ -1,19 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { serverPush } from "./push";
+import { loadPush } from "./push";
 
-describe("serverPush", () => {
-  test("without VAPID keys push is off", () => {
-    expect(serverPush(undefined, false).available).toBe(false);
-    expect(serverPush(undefined, true).available).toBe(false);
-  });
-
-  test("with keys outside production the log adapter stands in", () => {
-    expect(serverPush("A".repeat(87), false).available).toBe(true);
-  });
-
-  test("with keys in production it refuses to start: there is no adapter yet", () => {
-    expect(() => serverPush("A".repeat(87), true)).toThrow(
-      "no Web Push adapter",
-    );
+describe("loadPush", () => {
+  test.each([
+    ["no variable", undefined],
+    ["no file", "/nonexistent/push-vapid.json"],
+    ["the empty default mount", "/dev/null"],
+  ])("%s: push is off and the server starts", async (_, file) => {
+    expect(await loadPush(file)).toBeUndefined();
   });
 });

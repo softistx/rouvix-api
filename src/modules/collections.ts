@@ -27,6 +27,14 @@
 // src/config/janus-sync.ts). `accounts` is the profile of a person, keyed by
 // their Clavix `sub`: a person's own, never an organisation's.
 
+// The notices, the preferences and the push subscriptions come from
+// @softistx/notify-mongo, keyed by (iss, sub). The collections of the module
+// they replace are read by the migration that copied them, and stay.
+export {
+  notifyNotices,
+  notifyPreferences,
+  notifyPushSubscriptions,
+} from "@softistx/notify-mongo";
 export { accounts, erasedSubs } from "./accounts/models";
 export { aiUsage } from "./ai/models";
 export { alertHits, savedAlerts } from "./alerts/models";
@@ -56,11 +64,6 @@ export {
   suspensions,
   trustScores,
 } from "./moderation/models";
-export {
-  accountSettings,
-  notifications,
-  pushSubscriptions,
-} from "./notifications/models";
 export { members, organisations } from "./organisations/models";
 export { registerEntries } from "./register/models";
 export { translations } from "./translations/translations.model";

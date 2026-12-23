@@ -7,8 +7,8 @@ import type { ObjectDescriber } from "@/describer";
 import type { Embedder } from "@/embedder";
 import type { Geocoder } from "@/geocoder";
 import type { IdentityDirectory } from "@/modules/accounts";
+import type { Notifier } from "@/modules/notifications";
 import type { Ocr } from "@/ocr";
-import type { PushSender } from "@/push";
 import type { ImageRedactor } from "@/redactor";
 import type { Background } from "@/shared/background";
 import type { Now } from "@/shared/dates";
@@ -68,9 +68,12 @@ export interface ServiceDeps {
   claudeDailyCap: number;
   // How a text search puts its matches in order, passed explicitly.
   ranker: ListingRanker;
-  // Web Push (spec §5.6), passed explicitly, and what an e-mail copy needs: the
-  // address mails leave from and the UI's base URL its links start with.
-  push: PushSender;
+  // The notices and their delivery by push and mail (spec §5.6), and Clavix's
+  // issuer, which with an account's id names a recipient: passed explicitly.
+  notify: Notifier;
+  issuer: string;
+  // What a mail needs: the address it leaves from and the UI's base URL its
+  // links start with.
   mail: { from: Address; uiUrl: string };
   // The people's names and photos, read live from Clavix (cached 5 minutes),
   // passed explicitly: the app stores none.
@@ -103,7 +106,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     },
     pause,
   );
-  const notifications = notificationsServices(mongo, rest, (id) =>
+  const notifications = notificationsServices(rest, (id) =>
     listings.find(id.toHexString()),
   );
   const safePlaces = new SafePlacesService(mongo, countries);

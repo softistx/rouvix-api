@@ -106,10 +106,22 @@ cannot be read without it, and numbers are hashed with it for matching. With the
 document's photo is still blurred and its listing opens with no number; an object's photo the OCR
 could not check is treated as an ID's (shown blurred).
 
-Web Push (spec §5.6) has no production adapter yet: no in-house package signs and encrypts a push.
-Leave `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` unset in production: set (all three
-or none), the process refuses to start, and unset, `subscribePush` answers `push-unavailable` while
-the in-app notices and the e-mail copies go on.
+## Web Push
+
+Notices reach a browser through Web Push (`@softistx/push`), signed with the key of one VAPID key
+file, per environment. It is optional: with no file the API starts, the in-app centre and the e-mail
+copies go on, `notificationPreferences.push.available` is false and `subscribePush` answers
+`notifications.errors.push-unavailable`.
+
+1. On the host, in `deploy/`, generate the file once (it is a secret: never commit, print or copy it):
+   `bunx push-keys generate --file ./secrets/push-vapid.json --subject mailto:<contact>`.
+2. Give it to the image's user: `chown 1000:1000 secrets/push-vapid.json` and
+   `chmod 600 secrets/push-vapid.json`.
+3. In `deploy/.env`, set `PUSH_VAPID_FILE=/run/secrets/push-vapid.json` and
+   `PUSH_VAPID_HOST_FILE=./secrets/push-vapid.json`, then redeploy.
+
+Losing or replacing the file invalidates the subscriptions made with its key: browsers subscribe again.
+Notices are sent in the background through Redis queues, run by the API process itself.
 
 ## Claude and the embeddings
 
