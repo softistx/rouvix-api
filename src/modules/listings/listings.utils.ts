@@ -222,11 +222,15 @@ export const droppedKeysOf = (
       : [],
   );
 
+// The bucket object of a photo: its stored rendition.
+export const renditionKeyOf = (key: string) =>
+  mediaObjectKey(PHOTO_KIND, key, PHOTO_FULL);
+
 // The bucket objects of photos: each one's rendition and its blurred copy.
 export const objectKeysOf = (
   photos: readonly Pick<ListingPhoto, "key" | "blurredKey">[],
 ): string[] => [
-  ...photos.map((photo) => mediaObjectKey(PHOTO_KIND, photo.key, PHOTO_FULL)),
+  ...photos.map((photo) => renditionKeyOf(photo.key)),
   ...blurredKeysOf(photos).map(blurredObjectKey),
 ];
 

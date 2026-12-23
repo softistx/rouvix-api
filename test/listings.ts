@@ -11,6 +11,7 @@ import {
   PhotosService,
 } from "@/modules/listings/services";
 import { AuditLog } from "@/modules/moderation";
+import { RegisterAttachments } from "@/modules/register";
 import { textRanker } from "@/modules/search";
 import type { ImageRedactor } from "@/redactor";
 import { clavixIssuer } from "@/shared/clavix-issuer";
@@ -161,4 +162,10 @@ export const idDocumentsOver = (
 
 // The photo job over `bucket` (a flaky one, say), with no pause.
 export const photosOver = (kit: AuthApp, bucket: MediaBucket) =>
-  new PhotosService(mongo, bucket, idDocumentsOver(kit, bucket), noPause);
+  new PhotosService(
+    mongo,
+    bucket,
+    idDocumentsOver(kit, bucket),
+    new RegisterAttachments(mongo),
+    noPause,
+  );

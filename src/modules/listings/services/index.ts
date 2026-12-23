@@ -16,4 +16,4 @@ export {
   type ListingDocument,
   ListingsService,
 } from "./listings.service";
-export { PhotosService } from "./photos.service";
+export { type EntryPhotos, PhotosService } from "./photos.service";

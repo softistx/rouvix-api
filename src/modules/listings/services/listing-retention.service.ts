@@ -111,7 +111,8 @@ export class ListingRetention {
     const fresh = await this.mongo.db.listings.findById(listing._id);
     if (fresh === undefined || fresh === null) return true;
     const { kept, gone } = closingPhotos(fresh);
-    if ((await this.deps.photos.discard(gone)) > 0) return false;
+    const failed = await this.deps.photos.discard(gone, fresh.documentType);
+    if (failed > 0) return false;
     await this.mongo.db.listings.updateMany(
       { _id: listing._id, status },
       { photos: kept, ...NO_ID_FIELDS },

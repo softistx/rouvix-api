@@ -8,13 +8,22 @@ import {
   blurredObjectKey,
   droppedKeysOf,
   objectKeysOf,
+  renditionKeyOf,
   SETTLING_STATUSES,
   sameItems,
 } from "../listings.utils";
 import type { ListingPhoto } from "../models";
+import { closingPhotos } from "../rules/photos.rules";
 import type { IdDocumentsService } from "./id-documents.service";
 
 const TIMEOUT_MS = 10_000;
+
+// The register entries that carry a listing's photo keys (an entry and the
+// listing published from it share them), the register's to read and write.
+export interface EntryPhotos {
+  carriersOfPhoto(key: string): Promise<readonly unknown[]>;
+  releasePhotoKeys(keys: readonly string[]): Promise<void>;
+}
 
 // What the module does with the photo objects of its listings: settles a
 // published listing's photos through the ID document pipeline, and removes
@@ -25,6 +34,7 @@ export class PhotosService {
     private readonly mongo: AppMongo,
     private readonly bucket: MediaBucket,
     private readonly documents: IdDocumentsService,
+    private readonly entries: EntryPhotos,
     private readonly pause: (ms: number) => Promise<void> = (ms) =>
       new Promise((resolve) => setTimeout(resolve, ms)),
   ) {}
@@ -116,13 +126,30 @@ export class PhotosService {
     }
   }
 
-  // Removes the stored rendition of each photo and its blurred copy, if any
-  // (their upload records stay: they are the account's upload ledger for the
-  // hourly budget).
-  // Answers how many objects could not be removed (0: all are gone), for the
-  // retention jobs, which keep a reference to what is still there.
-  async discard(photos: readonly Pick<ListingPhoto, "key" | "blurredKey">[]) {
-    return this.discardObjects(objectKeysOf(photos));
+  // Lets go of the photos of a listing of `documentType` (their upload records
+  // stay: the account's upload ledger for the hourly budget). Each blurred
+  // copy is deleted. An object's photo keeps its stored rendition while a
+  // register entry carries the key. An ID's (the rules of `closingPhotos`)
+  // never outlives the listing: it is deleted, then, only once it is gone, the
+  // entries drop the key, so a failed delete leaves them what to retry from.
+  // Answers how many objects could not be removed (0: all that had to go are
+  // gone), for the retention jobs, which keep a reference to what is there.
+  async discard(photos: readonly ListingPhoto[], documentType: string | null) {
+    const { kept, gone } = closingPhotos({ documentType, photos });
+    const unheld: ListingPhoto[] = [];
+    for (const photo of kept) {
+      const carriers = await this.entries.carriersOfPhoto(photo.key);
+      if (carriers.length === 0) unheld.push(photo);
+    }
+    const failed = await this.discardObjects(
+      objectKeysOf([...unheld, ...gone]),
+    );
+    await this.entries.releasePhotoKeys(
+      gone
+        .filter((photo) => !failed.has(renditionKeyOf(photo.key)))
+        .map((photo) => photo.key),
+    );
+    return failed.size;
   }
 
   // Removes the blurred copies alone: photos whose ID processing starts over.
@@ -134,7 +161,7 @@ export class PhotosService {
   // behind: the listing's own write has committed, and an orphan sweep (a
   // later slice) takes what remains.
   private async discardObjects(objectKeys: readonly string[]) {
-    let failed = 0;
+    const failed = new Set<string>();
     for (const key of objectKeys) {
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         try {
@@ -143,7 +170,7 @@ export class PhotosService {
         } catch (error) {
           if (attempt === 3) {
             console.error(`rouvix-api: object ${key} not removed:`, error);
-            failed += 1;
+            failed.add(key);
           } else await this.pause(attempt * 200);
         }
       }

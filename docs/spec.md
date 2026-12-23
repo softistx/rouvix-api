@@ -99,8 +99,8 @@ READY | FAILED`); a failed photo is dropped with a notice to its author.
   country, the holder's first name and last-name initial, and the number with all but
   its first two characters masked (`12••••••••`). The last digits are what a claim asks
   for, so they are never public.
-- The original photo, the blurred photo and `idFields` are deleted when the listing
-  closes (§7).
+- The original photo of an ID, the blurred photo and `idFields` are deleted when the listing
+  closes (§7). A register entry carrying that photo drops it too.
 
 ### 4.3 Objects (Claude)
 
@@ -285,6 +285,9 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
   DESTROYED, listingId?, handedOverTo?, events[] }`. Intake, edit, publish as a `FOUND`
   listing (the org is its finder), record a handover (with the code), a transfer (ID to
   the police or its issuer) or a destruction. Every change is an event (who, when).
+  - The entry keeps an object's photos for its agents after its listing closes, expires or
+    is removed. An ID photo (§4.2) goes with the listing, from the entry too. A photo an
+    edit drops is deleted unless a listing or another entry holds it.
   - The list is narrowed by status, category, received days (both included) and a search:
     the first four words, in any order, each anywhere inside the title, the description,
     who brought it, the category's name or the number, whatever the accents and case. A
@@ -346,6 +349,7 @@ Scheduled jobs, daily unless said (worker, `Clock` passed in, idempotent, logged
 | expiry          | a listing expires 90 days after publication; a reminder 7 days before; `extendListing` adds 90 days                                                         |
 | ID unclaimed    | a `FOUND` ID document unclaimed after 30 days is flagged: its finder (or org) is asked to hand it to the police or its issuer, with the nearest safe places |
 | ID photos       | originals, blurred copies, `idFields` and selfies are deleted when a listing closes, expires or is removed                                                  |
+| object photos   | deleted with the listing's reference, except while a register entry carries them (the organisation's record)                                                |
 | org destruction | a register entry stored past its org's `destructionDelayDays` is proposed for destruction (never destroyed automatically)                                   |
 | chats           | a conversation's messages are deleted 90 days after its listing closes (kept longer only under an open report)                                              |
 | codes           | sign-in and handover codes expire (Redis TTL)                                                                                                               |

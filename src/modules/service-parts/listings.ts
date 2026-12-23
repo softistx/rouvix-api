@@ -8,6 +8,7 @@ import {
   ListingsService,
   PhotosService,
 } from "../listings";
+import { RegisterAttachments } from "../register";
 import type { ServiceDeps } from "../services";
 import type { matchingServices } from "./matching";
 
@@ -27,7 +28,8 @@ export function photoServices(
     now: deps.now,
     pause,
   });
-  return new PhotosService(mongo, deps.media, documents, pause);
+  const entries = new RegisterAttachments(mongo);
+  return new PhotosService(mongo, deps.media, documents, entries, pause);
 }
 
 // The listings, and the embedding and matching that run after a publish and
