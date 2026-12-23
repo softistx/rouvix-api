@@ -4,6 +4,7 @@ import { codeOf } from "~/codes";
 import { clearDatabase } from "~/db";
 import { accountOf, fakeE164, fakeEmail, signedIn } from "~/fixtures";
 import { graphql } from "~/generated/graphql";
+import { memoryThrottle } from "~/throttle";
 
 // Through the REAL janus: the sessions are opened by janus's own
 // `signInProven` (test/fixtures.ts), the guards read its relations.
@@ -236,5 +237,52 @@ describe("a suspended account", () => {
       variables: { slug: "mairie-douala" },
     });
     expect(codeOf(members)).toBe("accounts.errors.suspended");
+  });
+});
+
+describe("the invitation mail", () => {
+  const invite = (token: string, language?: string) =>
+    kit.client(token, language).query(INVITE_MEMBER_MUTATION, {
+      variables: {
+        slug: "mairie-douala",
+        email: fakeEmail(fakeE164(2)),
+        role: "AGENT",
+      },
+    });
+
+  test("is sent to the invited address, in the request's language", async () => {
+    const admin = await organisationOf("mairie-douala", fakeE164(1));
+    const invited = await invite(admin.token, "en");
+    expect(invited.errors).toBeUndefined();
+    await kit.auth.background.settled();
+    expect(kit.mailer.sent).toHaveLength(1);
+    const sent = JSON.stringify(kit.mailer.sent[0]);
+    expect(sent).toContain(fakeEmail(fakeE164(2)));
+    expect(sent).toContain("Invitation to join Mairie mairie-douala");
+    expect(sent).toContain("Admin mairie-douala invites you");
+    expect(sent).toContain(
+      `/organisations/join?code=${encodeURIComponent(invited.data?.inviteMember.token as string)}`,
+    );
+  });
+
+  test("failing does not fail the invitation", async () => {
+    const admin = await organisationOf("mairie-douala", fakeE164(1));
+    kit.mailer.failNext();
+    const invited = await invite(admin.token);
+    expect(invited.errors).toBeUndefined();
+    expect(invited.data?.inviteMember.token).toBeString();
+    await kit.auth.background.settled();
+    expect(kit.mailer.sent).toEqual([]);
+  });
+
+  test("past the account's budget, the invitation is refused and nothing is mailed", async () => {
+    kit = authApp({ throttle: memoryThrottle(1) });
+    const admin = await organisationOf("mairie-douala", fakeE164(1));
+    expect((await invite(admin.token)).errors).toBeUndefined();
+    const refused = await invite(admin.token);
+    expect(codeOf(refused)).toBe("throttle.errors.too-many");
+    expect(refused.status).toBe(429);
+    await kit.auth.background.settled();
+    expect(kit.mailer.sent).toHaveLength(1);
   });
 });

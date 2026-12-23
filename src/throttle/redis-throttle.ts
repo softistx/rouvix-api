@@ -90,6 +90,15 @@ export const limits = {
     per: 86_400_000,
     burst: 3,
   }),
+  // The invitations one account sends: 20 an hour, 10 at once. Each one mails
+  // an address the caller chose.
+  "invitation-write": defineRateLimit({
+    name: "invitation-write",
+    key: (p: { key: string }) => p.key,
+    limit: 20,
+    per: 3_600_000,
+    burst: 10,
+  }),
   // The loss receipts one address checks: 30 per 15 minutes, 10 at once. The
   // token is 256 random bits, so the bound is about load and enumeration of
   // references, not about a guess succeeding (spec §5.14).
@@ -112,6 +121,7 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "proposal-write",
   "organisation-write",
   "verification-write",
+  "invitation-write",
   "receipt-check",
 ]);
 // What a refused-for-an-outage call is told to wait, in seconds.
@@ -173,6 +183,7 @@ export function boundCounters(
     "proposal-write": bindRateLimit(client, limits["proposal-write"]),
     "organisation-write": bindRateLimit(client, limits["organisation-write"]),
     "verification-write": bindRateLimit(client, limits["verification-write"]),
+    "invitation-write": bindRateLimit(client, limits["invitation-write"]),
     "receipt-check": bindRateLimit(client, limits["receipt-check"]),
   };
 }

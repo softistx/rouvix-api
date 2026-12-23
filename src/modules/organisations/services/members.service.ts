@@ -15,11 +15,13 @@ import {
 } from "../organisations.errors";
 import type { OrganisationRelations } from "../organisations.janus";
 import { holdsAdmin, mayTake } from "../organisations.rules";
+import type { MailLanguage } from "../organisations.texts";
 import {
   hashToken,
   newInvitation,
   organisationOfToken,
 } from "../organisations.utils";
+import type { InvitationMailService } from "./invitation-mail.service";
 
 export type MemberDocument = ReadDocumentOf<typeof members>;
 
@@ -35,6 +37,7 @@ export class MembersService {
     private readonly mongo: AppMongo,
     private readonly relations: OrganisationRelations,
     private readonly now: Now,
+    private readonly mail: Pick<InvitationMailService, "send">,
   ) {}
 
   private of(mongo: AppMongo, organisationId: ObjectId) {
@@ -65,17 +68,18 @@ export class MembersService {
   }
 
   // Invites `email` with `role`, or sends a new invitation to an address already
-  // invited (the former token stops working). The token is returned once; no
-  // mail leaves here, the notice slice carries it.
+  // invited (the former token stops working). The token is returned once; once
+  // the write is committed it is also mailed to the address, in the background
+  // and in `language`.
   async invite(
     viewer: Viewer,
     organisationId: ObjectId,
-    input: { email: string; role: MemberRole },
+    input: { email: string; role: MemberRole; language: MailLanguage },
   ) {
     const email = input.email.trim().toLowerCase();
-    return locked(() =>
+    const invited = await locked(() =>
       this.mongo.transaction(async (tx) => {
-        await this.touch(tx, organisationId);
+        const organisation = await this.touch(tx, organisationId);
         const members = this.of(tx, organisationId);
         const held = await members.findFirst({ email });
         if (held?.status === "ACTIVE") throw alreadyMember();
@@ -93,9 +97,20 @@ export class MembersService {
               invitedBy: viewer.id,
               ...fields,
             });
-        return { member, token: invitation.token };
+        return { member, invitation, organisation: organisation.name };
       }),
     );
+    const { member, invitation } = invited;
+    this.mail.send({
+      to: email,
+      organisation: invited.organisation,
+      inviterId: viewer.id,
+      role: input.role,
+      token: invitation.token,
+      tokenHash: invitation.tokenHash,
+      language: input.language,
+    });
+    return { member, token: invitation.token };
   }
 
   // The viewer takes the invitation `token` names: it must be live, and its

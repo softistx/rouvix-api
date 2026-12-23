@@ -7,6 +7,7 @@ export {
 export { organisationResolvers as organisations } from "./resolvers";
 export {
   type CreateOrganisationInput,
+  InvitationMailService,
   type MemberDocument,
   MembersService,
   type OrganisationDocument,

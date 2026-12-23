@@ -30,6 +30,7 @@ beforeEach(async () => {
     mongo,
     relations,
     () => new Date(kit.clock.now()),
+    { send: () => {} },
   );
 });
 
@@ -69,6 +70,7 @@ describe("setRole and remove", () => {
     await members.invite(admin, organisation._id, {
       email: fakeEmail(fakeE164(2)),
       role: "ADMIN",
+      language: "fr",
     });
     const lastAdmin = "organisations.errors.last-admin";
     expect(
@@ -90,6 +92,7 @@ describe("setRole and remove", () => {
     const { member } = await members.invite(admin, organisation._id, {
       email: fakeEmail(fakeE164(2)),
       role: "AGENT",
+      language: "fr",
     });
     expect(await members.remove(organisation._id, String(member.id))).toBe(
       member._id.toHexString(),
@@ -102,6 +105,7 @@ describe("setRole and remove", () => {
     const again = await members.invite(admin, organisation._id, {
       email: fakeEmail(fakeE164(2)),
       role: "AGENT",
+      language: "fr",
     });
     expect(again.member.status).toBe("INVITED");
   });
@@ -112,6 +116,7 @@ describe("setRole and remove", () => {
     const { token } = await members.invite(admin, organisation._id, {
       email: guest.email,
       role: "AGENT",
+      language: "fr",
     });
     const { member } = await members.accept(guest, token);
     await new OrganisationRelations(kit.auth).release(
@@ -137,6 +142,7 @@ describe("list", () => {
       await members.invite(admin, organisation._id, {
         email: fakeEmail(fakeE164(n)),
         role: "AGENT",
+        language: "fr",
       });
     }
     const first = await members.list(organisation._id, {

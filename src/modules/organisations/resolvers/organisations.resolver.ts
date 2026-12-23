@@ -7,9 +7,10 @@ import { throttleVisitor } from "@/throttle";
 import { throttleOrganisation } from "../organisations.guards";
 import { adminServices } from "./support";
 
-// `createOrganisation` and `requestVerification` are counted against the
-// account's daily budget after their guard (fail closed); the other writes are
-// bounded by the administrators' own number. The invitation token is 256 bits.
+// `createOrganisation`, `requestVerification` and `inviteMember` (it mails an
+// address the caller chose) are counted against the account's budget after their
+// guard (fail closed); the other writes are bounded by the administrators' own
+// number. The invitation token is 256 bits.
 // The public page reads no viewer: its fields are the public ones only, and the
 // open items are the masked `PublicListing`.
 export const organisationResolvers: Resolvers = {
@@ -67,7 +68,12 @@ export const organisationResolvers: Resolvers = {
     inviteMember: async (_, { slug, email, role }, ctx) => {
       requireVerified(ctx);
       const { viewer, organisation, members } = await adminServices(ctx, slug);
-      return members.invite(viewer, organisation._id, { email, role });
+      await throttleOrganisation(ctx, "invitation-write", viewer.id);
+      return members.invite(viewer, organisation._id, {
+        email,
+        role,
+        language: ctx.language,
+      });
     },
     acceptMembership: async (_, { token }, ctx) => {
       const viewer = requireUser(ctx);

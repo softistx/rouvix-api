@@ -31,6 +31,7 @@ beforeEach(async () => {
     mongo,
     relations,
     () => new Date(kit.clock.now()),
+    { send: () => {} },
   );
 });
 
@@ -57,6 +58,7 @@ describe("invite", () => {
     const { member, token } = await members.invite(admin, organisation._id, {
       email: ` ${fakeEmail(fakeE164(2)).toUpperCase()} `,
       role: "AGENT",
+      language: "fr",
     });
     expect(member).toMatchObject({
       email: fakeEmail(fakeE164(2)),
@@ -76,10 +78,12 @@ describe("invite", () => {
     const first = await members.invite(admin, organisation._id, {
       email: fakeEmail(fakeE164(2)),
       role: "AGENT",
+      language: "fr",
     });
     const second = await members.invite(admin, organisation._id, {
       email: fakeEmail(fakeE164(2)),
       role: "ADMIN",
+      language: "fr",
     });
     expect(second.member.id).toBe(first.member.id);
     expect(second.member.role).toBe("ADMIN");
@@ -99,6 +103,7 @@ describe("invite", () => {
       members.invite(admin, organisation._id, {
         email: admin.email,
         role: "AGENT",
+        language: "fr",
       }),
     );
     expect(issues).toMatchObject([
@@ -113,6 +118,7 @@ describe("accept", () => {
     const { token, member } = await members.invite(admin, organisation._id, {
       email: guest.email,
       role: "AGENT",
+      language: "fr",
     });
     return { organisation, token, member };
   }
@@ -153,6 +159,7 @@ describe("accept", () => {
       mongo,
       new OrganisationRelations(kit.auth),
       () => new Date(kit.clock.now()),
+      { send: () => {} },
     );
     expect(await code(late.accept(guest, token))).toBe(
       "organisations.errors.invitation-invalid",
@@ -180,6 +187,7 @@ describe("accept", () => {
     const { token } = await members.invite(admin, organisation._id, {
       email: guest.email.toUpperCase(),
       role: "AGENT",
+      language: "fr",
     });
     const refused = await refusal(members.accept(guest, token));
     expect(refused.extensions["code"]).toBe(
@@ -195,11 +203,13 @@ describe("accept", () => {
     const first = await members.invite(admin, organisation._id, {
       email: guest.email,
       role: "AGENT",
+      language: "fr",
     });
     await members.accept(guest, first.token);
     const second = await members.invite(admin, organisation._id, {
       email: "second@rouvix.test",
       role: "AGENT",
+      language: "fr",
     });
     // The same account, reached through another proved address.
     const sameAccount = { ...guest, email: "second@rouvix.test" };

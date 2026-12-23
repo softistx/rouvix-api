@@ -4,6 +4,7 @@ import type { SafePlacesService } from "../config";
 import type { ListingsService } from "../listings";
 
 import {
+  InvitationMailService,
   MembersService,
   OrganisationRelations,
   OrganisationsService,
@@ -18,6 +19,13 @@ export function accountServices(
   parts: { safePlaces: SafePlacesService; listings: ListingsService },
 ) {
   const relations = new OrganisationRelations(deps.auth);
+  const invitationMail = new InvitationMailService({
+    mailer: deps.mailer,
+    from: deps.mail.from,
+    uiUrl: deps.mail.uiUrl,
+    identity: deps.identity,
+    background: deps.background,
+  });
   return {
     identity: deps.identity,
     accounts: new AccountsService(deps.auth),
@@ -27,6 +35,6 @@ export function accountServices(
       uploads: parts.listings,
       now: deps.now,
     }),
-    members: new MembersService(mongo, relations, deps.now),
+    members: new MembersService(mongo, relations, deps.now, invitationMail),
   };
 }

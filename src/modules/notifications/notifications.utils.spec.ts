@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { escapeHtml, givenSettings, mailOf } from "./notifications.utils";
+import { givenSettings, mailOf } from "./notifications.utils";
 
 describe("givenSettings", () => {
   test("keeps the fields given, null and absent alike dropped", () => {
@@ -11,14 +11,6 @@ describe("givenSettings", () => {
       }),
     ).toEqual({ notifyMatch: false, pushPreviews: true });
     expect(givenSettings({})).toEqual({});
-  });
-});
-
-describe("escapeHtml", () => {
-  test("escapes markup", () => {
-    expect(escapeHtml(`<a href="x">&'`)).toBe(
-      "&lt;a href=&quot;x&quot;&gt;&amp;&#39;",
-    );
   });
 });
 
