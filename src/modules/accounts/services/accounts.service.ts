@@ -66,6 +66,14 @@ export class AccountsService {
     await this.auth.accounts.update(id, { suspendedAt: at });
   }
 
+  // The finder badge, on the account's row. Decided by the reviews (the
+  // handovers module); an unknown account or an unchanged badge writes nothing.
+  async setFinderBadge(id: string, badge: boolean) {
+    const account = await this.auth.accounts.find(id);
+    if (account === null || account.finderBadge === badge) return;
+    await this.auth.accounts.update(account, { finderBadge: badge });
+  }
+
   // The account of Clavix user `sub` (made by `bun run admin:create` from the
   // machine client's `ensureUserByEmail`), its profile row made if nobody
   // holds it, and named the platform's admin. `phone` is the optional contact

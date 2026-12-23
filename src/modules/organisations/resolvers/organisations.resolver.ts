@@ -1,7 +1,7 @@
 import { requireOrgAgent, requireUser, requireVerified } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import { fromGeoJson } from "@/modules/config";
 import { maskEmail } from "@/shared/email";
+import { fromGeoJson } from "@/shared/geo";
 import { maskPhone } from "@/shared/phone";
 import { throttleVisitor } from "@/throttle";
 import { throttleOrganisation } from "../organisations.guards";

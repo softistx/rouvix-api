@@ -2,9 +2,10 @@ import { requirePlatformAdmin, requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
 import { i18n } from "@/i18n";
 import { audited } from "@/modules/moderation";
+import { fromGeoJson } from "@/shared/geo";
 import { throttleVisitor } from "@/throttle";
 import { safePlaceIdOf } from "../config.errors";
-import { fromGeoJson, languageOf } from "../config.utils";
+import { languageOf } from "../config.utils";
 import { shownText } from "../rules";
 import { includingInactive, localizedLabels } from "./support";
 

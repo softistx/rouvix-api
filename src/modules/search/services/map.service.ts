@@ -1,8 +1,8 @@
 import type { AppMongo } from "@/config/db";
-import { fromGeoJson } from "@/modules/config";
 import { dateString, publicTitle } from "@/modules/listings";
 import type { Now } from "@/shared/dates";
 import { invalidInput } from "@/shared/errors";
+import { fromGeoJson } from "@/shared/geo";
 import {
   type Box,
   boxIssues,

@@ -122,6 +122,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     },
   });
   const chat = chatServices(mongo, rest, {
+    accounts: accounts.accounts,
     safePlaces,
     organisations: accounts.organisations,
     listings,
@@ -132,6 +133,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     trust: moderation.trust,
   });
   const register = registerServices(mongo, rest, {
+    accounts: accounts.accounts,
     listings,
     categories,
     claims: () => claims,

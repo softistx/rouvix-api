@@ -1,5 +1,6 @@
 import { janusAccess } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
+import type { AccountsService } from "../accounts";
 import type { SafePlacesService } from "../config";
 import { ConversationsService, janusDirectory } from "../conversations";
 import { HandoversService, ReviewsService } from "../handovers";
@@ -20,6 +21,7 @@ export function chatServices(
   mongo: AppMongo,
   deps: ServiceDeps,
   parts: {
+    accounts: AccountsService;
     safePlaces: SafePlacesService;
     organisations: OrganisationsService;
     listings: ListingsService;
@@ -35,7 +37,7 @@ export function chatServices(
   const conversations = new ConversationsService(mongo, {
     access,
     organisations,
-    directory: janusDirectory(deps.auth, deps.identity),
+    directory: janusDirectory(parts.accounts, deps.identity),
     uploads: listings,
     trust,
     reports: parts.reports,
@@ -60,7 +62,7 @@ export function chatServices(
   });
   const reviews = new ReviewsService(mongo, {
     access,
-    directory: janusDirectory(deps.auth, deps.identity),
+    directory: janusDirectory(parts.accounts, deps.identity),
     trust,
     now: deps.now,
   });

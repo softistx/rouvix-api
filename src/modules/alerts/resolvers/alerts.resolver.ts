@@ -1,6 +1,6 @@
 import { requireUser } from "@/auth/guards";
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import { fromGeoJson } from "@/modules/config";
+import { fromGeoJson } from "@/shared/geo";
 import { throttleAlertWrite } from "../alerts.guards";
 
 // Every operation is the signed-in account's own and calls `requireUser`

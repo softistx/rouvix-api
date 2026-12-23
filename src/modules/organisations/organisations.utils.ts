@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { type GeoPoint, toGeoJson } from "@/modules/config";
 import { DAY_MS } from "@/shared/dates";
+import { type GeoPoint, toGeoJson } from "@/shared/geo";
 import type { OrganisationKind } from "./models";
 
 // An invitation lives 7 days, then it is replaced by a resend.

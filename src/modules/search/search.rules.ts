@@ -1,6 +1,6 @@
-import { distanceM, type GeoPoint } from "@/modules/config";
 import { dateString, publicTitle } from "@/modules/listings";
 import type { FieldIssue } from "@/shared/errors";
+import { distanceM, type GeoPoint } from "@/shared/geo";
 import { MAP_MAX, type SearchFilter } from "./search.utils";
 
 export interface Box {

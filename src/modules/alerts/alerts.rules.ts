@@ -1,7 +1,7 @@
-import { distanceM, fromGeoJson, type GeoPoint } from "@/modules/config";
 import { holderKeyOf } from "@/modules/listings";
 import { filterIssues, type SearchFilter } from "@/modules/search";
 import type { FieldIssue } from "@/shared/errors";
+import { distanceM, fromGeoJson, type GeoPoint } from "@/shared/geo";
 import { last4Key } from "@/shared/last4";
 
 // How many saved alerts an account holds (spec §5.8).

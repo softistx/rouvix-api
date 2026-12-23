@@ -43,10 +43,12 @@ describe("what the register keeps from the public", () => {
   test("the sensitive fields exist on the register's own types only", () => {
     expect(typesWith("receivedFrom")).toEqual(["RegisterEntry"]);
     expect(typesWith("by")).toEqual(["RegisterEvent"]);
-    // `PublicListing.photoKeys` is the masked public photos of a listing.
+    // `PublicListing.photoKeys` is the masked public photos of a listing, and
+    // `ReportedListing.photoKeys` the same ones, for the moderators.
     expect(typesWith("photoKeys").sort()).toEqual([
       "PublicListing",
       "RegisterEntry",
+      "ReportedListing",
     ]);
   });
 
