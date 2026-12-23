@@ -5,6 +5,7 @@ import type { CategoriesService } from "../config";
 import { janusDirectory } from "../conversations";
 import type { HandoversService } from "../handovers";
 import type { ListingsService } from "../listings";
+import type { OrganisationsService } from "../organisations";
 import { RegisterService } from "../register";
 import type { ServiceDeps } from "../services";
 
@@ -19,6 +20,7 @@ export function registerServices(
   }: {
     accounts: AccountsService;
     listings: ListingsService;
+    organisations: OrganisationsService;
     handovers: HandoversService;
     categories: CategoriesService;
     claims: () => ClaimsService;

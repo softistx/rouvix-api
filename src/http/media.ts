@@ -19,6 +19,7 @@ import {
   OrganisationMedia,
   organisationKinds,
 } from "../modules/organisations";
+import { RegisterAttachments } from "../modules/register";
 import type { Now } from "../shared/dates";
 import { requireClientMiddleware } from "./csrf";
 import type { PictureContext } from "./picture";
@@ -48,6 +49,7 @@ export const mediaApp = (
       app
         .use(MEDIA_PREFIX, requireClientMiddleware)
         .derive(({ viewer }) => {
+          const attachments = new RegisterAttachments(deps.mongo);
           const options = {
             viewer,
             access: deps.access,
@@ -55,6 +57,8 @@ export const mediaApp = (
             now: deps.now,
             audit: deps.audit,
             evidence: deps.evidence,
+            carriers: attachments,
+            deposits: attachments,
           };
           return {
             listingMedia: new ListingMedia(options),

@@ -134,6 +134,7 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
   });
   const register = registerServices(mongo, rest, {
     accounts: accounts.accounts,
+    organisations: accounts.organisations,
     listings,
     categories,
     claims: () => claims,

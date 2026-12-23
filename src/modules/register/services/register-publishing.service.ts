@@ -65,6 +65,9 @@ export class RegisterPublishing {
       viewer,
       { ...content, kind: "FOUND", publish: true },
       organisation._id,
+      // The entry's photos are its organisation's: any of its agents publishes
+      // them. A key only `input` gives stays the viewer's own upload.
+      { trustedKeys: entry.photoKeys },
     );
     await this.settlePublished(viewer, entry, organisation, listing._id, input);
     return this.entries.get(organisation._id, id);

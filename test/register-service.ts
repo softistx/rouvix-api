@@ -5,6 +5,7 @@ import type { OrganisationDocument } from "@/modules/organisations";
 import { OrganisationRelations } from "@/modules/organisations/organisations.janus";
 import { OrganisationsService } from "@/modules/organisations/services/organisations.service";
 import type { RegisterDeps } from "@/modules/register/services/register.types";
+import { RegisterAttachments } from "@/modules/register/services/register-attachments.service";
 import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase } from "~/db";
 import { fakeE164, signedIn } from "~/fixtures";
@@ -17,7 +18,11 @@ export async function registerKit() {
   const kit: AuthApp = authApp();
   const state = {
     uploads: {} as Record<string, { accountId: string; kind: string }>,
-    declared: [] as Array<{ content: unknown; orgId: ObjectId | undefined }>,
+    declared: [] as Array<{
+      content: unknown;
+      orgId: ObjectId | undefined;
+      trusted: unknown;
+    }>,
     closed: [] as string[],
     confirmed: [] as string[],
     handover: undefined as unknown as {
@@ -43,12 +48,19 @@ export async function registerKit() {
       dropPartner: async () => undefined,
     },
     uploads: { upload: async (key: string) => state.uploads[key] },
+    deposits: new RegisterAttachments(mongo),
     now: () => new Date(),
   } as never);
   const deps = {
+    organisations,
     listings: {
-      declare: async (_viewer: Viewer, input: unknown, orgId?: ObjectId) => {
-        state.declared.push({ content: input, orgId });
+      declare: async (
+        _viewer: Viewer,
+        input: unknown,
+        orgId?: ObjectId,
+        trusted?: unknown,
+      ) => {
+        state.declared.push({ content: input, orgId, trusted });
         return { _id: new ObjectId() };
       },
       close: async (_viewer: Viewer, id: string) => {

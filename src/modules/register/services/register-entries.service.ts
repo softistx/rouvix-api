@@ -3,12 +3,14 @@ import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import { dayOfString, PHOTO_KIND } from "@/modules/listings";
+import { DOCUMENT_KIND } from "@/modules/organisations";
 import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
 import { scoped } from "@/tenancy";
 import { entryNotFound, invalidStatus, lockedOn } from "../register.errors";
 import {
   dateIssues,
+  entryDocumentIssues,
   FROM,
   isPublishedEdit,
   photoIssues,
@@ -20,6 +22,7 @@ import type {
   RegisterDeps,
   RegisterEntryDocument,
 } from "./register.types";
+import { RegisterAttachments } from "./register-attachments.service";
 
 const ATTEMPTS = 5;
 
@@ -27,10 +30,17 @@ const ATTEMPTS = 5;
 // `scoped()`, so another organisation's entry is found by nobody: one entry,
 // the intake that numbers it and the edit of what the agents state.
 export class RegisterEntries {
+  private readonly attachments: RegisterAttachments;
+
   constructor(
     private readonly mongo: AppMongo,
-    private readonly deps: Pick<RegisterDeps, "listings" | "now">,
-  ) {}
+    private readonly deps: Pick<
+      RegisterDeps,
+      "listings" | "organisations" | "now"
+    >,
+  ) {
+    this.attachments = new RegisterAttachments(mongo);
+  }
 
   // The register as `viewer` writes it (stamps `createdBy`/`updatedBy`), still
   // through the organisation's scope.
@@ -55,13 +65,14 @@ export class RegisterEntries {
   }
 
   // Writes the next number of the register; two intakes racing for one number
-  // meet the unique index and the loser takes the next.
+  // meet the unique index and the loser takes the next. The input is checked
+  // again on each attempt: a loser of a race for a document is refused.
   async intake(viewer: Viewer, organisationId: ObjectId, input: IntakeInput) {
     const foundAt = dayOfString(input.foundAt);
     const now = this.deps.now();
-    await this.check(viewer, input.photoKeys, { foundAt });
     const entries = this.of(organisationId);
     for (let attempt = 1; ; attempt++) {
+      await this.check(viewer, { ...input, foundAt });
       const last = await entries.findFirst({}, { sort: { number: -1 } });
       try {
         return await this.writer(viewer, organisationId).create({
@@ -73,6 +84,7 @@ export class RegisterEntries {
           title: input.title,
           description: input.description ?? null,
           photoKeys: input.photoKeys,
+          documentKeys: input.documentKeys ?? [],
           storage: {
             shelf: input.storage?.shelf ?? null,
             box: input.storage?.box ?? null,
@@ -108,61 +120,91 @@ export class RegisterEntries {
       ) {
         throw invalidStatus(entry.status);
       }
-      await this.check(
-        viewer,
-        input.photoKeys ?? [],
-        { foundAt: patch.foundAt },
-        entry,
-      );
-      const written = await this.writer(viewer, organisationId).update(
-        entry._id,
-        {
+      await this.check(viewer, { ...input, foundAt: patch.foundAt }, entry);
+      const written = await this.writer(viewer, organisationId)
+        .update(entry._id, {
           ...patch,
           events: [
             ...entry.events,
             eventOf(viewer.id, "EDITED", this.deps.now()),
           ],
           version,
-        },
-      );
+        })
+        // Another entry took a document meanwhile (the unique index).
+        .catch((error) => {
+          if (!isDuplicate(error)) throw error;
+          throw invalidInput(
+            entryDocumentIssues(input.documentKeys ?? [], new Set()),
+          );
+        });
       return written;
     });
   }
 
-  // The pure checks on the date and the photos, the photos being the viewer's
-  // own uploads that no entry of the register carries (the entry's own stay).
+  // The checks on the date, the photos and the documents. The entry's own keys
+  // stay; a new one is the viewer's own upload.
   private async check(
     viewer: Viewer,
-    keys: readonly string[],
-    input: { foundAt?: Date | undefined },
+    input: {
+      foundAt?: Date | undefined;
+      photoKeys?: string[] | null | undefined;
+      documentKeys?: string[] | null | undefined;
+    },
     current?: RegisterEntryDocument,
   ) {
+    const photos = input.photoKeys ?? [];
+    const documents = input.documentKeys ?? [];
     const issues = [
       ...dateIssues(input.foundAt, this.deps.now()),
-      ...photoIssues(keys, await this.freeKeys(viewer, keys, current)),
+      ...photoIssues(photos, await this.freePhotos(viewer, photos, current)),
+      ...entryDocumentIssues(
+        documents,
+        await this.freeDocuments(viewer, documents, current),
+      ),
     ];
     if (issues.length > 0) throw invalidInput(issues);
   }
 
-  private async freeKeys(
+  private async freePhotos(
     viewer: Viewer,
     keys: readonly string[],
     current?: RegisterEntryDocument,
   ) {
-    const own = new Set(current?.photoKeys);
+    const mine = await this.uploadedBy(viewer, keys, PHOTO_KIND);
+    return new Set([...(current?.photoKeys ?? []), ...mine]);
+  }
+
+  // A new document is also on no verification request and no other entry.
+  private async freeDocuments(
+    viewer: Viewer,
+    keys: readonly string[],
+    current?: RegisterEntryDocument,
+  ) {
+    const own = current?.documentKeys ?? [];
+    const mine = await this.uploadedBy(viewer, keys, DOCUMENT_KIND);
+    const [requested, carried] = await Promise.all([
+      this.deps.organisations.documentKeysOnRequests(mine),
+      this.attachments.documentKeysCarried(mine, current?._id.toHexString()),
+    ]);
+    return new Set([
+      ...own,
+      ...mine.filter((key) => !requested.has(key) && !carried.has(key)),
+    ]);
+  }
+
+  // The keys among `keys` the viewer uploaded to the kind.
+  private async uploadedBy(
+    viewer: Viewer,
+    keys: readonly string[],
+    kind: string,
+  ) {
     const rows = await Promise.all(
       keys.map(
         async (key) => [key, await this.deps.listings.upload(key)] as const,
       ),
     );
-    return new Set(
-      rows
-        .filter(
-          ([key, row]) =>
-            own.has(key) ||
-            (row?.accountId === viewer.id && row.kind === PHOTO_KIND),
-        )
-        .map(([key]) => key),
-    );
+    return rows
+      .filter(([, row]) => row?.accountId === viewer.id && row.kind === kind)
+      .map(([key]) => key);
   }
 }

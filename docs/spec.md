@@ -280,7 +280,7 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
 - `requestVerification(slug, documents[])` (an official letter or registration,
   private). Only a verified organisation shows the badge and may be a safe place.
 - **Register** (`registerEntries`, scoped): `RegisterEntry { id, number (per org,
-  sequential), receivedAt, receivedFrom?, foundAt, categoryKey, description, photos,
+  sequential), receivedAt, receivedFrom?, foundAt, categoryKey, description, photos, documents (private, agents only),
   storage (shelf, box), status: STORED | PUBLISHED | HANDED_OVER | TRANSFERRED |
   DESTROYED, listingId?, handedOverTo?, events[] }`. Intake, edit, publish as a `FOUND`
   listing (the org is its finder), record a handover (with the code), a transfer (ID to

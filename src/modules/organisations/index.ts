@@ -1,6 +1,7 @@
 export { codes, noLocation } from "./organisations.errors";
 export { OrganisationRelations } from "./organisations.janus";
 export {
+  DOCUMENT_KIND,
   type DocumentRequirements,
   organisationKinds,
 } from "./organisations.media";

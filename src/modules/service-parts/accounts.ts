@@ -9,6 +9,7 @@ import {
   OrganisationRelations,
   OrganisationsService,
 } from "../organisations";
+import { RegisterAttachments } from "../register";
 import type { ServiceDeps } from "../services";
 
 // Who the viewer is: the accounts over Clavix's identity, the profile, and the
@@ -33,6 +34,7 @@ export function accountServices(
     organisations: new OrganisationsService(mongo, deps.auth, relations, {
       safePlaces: parts.safePlaces,
       uploads: parts.listings,
+      deposits: new RegisterAttachments(mongo),
       now: deps.now,
     }),
     members: new MembersService(mongo, relations, deps.now, invitationMail),
