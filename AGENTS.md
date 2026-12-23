@@ -64,7 +64,8 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 - A suspended account (`suspendedAt`, moderation) or a disabled one (`disabledAt`, Clavix's `user.disabled` webhook, lifted by
   `user.enabled`) passes no guard (`requireUser`: `accounts.errors.suspended`, 403); `viewer` still tells it. `user.deleted` tombstones the
   sub (`erasedSubs`: sub and date only, so a still-valid token gets 401 and makes no row), erases the `accounts` row and revokes the
-  platform and organisation roles (`organisation:<id>#admins|agents`). The janus-to-accounts migration skips a user with no e-mail
+  platform and organisation roles (`organisation:<id>#admins|agents`). The webhook then erases the sub's notices, preferences
+  and push subscriptions (`ErasedNotifications`, the retired copies included), after the tombstone. The janus-to-accounts migration skips a user with no e-mail
   (a legacy phone-only account; production holds none). The webhooks are `POST /webhooks/clavix` (`src/config/clavix-webhooks.ts`, secret file mode 0600).
   **The profile is Clavix's, read live, never copied** (owner rule 2026-12-06): the app stores no name, given or family name or
   picture URL (the old `name`, `givenName`, `familyName` and `pictureUrl` fields of existing rows are no longer read nor written, and

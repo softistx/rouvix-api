@@ -22,7 +22,8 @@ export class AccountEventsService {
   // The account is deleted at Clavix: the sub is tombstoned (a token still
   // valid is refused), the profile row goes, and the platform and organisation
   // roles with it. What other modules keep about the person (listings, claims,
-  // member rows) stays under their own retention.
+  // member rows) stays under their own retention; the notifications are erased
+  // by the webhook, after this.
   async erase(sub: string, at = new Date()) {
     const holder = { type: "user", id: sub } as const;
     await this.auth.accounts.tombstone(sub, at);

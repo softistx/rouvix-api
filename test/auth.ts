@@ -10,7 +10,9 @@ import { mongo } from "@/config/db";
 import { clientHeader } from "@/http/csrf";
 import { identityDirectory } from "@/modules/accounts";
 import type { TranslationParts } from "@/modules/config";
+import { ErasedNotifications } from "@/modules/notifications";
 import { localRedactor } from "@/redactor";
+import { clavixIssuer } from "@/shared/clavix-issuer";
 import type { Throttle } from "@/throttle";
 import { ephemeralIdVault } from "@/vault";
 import { fakeClaude, fakeOllama } from "~/ai";
@@ -35,6 +37,8 @@ export function authApp(
     readPicture?: typeof fetch;
     // The labels' translation, off by default.
     translation?: TranslationParts;
+    // What the `user.deleted` webhook erases of the notifications.
+    notifications?: Pick<ErasedNotifications, "erase">;
   } = {},
 ) {
   const clock = fixedClock(Date.now());
@@ -70,6 +74,9 @@ export function authApp(
     webhooks: clavixWebhookPlugin(auth, {
       secret: webhookSecret,
       identity,
+      notifications:
+        options.notifications ??
+        new ErasedNotifications(mongo.db, clavixIssuer()),
     }),
     sms,
     mailer,

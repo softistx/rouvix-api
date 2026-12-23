@@ -10,6 +10,7 @@ export { renderNotice } from "./notifications.render";
 export { recipientOf } from "./notifications.utils";
 export { notificationResolvers as notifications } from "./resolvers";
 export {
+  ErasedNotifications,
   type NotifyDeps,
   type NotifyEvent,
   NotifyService,

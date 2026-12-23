@@ -13,7 +13,7 @@ import {
   clavixProfileOf,
   clavixViewer,
 } from "./config/clavix";
-import { clavixWebhookPlugin } from "./config/clavix-webhooks";
+import { serverClavixWebhooks, type Webhooks } from "./config/clavix-webhooks";
 import { mongo } from "./config/db";
 import { env } from "./config/env";
 import { serverGeocoder } from "./config/geocoder";
@@ -79,7 +79,7 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   now?: Now;
   onUnexpected?: ReportUnexpected;
   // Clavix's user webhooks; a spec gives its own secret and stores.
-  webhooks?: ReturnType<typeof clavixWebhookPlugin>;
+  webhooks?: Webhooks;
   // The machine client, issuer and fetch behind `GET /media/accounts/:accountId/picture`;
   // a spec gives its own.
   picture?: {
@@ -188,7 +188,7 @@ export function createApp(options: AppOptions = {}) {
     proxySecret: options.proxySecret ?? env.PROXY_SECRET,
   })
     .plugin(probes(cataloguesReady, clavix?.ready))
-    .plugin(options.webhooks ?? clavixWebhookPlugin(auth, { identity }))
+    .plugin(options.webhooks ?? serverClavixWebhooks(auth, identity))
     .use("/graphql", noStoreMiddleware)
     .plugin((app) => graphql(app, graphqlOptions(deps, options.onUnexpected)))
     .plugin(
