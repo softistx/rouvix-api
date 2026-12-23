@@ -995,6 +995,16 @@ enum ListingStatus {
   REMOVED
 }
 
+"""A town that has open listings. A name and a count, never a place."""
+type ListingTown {
+  """Its open listings, as `searchListings` counts them for that `city`."""
+  count: Int!
+  """
+  As most of its listings spell it; give it back as `ListingFilter.city`.
+  """
+  name: String!
+}
+
 """A date and a time with no offset, such as 2024-03-10T10:15:30."""
 scalar LocalDateTime
 
@@ -1054,10 +1064,14 @@ A lost listing's loss area: its centre is blurred, never the exact point.
 type MapCircle {
   categoryKey: String!
   center: GeoPoint!
+  """The day lost or found."""
+  date: Date!
   documentType: String
   """Read it with `listing(id:)`."""
   id: ID!
   radiusM: Int!
+  """The public title, null for an ID document, as `PublicListing.title`."""
+  title: String
 }
 
 """Several found listings close together at this zoom."""
@@ -1072,10 +1086,14 @@ type MapCluster {
 """A found listing on the map, at its blurred point."""
 type MapMarker {
   categoryKey: String!
+  """The day lost or found."""
+  date: Date!
   documentType: String
   """Read it with `listing(id:)`."""
   id: ID!
   point: GeoPoint!
+  """The public title, null for an ID document, as `PublicListing.title`."""
+  title: String
 }
 
 """
@@ -2026,6 +2044,15 @@ type Query {
   The claims on a listing the viewer may edit (its author, or an agent of its organisation); any other listing is `listings.errors.listing-not-found`.
   """
   listingClaims(listingId: ID!): [ClaimReview!]! @listSize(assumedSize: 100)
+  """
+  The towns that have open listings, the most listings first, then by name.
+  `text` keeps the names it matches: each word anywhere inside, in any order,
+  case and accents ignored, 4 words at most. `countryCode` keeps one country's
+  listings (`ListingFilter` has no country, so a name two countries share then
+  counts fewer than `city` finds). An ID document's town is never counted.
+  Public; counted against the caller's address (`throttle.errors.too-many`, 429).
+  """
+  listingTowns(countryCode: String @constraint(pattern: "^[A-Z]{2}$"), first: Int = 20 @constraint(min: 1, max: 100), text: String @constraint(minLength: 1, maxLength: 80)): [ListingTown!]! @listSize(assumedSize: 100)
   """
   The open listings of a box, ready to draw: found ones as markers, clustered
   on the server for the zoom (`zoom` 0 to 22, worked out from the box when

@@ -11,6 +11,7 @@ import {
   droppedKeysOf,
   objectKeysOf,
   publicPoint,
+  publicTitle,
   sameItems,
   searchPoint,
   searchTextOf,
@@ -156,5 +157,14 @@ describe("the photo helpers", () => {
     ]);
     expect(droppedKeysOf(checks)).toEqual([`listing-photos/${K1}/full`]);
     expect(blurredObjectKey(B1)).toBe(`listing-blurred/${B1}`);
+  });
+});
+
+describe("publicTitle", () => {
+  test("the title of an ordinary listing, none for an ID document", () => {
+    expect(publicTitle({ documentType: null, title: "Clés" })).toBe("Clés");
+    expect(
+      publicTitle({ documentType: "CNI", title: "Carte de X" }),
+    ).toBeNull();
   });
 });

@@ -100,6 +100,12 @@ type MapMarker {
   id: ID!
   categoryKey: String!
   documentType: String
+  """
+  The public title, null for an ID document, as `PublicListing.title`.
+  """
+  title: String
+  "The day lost or found."
+  date: Date!
   point: GeoPoint!
 }
 
@@ -118,6 +124,12 @@ type MapCircle {
   id: ID!
   categoryKey: String!
   documentType: String
+  """
+  The public title, null for an ID document, as `PublicListing.title`.
+  """
+  title: String
+  "The day lost or found."
+  date: Date!
   center: GeoPoint!
   radiusM: Int!
 }
@@ -132,6 +144,14 @@ type ListingMap {
   circles: [MapCircle!]! @listSize(assumedSize: 500)
   "More listings matched than were read: zoom in or narrow the filter."
   truncated: Boolean!
+}
+
+"A town that has open listings. A name and a count, never a place."
+type ListingTown {
+  "As most of its listings spell it; give it back as `ListingFilter.city`."
+  name: String!
+  "Its open listings, as `searchListings` counts them for that `city`."
+  count: Int!
 }
 
 extend type Query {
@@ -159,4 +179,17 @@ extend type Query {
     filter: ListingFilter
     zoom: Int @constraint(min: 0, max: 22)
   ): ListingMap!
+  """
+  The towns that have open listings, the most listings first, then by name.
+  `text` keeps the names it matches: each word anywhere inside, in any order,
+  case and accents ignored, 4 words at most. `countryCode` keeps one country's
+  listings (`ListingFilter` has no country, so a name two countries share then
+  counts fewer than `city` finds). An ID document's town is never counted.
+  Public; counted against the caller's address (`throttle.errors.too-many`, 429).
+  """
+  listingTowns(
+    text: String @constraint(minLength: 1, maxLength: 80)
+    countryCode: String @constraint(pattern: "^[A-Z]{2}$")
+    first: Int = 20 @constraint(min: 1, max: 100)
+  ): [ListingTown!]! @listSize(assumedSize: 100)
 }

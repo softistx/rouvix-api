@@ -5,7 +5,7 @@ import { type AuthApp, authApp } from "~/auth";
 import { clearDatabase, resetConfig } from "~/db";
 import { foundContent, listingsAs, lostContent } from "~/listings";
 import { refusal } from "~/refusals";
-import { publishFound, publishLost } from "~/search";
+import { daysAgo, publishFound, publishLost } from "~/search";
 
 let kit: AuthApp;
 beforeEach(async () => {
@@ -135,6 +135,44 @@ describe("lost listings", () => {
     expect([lost.markers.length, lost.circles.length]).toEqual([0, 1]);
     const found = await me.services.map.map(around, { kind: "FOUND" }, 22);
     expect([found.markers.length, found.circles.length]).toEqual([1, 0]);
+  });
+});
+
+describe("titles and days", () => {
+  test("a marker and a circle carry the public title and the day", async () => {
+    const me = await listingsAs(kit);
+    await publishFound(me, {
+      title: "Clés trouvées",
+      date: daysAgo(3),
+      place: place(4.05, 9.7),
+    });
+    await publishLost(me, { title: "Sac perdu", date: daysAgo(5) });
+    const map = await me.services.map.map(around, {}, 22);
+    expect(map.markers).toEqual([
+      expect.objectContaining({ title: "Clés trouvées", date: daysAgo(3) }),
+    ]);
+    expect(map.circles).toEqual([
+      expect.objectContaining({ title: "Sac perdu", date: daysAgo(5) }),
+    ]);
+  });
+
+  test("an ID document has its day and no title, as the masked view", async () => {
+    const me = await listingsAs(kit);
+    const id = { documentType: "CNI", categoryKey: "DOCUMENT" };
+    await publishFound(me, {
+      ...id,
+      title: "Carte de Jeanne Tchoua",
+      place: place(4.05, 9.7),
+    });
+    await publishLost(me, { ...id, title: "Carte de Paul Essomba" });
+    const map = await me.services.map.map(around, {}, 22);
+    expect(map.markers.map((m) => [m.title, m.date])).toEqual([
+      [null, expect.any(String)],
+    ]);
+    expect(map.circles.map((c) => [c.title, c.date])).toEqual([
+      [null, expect.any(String)],
+    ]);
+    expect(JSON.stringify(map)).not.toMatch(/Tchoua|Essomba/);
   });
 });
 

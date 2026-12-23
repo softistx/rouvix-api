@@ -67,6 +67,51 @@ export function matchOf(
   return match;
 }
 
+// What a visitor narrows the towns by.
+export interface TownsFilter {
+  text?: string | null | undefined;
+  countryCode?: string | null | undefined;
+}
+
+// The towns of the listings a search finds (`matchOf`), one row per folded name
+// (`cityKey`, which an ID document never has): the spelling most of them use,
+// and how many they are. Most listings first, then by folded name.
+export function townsPipeline(
+  { text, countryCode }: TownsFilter,
+  now: Date,
+  first: number,
+) {
+  const match = {
+    ...matchOf({}, now),
+    cityKey: { $ne: null },
+    ...(countryCode && { countryCode }),
+    // Each typed word anywhere inside the name, accents and ligatures folded.
+    ...(text && {
+      $and: [searchFilter(text, { field: "cityKey", mode: "raw" })],
+    }),
+  };
+  return [
+    { $match: match },
+    {
+      $group: {
+        _id: { key: "$cityKey", name: "$place.city" },
+        count: { $sum: 1 },
+      },
+    },
+    { $sort: { count: -1 as const, "_id.name": 1 as const } },
+    {
+      $group: {
+        _id: "$_id.key",
+        name: { $first: "$_id.name" },
+        count: { $sum: "$count" },
+      },
+    },
+    { $sort: { count: -1 as const, _id: 1 as const } },
+    { $limit: first },
+    { $project: { _id: 0, name: 1, count: 1 } },
+  ];
+}
+
 // How well a typed text fits the stored words of a listing, for the relevance
 // order: each typed word (folded, the first 4) scores its best stored word, 3
 // for the same word, 2 for one it begins, 1 for one it is inside; the sum.

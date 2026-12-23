@@ -35,7 +35,8 @@ type User = {
   updatedAt: Date;
 };
 
-// A date only when the value parses to one.
+// A date only when the value parses to one. An unparsable `suspendedAt` thus
+// becomes null, which LIFTS the suspension.
 const when = (value: string | null | undefined) => {
   const date = value ? new Date(value) : null;
   return date !== null && !Number.isNaN(date.getTime()) ? date : null;

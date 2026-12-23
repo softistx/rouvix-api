@@ -3,8 +3,8 @@ import type { Auth } from "@/auth/auth";
 
 // What Clavix's user webhooks mean for the app (`user.disabled`,
 // `user.enabled`, `user.deleted`): the identity is Clavix's, the platform roles
-// are the app's. An unknown `sub` is skipped by the receiver
-// before these run.
+// are the app's. A `sub` the app holds no row for reaches these too: `disable`
+// and `enable` then change nothing, `erase` still tombstones it.
 export class AccountEventsService {
   constructor(private readonly auth: Pick<Auth, "accounts" | "permissions">) {}
 

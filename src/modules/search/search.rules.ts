@@ -1,4 +1,5 @@
 import { distanceM, type GeoPoint } from "@/modules/config";
+import { dateString, publicTitle } from "@/modules/listings";
 import type { FieldIssue } from "@/shared/errors";
 import { MAP_MAX, type SearchFilter } from "./search.utils";
 
@@ -64,6 +65,8 @@ export interface MapPoint {
   id: string;
   categoryKey: string;
   documentType: string | null;
+  title: string | null;
+  date: string;
   point: GeoPoint;
 }
 
@@ -129,11 +132,15 @@ export const pointOf = (doc: {
   _id: { toHexString(): string };
   categoryKey: string;
   documentType: string | null;
+  title: string;
+  date: Date;
   geo: { coordinates: readonly [number, number] };
 }): MapPoint => ({
   id: doc._id.toHexString(),
   categoryKey: doc.categoryKey,
   documentType: doc.documentType,
+  title: publicTitle(doc),
+  date: dateString(doc.date),
   point: {
     latitude: doc.geo.coordinates[1],
     longitude: doc.geo.coordinates[0],

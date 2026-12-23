@@ -14,6 +14,8 @@ const pt = (n: number, lat: number, lon: number): MapPoint => ({
   id: String(n),
   categoryKey: "KEYS",
   documentType: null,
+  title: "Clés",
+  date: "2026-11-01",
   point: { latitude: lat, longitude: lon },
 });
 

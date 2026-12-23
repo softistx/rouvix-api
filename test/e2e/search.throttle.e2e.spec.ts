@@ -13,6 +13,9 @@ const MAP = graphql(`
     mapListings(bbox: $bbox) { truncated }
   }
 `);
+const TOWNS = graphql(`
+  query ThrottledTowns { listingTowns { name } }
+`);
 const LISTING = graphql(`
   query ThrottledListing($id: ID!) { listing(id: $id) { id } }
 `);
@@ -47,6 +50,12 @@ describe("visitor reads are throttled per address", () => {
       "throttle.errors.too-many",
     );
     expect(throttle.keys()).toEqual(["visitor-read:unknown"]);
+  });
+
+  test("the towns count in the same budget", async () => {
+    const as = authApp({ throttle: memoryThrottle(1, 60) }).client();
+    expect((await as.query(TOWNS)).errors).toBeUndefined();
+    expect(codeOf(await as.query(TOWNS))).toBe("throttle.errors.too-many");
   });
 
   test("a listing read and the safe places near a point count in the same budget", async () => {

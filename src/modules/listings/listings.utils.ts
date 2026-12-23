@@ -31,6 +31,13 @@ export const CLOSABLE_STATUSES: readonly ListingStatus[] = [
 export const addDays = (from: Date, days: number) =>
   new Date(from.getTime() + days * DAY_MS);
 
+// The title a visitor reads: none for an ID document, whose free text may name
+// its holder. `PublicListing` and the map both take it from here.
+export const publicTitle = (listing: {
+  documentType: string | null;
+  title: string;
+}): string | null => (listing.documentType === null ? listing.title : null);
+
 // The UTC day of an instant, at midnight.
 export const dayOf = (date: Date) =>
   new Date(

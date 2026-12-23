@@ -10,6 +10,7 @@ export {
   dateString,
   dayOfString,
   type ListingContent,
+  publicTitle,
 } from "./listings.utils";
 export type { ListingKind } from "./models";
 export { listingResolvers as listings } from "./resolvers";
