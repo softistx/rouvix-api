@@ -33,6 +33,7 @@ import { francophoneCountries } from "./2026-12-23-francophone-countries.migrati
 import { labelTexts } from "./2026-12-23-label-texts.migration";
 import { notifyData } from "./2026-12-23-notify-data.migration";
 import { notifyErrors } from "./2026-12-23-notify-errors.migration";
+import { notifyErrorsSpacing } from "./2026-12-25-notify-errors-spacing.migration";
 
 // The migrations `bun run db:migrate` applies, in EXECUTION order: the only
 // thing `migrate`, `rollback` and the boot check read. A new migration is
@@ -76,4 +77,5 @@ export const migrations: readonly Migration[] = [
   notifyErrors,
   notifyData,
   francophoneCountries,
+  notifyErrorsSpacing,
 ];

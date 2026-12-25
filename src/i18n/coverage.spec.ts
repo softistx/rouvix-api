@@ -12,6 +12,10 @@ import { dateParams } from "./params";
 const rows = await mongo.db.translations.raw.find({}).toArray();
 const byKey = new Map(rows.map((row) => [row._id, row]));
 
+// Codes the API no longer answers: a migration never deletes, so their message
+// stays. `notification-not-found` went when @softistx/notify came (#127).
+const RETIRED = ["notifications.errors.notification-not-found"];
+
 const shape = (text: string) =>
   parseMessage(text)
     .map(({ name, kind }) => `${name}:${kind}`)
@@ -38,7 +42,7 @@ describe("the error codes and their translations", () => {
   });
 
   test("every translation of a code namespace is a code of the inventory", () => {
-    const known = new Set<string>(errorCodes);
+    const known = new Set<string>([...errorCodes, ...RETIRED]);
     const strays = rows
       .filter((row) => /\.errors$/.test(row.namespace))
       .filter((row) => !known.has(row._id))
