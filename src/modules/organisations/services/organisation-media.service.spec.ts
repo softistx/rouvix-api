@@ -5,7 +5,7 @@ import { mongo } from "@/config/db";
 import { AuditLog } from "@/modules/moderation";
 import { clearDatabase } from "~/db";
 import { refusal } from "~/refusals";
-import { DOCUMENT_KIND } from "../organisations.media";
+import { DOCUMENT_KIND, LOGO_KIND } from "../organisations.media";
 import { OrganisationMedia } from "./organisation-media.service";
 
 // Who reads a verification document: its uploader until it is attached, then
@@ -160,5 +160,55 @@ describe("mayRead", () => {
       { $set: { kind: "listing-photos" } },
     );
     expect(await media(uploader).mayRead(KEY)).toBe(false);
+  });
+});
+
+describe("mayReadLogo", () => {
+  const logo = crypto.randomUUID();
+  beforeEach(async () => {
+    await mongo.db.listingUploads.create({
+      _id: logo,
+      accountId: uploader.id,
+      kind: LOGO_KIND,
+      contentType: "image/webp",
+      size: 10,
+    });
+  });
+  const wear = () =>
+    mongo.db.organisations.create({
+      _id: own,
+      name: "Mairie",
+      slug: "mairie",
+      kind: "TOWN_HALL",
+      city: "Douala",
+      countryCode: "CM",
+      logoKey: logo,
+    });
+
+  test("before it is worn, its uploader alone", async () => {
+    expect(await media(uploader).mayReadLogo(logo)).toBe(true);
+    for (const v of [null, viewer(AGENT), viewer(MOD)]) {
+      expect(await media(v).mayReadLogo(logo)).toBe(false);
+    }
+  });
+
+  test("once worn, the organisation's members and nobody else", async () => {
+    await wear();
+    expect(await media(viewer(OWN_ADMIN)).mayReadLogo(logo)).toBe(true);
+    expect(await media(viewer(AGENT)).mayReadLogo(logo)).toBe(true);
+    for (const v of [
+      null,
+      uploader,
+      viewer("stranger"),
+      viewer(OTHER_ADMIN),
+      viewer(MOD),
+      viewer(AGENT, new Date()),
+    ]) {
+      expect(await media(v).mayReadLogo(logo)).toBe(false);
+    }
+  });
+
+  test("an upload of another kind is not read as a logo", async () => {
+    expect(await media(uploader).mayReadLogo(KEY)).toBe(false);
   });
 });

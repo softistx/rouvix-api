@@ -16,6 +16,8 @@ let service: OrganisationsService;
 let uploadRows: Record<string, { accountId: string; kind: string }>;
 let partners: string[];
 let deposited: Set<string>;
+let attachable: Set<string>;
+let dropped: string[];
 
 beforeEach(async () => {
   await clearDatabase();
@@ -23,6 +25,8 @@ beforeEach(async () => {
   uploadRows = {};
   partners = [];
   deposited = new Set();
+  attachable = new Set();
+  dropped = [];
   service = new OrganisationsService(
     mongo,
     kit.auth,
@@ -39,6 +43,14 @@ beforeEach(async () => {
       },
       uploads: { upload: async (key: string) => uploadRows[key] },
       deposits: { documentKeysCarried: async () => deposited },
+      logos: {
+        attachable: async (_viewer: unknown, key: string) =>
+          attachable.has(key),
+        drop: async (key: string) => {
+          dropped.push(key);
+          return true;
+        },
+      },
       now: () => new Date(),
     } as never,
   );
@@ -201,6 +213,122 @@ describe("update", () => {
     );
     expect(error.extensions["code"]).toBe("organisations.errors.no-location");
     expect(set.isSafePlace).toBe(false);
+  });
+});
+
+describe("update, the organisation's mark", () => {
+  const made = async () => {
+    const viewer = await viewerAt(1);
+    const org = await service.create(viewer, input("mairie"));
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+    attachable.add(first).add(second);
+    return { viewer, org, first, second };
+  };
+
+  test("a picture and a symbol replace each other, and the picture left is dropped", async () => {
+    const { viewer, org, first, second } = await made();
+    expect(org).toMatchObject({ logoKey: null, iconName: null });
+    let now = await service.update(
+      viewer,
+      org._id,
+      { logoKey: first },
+      org.version,
+    );
+    now = await service.update(
+      viewer,
+      org._id,
+      { logoKey: second },
+      now.version,
+    );
+    expect(dropped).toEqual([first]);
+    now = await service.update(
+      viewer,
+      org._id,
+      { iconName: "fa/solid/building" },
+      now.version,
+    );
+    expect(now).toMatchObject({
+      logoKey: null,
+      iconName: "fa/solid/building",
+    });
+    expect(dropped).toEqual([first, second]);
+  });
+
+  test("left out changes nothing and null removes", async () => {
+    const { viewer, org, first } = await made();
+    let now = await service.update(
+      viewer,
+      org._id,
+      { logoKey: first },
+      org.version,
+    );
+    now = await service.update(viewer, org._id, { hours: "8h" }, now.version);
+    expect(now.logoKey).toBe(first);
+    // The current key sent back is not checked again.
+    attachable.clear();
+    now = await service.update(
+      viewer,
+      org._id,
+      { logoKey: first },
+      now.version,
+    );
+    expect(dropped).toEqual([]);
+    now = await service.update(viewer, org._id, { logoKey: null }, now.version);
+    expect(now.logoKey).toBeNull();
+    expect(dropped).toEqual([first]);
+  });
+
+  test("both at once, and an upload that cannot be attached, are refused and drop nothing", async () => {
+    const { viewer, org, first } = await made();
+    const both = await refusal(
+      service.update(
+        viewer,
+        org._id,
+        { logoKey: first, iconName: "fa/solid/building" },
+        org.version,
+      ),
+    );
+    expect(both.extensions["code"]).toBe("organisations.errors.logo-and-icon");
+    const unknown = await refusal(
+      service.update(
+        viewer,
+        org._id,
+        { logoKey: crypto.randomUUID() },
+        org.version,
+      ),
+    );
+    expect(unknown.extensions["code"]).toBe(
+      "organisations.errors.logo-not-found",
+    );
+    expect(dropped).toEqual([]);
+  });
+
+  test("an upload another organisation wears is refused by the index", async () => {
+    const { viewer, org, first } = await made();
+    const second = await service.create(viewer, input("autre"));
+    await service.update(viewer, org._id, { logoKey: first }, org.version);
+    const error = await refusal(
+      service.update(viewer, second._id, { logoKey: first }, second.version),
+    );
+    expect(error.extensions["code"]).toBe(
+      "organisations.errors.logo-not-found",
+    );
+  });
+
+  test("an organisation written before the fields is updated as any other", async () => {
+    const { viewer, org } = await made();
+    await mongo.db.organisations.raw.updateOne(
+      { _id: org._id },
+      { $unset: { logoKey: "", iconName: "" } },
+    );
+    const updated = await service.update(
+      viewer,
+      org._id,
+      { hours: "8h" },
+      org.version,
+    );
+    expect(updated.hours).toBe("8h");
+    expect(dropped).toEqual([]);
   });
 });
 

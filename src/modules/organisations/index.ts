@@ -3,6 +3,7 @@ export { OrganisationRelations } from "./organisations.janus";
 export {
   DOCUMENT_KIND,
   type DocumentRequirements,
+  LOGO_KIND,
   organisationKinds,
 } from "./organisations.media";
 export { organisationResolvers as organisations } from "./resolvers";
@@ -12,6 +13,7 @@ export {
   type MemberDocument,
   MembersService,
   type OrganisationDocument,
+  OrganisationLogos,
   OrganisationMedia,
   OrganisationsService,
   OrganisationVerification,

@@ -6,6 +6,7 @@ import type { ListingsService } from "../listings";
 import {
   InvitationMailService,
   MembersService,
+  OrganisationLogos,
   OrganisationRelations,
   OrganisationsService,
 } from "../organisations";
@@ -35,6 +36,11 @@ export function accountServices(
       safePlaces: parts.safePlaces,
       uploads: parts.listings,
       deposits: new RegisterAttachments(mongo),
+      logos: new OrganisationLogos(mongo, {
+        uploads: parts.listings,
+        bucket: deps.media,
+        now: deps.now,
+      }),
       now: deps.now,
     }),
     members: new MembersService(mongo, relations, deps.now, invitationMail),

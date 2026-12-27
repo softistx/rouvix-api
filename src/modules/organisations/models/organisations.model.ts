@@ -25,6 +25,10 @@ export type VerificationStatus = z.infer<typeof verificationStatus>;
 
 export const DEFAULT_DESTRUCTION_DAYS = 180;
 
+// A symbol's name in the client's icon set, `<set>/<style>/<name>`.
+export const ICON_NAME = /^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/;
+export const MAX_ICON_NAME = 100;
+
 // The tenant: every organisation-owned document carries its `_id` as
 // `organisationId`. `slug` names it in URLs (`/:slug`) and is retired with it:
 // an archived organisation keeps its slug, so a link never comes to name
@@ -33,6 +37,9 @@ export const DEFAULT_DESTRUCTION_DAYS = 180;
 // `location`, `hours` and the two contacts are the public page's (spec §5.12);
 // `verificationDocuments` are media keys of the private `organisation-documents`
 // kind, read by the organisation's administrators and the moderators only.
+// The organisation's own mark is a picture (`logoKey`, a media key of the
+// private `organisation-logos` kind, read by its members) or a symbol
+// (`iconName`), never both; a document written before them has neither.
 export const organisations = defineCollection({
   name: "organisations",
   schema: z.object({
@@ -47,6 +54,13 @@ export const organisations = defineCollection({
     city: z.string().trim().min(1).max(120),
     countryCode: z.string().regex(/^[A-Z]{2}$/),
     verifiedAt: z.date().nullable().default(null),
+    logoKey: z.uuid().nullable().default(null),
+    iconName: z
+      .string()
+      .max(MAX_ICON_NAME)
+      .regex(ICON_NAME)
+      .nullable()
+      .default(null),
     address: z.string().trim().min(1).max(200).nullable().default(null),
     location: z
       .object({
@@ -81,6 +95,12 @@ export const organisations = defineCollection({
   actors,
   indexes: [
     { key: { slug: 1 }, unique: true, name: "organisations_slug_unique" },
+    {
+      key: { logoKey: 1 },
+      name: "organisations_logo_key_unique",
+      unique: true,
+      partialFilterExpression: { logoKey: { $type: "string" } },
+    },
     {
       key: { "verificationDocuments.key": 1 },
       name: "organisations_document_key_unique",

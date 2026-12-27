@@ -1,5 +1,6 @@
 import { type FieldIssue, idsIssue } from "@/shared/errors";
 import { normalizePhone } from "@/shared/phone";
+import { ICON_NAME, MAX_ICON_NAME } from "./models/organisations.model";
 
 // The phone of an input as the API stores it (E.164), or the issue on `path`.
 export function phoneOf(
@@ -153,8 +154,15 @@ const REQUIRED_PROFILE = [
 ] as const;
 
 export function profileIssues(input: Record<string, unknown>): FieldIssue[] {
-  return REQUIRED_PROFILE.filter((key) => input[key] === null).map((path) => ({
-    path,
-    code: "validation.errors.required" as const,
-  }));
+  const issues: FieldIssue[] = REQUIRED_PROFILE.filter(
+    (key) => input[key] === null,
+  ).map((path) => ({ path, code: "validation.errors.required" as const }));
+  const icon = input["iconName"];
+  if (
+    typeof icon === "string" &&
+    (icon.length > MAX_ICON_NAME || !ICON_NAME.test(icon))
+  ) {
+    issues.push({ path: "iconName", code: "validation.errors.invalid-format" });
+  }
+  return issues;
 }

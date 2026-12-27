@@ -60,6 +60,13 @@ type Organisation {
   isSafePlace: Boolean!
   "How long a stored item is kept before the register may destroy it."
   destructionDelayDays: Int!
+  """
+  Its own picture: a media key, read by its members at
+  `/media/organisation-logos/<key>/full`. Null when it has none.
+  """
+  logoKey: String
+  "Its symbol, `<set>/<style>/<name>`, when it wears one instead of a picture."
+  iconName: String
   "Passed back to `updateOrganisation` to lock the write."
   version: Int!
   createdAt: DateTime!
@@ -110,6 +117,14 @@ input UpdateOrganisationInput {
   contactPhone: String @constraint(minLength: 1, maxLength: 30)
   contactEmail: String @constraint(minLength: 3, maxLength: 120)
   destructionDelayDays: Int @constraint(min: 30, max: 730)
+  """
+  A key the caller uploaded to `/media/organisation-logos` in the last 12 hours;
+  it clears `iconName`. Null removes the picture.
+  """
+  logoKey: String @constraint(maxLength: 36)
+  "A symbol, `<set>/<style>/<name>`; it clears `logoKey`. Null removes it."
+  iconName: String
+    @constraint(maxLength: 100, pattern: "^[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+$")
 }
 
 "The viewer's place in one organisation."
@@ -259,6 +274,10 @@ type Mutation {
   409 when someone wrote first). Needs an administrator (the refusals of
   `organisationMembers`); throttled (429 `throttle.errors.too-many`).
   Clearing the point of a safe place is `organisations.errors.no-location` (409).
+  `logoKey` and `iconName` both given are `organisations.errors.logo-and-icon`
+  (400); a key that is unknown, of another kind, another account's, over 12 hours
+  old or already worn is `organisations.errors.logo-not-found` (404). The
+  picture it stops wearing is deleted.
   """
   updateOrganisation(
     slug: String! @constraint(minLength: 2, maxLength: 63)

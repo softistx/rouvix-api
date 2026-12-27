@@ -278,9 +278,11 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
 ### 5.12 `organisations`: register and public page
 
 - `Organisation { id, slug, name, kind: TOWN_HALL | STATION | SCHOOL | HOTEL | POLICE |
-  OTHER, city, countryCode, address, location, hours, contact, logoKey, verifiedAt?,
+  OTHER, city, countryCode, address, location, hours, contact, logoKey?, iconName?, verifiedAt?,
   verificationStatus: NONE | REQUESTED | VERIFIED | REJECTED, isSafePlace,
   destructionDelayDays (default 180), version }`.
+- Its mark is its own picture (`logoKey`) or a symbol (`iconName`), never both, set by an
+  administrator and shown to its members only.
 - `requestVerification(slug, documents[])` (an official letter or registration,
   private). Only a verified organisation shows the badge and may be a safe place.
 - **Register** (`registerEntries`, scoped): `RegisterEntry { id, number (per org,

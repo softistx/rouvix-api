@@ -98,6 +98,12 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   by key across organisations: a deliberate exception to `scoped()`, whose caller checks the
   viewer against the organisation found. Its one write drops the keys of photos that no longer
   exist (see "Listings and photos").
+- An organisation's mark is its `logoKey` (the private `organisation-logos` kind) or its
+  `iconName`, never both, members only and not on `PublicOrganisation`. A logo is attached only
+  by its uploader, within 12 hours of the upload, and worn by one organisation (a unique
+  index). Replaced or removed, it is deleted once the write is in; the `logos` job takes, after
+  24 hours, the ones no organisation wears (an archived one still wears its own). The gap
+  between the two delays is what keeps the job from taking a logo being attached.
 - A phone number never leaves the API whole but to its holder
   (`Account.phone`, reachable through `Viewer.account`; the moderators' account
   lookups read it masked and get no e-mail); everywhere else it is masked

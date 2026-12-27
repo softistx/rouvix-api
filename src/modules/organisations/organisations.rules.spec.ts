@@ -3,6 +3,7 @@ import {
   holdsAdmin,
   isReservedSlug,
   phoneOf,
+  profileIssues,
   reservedSlugs,
 } from "./organisations.rules";
 
@@ -72,6 +73,24 @@ describe("reserved slugs", () => {
   test("hold only words a slug can be, in lower case", () => {
     for (const word of reservedSlugs) {
       expect(word).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    }
+  });
+});
+
+describe("profileIssues, the symbol", () => {
+  test("is `<set>/<style>/<name>`, 100 characters at most", () => {
+    expect(profileIssues({ iconName: "fa/solid/building-2" })).toEqual([]);
+    expect(profileIssues({ iconName: null })).toEqual([]);
+    for (const iconName of [
+      "building",
+      "fa/solid",
+      "fa/solid/Building",
+      "fa/solid/a/b",
+      `fa/solid/${"a".repeat(100)}`,
+    ]) {
+      expect(profileIssues({ iconName })).toEqual([
+        { path: "iconName", code: "validation.errors.invalid-format" },
+      ]);
     }
   });
 });

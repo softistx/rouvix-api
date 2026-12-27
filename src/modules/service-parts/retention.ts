@@ -5,6 +5,7 @@ import { ClaimsRetention } from "../claims";
 import { ConversationsRetention } from "../conversations";
 import { HandoversRetention } from "../handovers";
 import { ListingEmbeddings, ListingRetention } from "../listings";
+import { OrganisationLogos } from "../organisations";
 import { RegisterRetention } from "../register";
 import { RetentionService } from "../retention";
 import type { ServiceDeps, Services } from "../services";
@@ -49,6 +50,11 @@ export function retentionServices(
       listings: s.listings,
       handovers: s.handovers,
       viewer: systemViewer(now, deps.countryDirectory.fallback),
+      now,
+    }),
+    logos: new OrganisationLogos(mongo, {
+      uploads: s.listings,
+      bucket: deps.media,
       now,
     }),
     register: new RegisterRetention(mongo, {

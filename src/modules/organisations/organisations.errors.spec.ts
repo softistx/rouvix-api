@@ -7,6 +7,8 @@ import {
   invitationInvalid,
   lastAdmin,
   locked,
+  logoAndIcon,
+  logoNotFound,
   memberNotFound,
   noLocation,
   notVerified,
@@ -37,6 +39,8 @@ describe("codes", () => {
       "organisations.errors.no-location",
       "organisations.errors.verification-not-requested",
       "organisations.errors.verification-not-verified",
+      "organisations.errors.logo-and-icon",
+      "organisations.errors.logo-not-found",
     ]);
   });
 });
@@ -98,5 +102,21 @@ describe("verification refusals", () => {
       expect(error.extensions["code"]).toBe(`organisations.errors.${code}`);
       expect(statusOf(error)).toEqual({ status: 409 });
     }
+  });
+});
+
+describe("the organisation's mark refusals", () => {
+  test("a picture and a symbol together are 400 on `iconName`", () => {
+    const error = logoAndIcon();
+    expect(error.extensions["code"]).toBe("organisations.errors.logo-and-icon");
+    expect(statusOf(error)).toEqual({ status: 400 });
+  });
+
+  test("a logo that cannot be attached is 404 on `logoKey`", () => {
+    const error = logoNotFound();
+    expect(error.extensions["code"]).toBe(
+      "organisations.errors.logo-not-found",
+    );
+    expect(statusOf(error)).toEqual({ status: 404 });
   });
 });

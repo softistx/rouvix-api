@@ -24,6 +24,8 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Shipped
 
+- An organisation has its own mark: a picture or a symbol its administrator chooses, seen by
+  its members.
 - More countries of francophone Africa are ready by configuration: the platform admin opens
   one with no new version, and a person can then choose it. Only Cameroon is open.
 - Documents attached to a register deposit, read by the organisation's agents only, each read
