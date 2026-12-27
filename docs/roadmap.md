@@ -8,6 +8,11 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Next
 
+- **A platform console**: the people who run rouvix manage the organisations from
+  a « Plateforme » area (status and plan, suspension and restore, quotas),
+  operators are invited by role, and a log shows what they do. Operators have no
+  access to an organisation's content.
+
 ## Later
 
 - **v2: money**: mobile-money rewards and paid organisation plans.

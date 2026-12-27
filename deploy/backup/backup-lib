@@ -45,3 +45,76 @@ list_keys() {
     esac
   done | LC_ALL=C sort
 }
+
+# Filters stdin to stdout with secrets masked: the rest of any line that holds a
+# connection string, then MONGO_URI's user, password (decoded too) and secret
+# query values wherever they are quoted. The secrets reach awk
+# through the environment, never a command line.
+mask_secrets() {
+  awk '
+    function hex(c) { return index("0123456789abcdef", tolower(c)) - 1 }
+    function decode(s,   out, i, h, l) {
+      for (i = 1; i <= length(s); i++) {
+        h = hex(substr(s, i + 1, 1)); l = hex(substr(s, i + 2, 1))
+        if (substr(s, i, 1) == "%" && length(s) >= i + 2 && h >= 0 && l >= 0) {
+          out = out sprintf("%c", h * 16 + l); i += 2
+        } else out = out substr(s, i, 1)
+      }
+      return out
+    }
+    function add(s) { if (length(s) >= 3) { secret[s] = 1; secret[decode(s)] = 1 } }
+    # Also the pieces a URL parser may quote on their own.
+    function addAll(s,   i, n, piece) {
+      add(s)
+      n = split(s, piece, "[]@:/?#%[]")
+      for (i = 1; i <= n; i++) add(piece[i])
+      n = split(decode(s), piece, "[]@:/?#%[]")
+      for (i = 1; i <= n; i++) add(piece[i])
+    }
+    BEGIN {
+      uri = ENVIRON["MONGO_URI"]
+      rest = uri; sub(/^[^:]*:\/\//, "", rest)
+      # The last @ ends the user and password, which may hold any character.
+      at = 0
+      for (i = 1; i <= length(rest); i++) if (substr(rest, i, 1) == "@") at = i
+      if (at) {
+        info = substr(rest, 1, at - 1); add(info)
+        colon = index(info, ":")
+        add(colon ? substr(info, 1, colon - 1) : info)
+        if (colon) addAll(substr(info, colon + 1))
+        rest = substr(rest, at + 1)
+      }
+      q = index(rest, "?")
+      if (q) {
+        n = split(substr(rest, q + 1), param, "&")
+        for (i = 1; i <= n; i++) {
+          eq = index(param[i], "=")
+          if (tolower(substr(param[i], 1, eq)) ~ /password|authmechanismproperties|token|proxy/)
+            addAll(substr(param[i], eq + 1))
+        }
+      }
+    }
+    {
+      line = $0; cut = ""
+      # A connection string goes to the end of its line: it may hold anything.
+      if (match(tolower(line), /mongodb(\+srv)?:\/\//)) {
+        cut = substr(line, RSTART, RLENGTH) "***"
+        line = substr(line, 1, RSTART - 1)
+      }
+      # Longest first, so a piece never splits a whole secret.
+      while (1) {
+        best = ""
+        for (s in secret) if (length(s) > length(best) && index(line, s)) best = s
+        if (best == "") break
+        out = ""
+        while ((i = index(line, best))) {
+          out = out substr(line, 1, i - 1) "\001"
+          line = substr(line, i + length(best))
+        }
+        line = out line
+      }
+      gsub(/\001/, "***", line)
+      print line cut
+    }
+  '
+}

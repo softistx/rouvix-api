@@ -65,6 +65,69 @@ describe("backup-run", () => {
   });
 });
 
+describe("a failed dump's error output", () => {
+  const fail = (says: string, uri?: string) =>
+    run({
+      DUMP_FAIL: "1",
+      DUMP_SAYS: says,
+      ...(uri && { MONGO_URI: uri }),
+    });
+
+  test("is logged, and keeps mongodump's exit status", async () => {
+    const result = await fail("Failed: server selection timeout");
+    expect(result.code).toBe(3);
+    expect(result.err).toContain("Failed: server selection timeout");
+    expect(result.err).toContain("backup: FAILED (exit 3)");
+    expect(await calls()).not.toContain("--quiet --archive");
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
+  test("a successful run shows nothing of what mongodump said", async () => {
+    const result = await run({ DUMP_SAYS: "writing rouvix.accounts" });
+    expect(result.code).toBe(0);
+    expect(result.out + result.err).not.toContain("writing rouvix");
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
+  test.each([
+    "mongodb://rx_backup:pw0rd@mongo:27017/rouvix?authSource=admin",
+    "mongodb+srv://someone:pw0rd@cluster.example.com/?w=majority&x=pw0rd",
+    "mongodb://someone:pw0rd with spaces 'and' \"quotes\"@mongo/rouvix",
+    "MONGODB://someone:pw0rd@a:1,b:2/?replicaSet=rs0",
+  ])("masks the connection string %s, repeated included", async (uri) => {
+    const result = await fail(`error: ${uri}\nFailed: ${uri}`);
+    expect(result.err).toMatch(/error: mongodb/i);
+    expect(result.err).toContain("://***");
+    for (const part of ["pw0rd", "someone", "rx_backup", "example.com"])
+      expect(result.err).not.toContain(part);
+  });
+
+  test.each([
+    ["s3cr3t-Pw0rd", "s3cr3t-Pw0rd"],
+    ["a.b*c[d]\\e&f", "a.b*c[d]\\e&f"],
+    ["p%40ss%3Aword9", "p@ss:word9"],
+    ["abc123/def456?ghi789#jkl", 'invalid port ":abc123" after host'],
+    ["first@second9", "lookup second9: no such host"],
+  ])("masks the password %s quoted without its URI", async (password, says) => {
+    const result = await fail(
+      `Failed: ${says} (${password})`,
+      `mongodb://rx_backup:${password}@mongo:27017/rouvix`,
+    );
+    expect(result.err).toContain("Failed: ");
+    const parts = [password, "s3cr3t", "word9", "abc123", "def456", "second9"];
+    for (const part of parts) expect(result.err).not.toContain(part);
+  });
+
+  test("masks the secrets of the query string", async () => {
+    const result = await fail(
+      "Failed: bad key password k3ypass, token t0ken-9",
+      "mongodb://mongo/?tlsCertificateKeyFilePassword=k3ypass&authMechanismProperties=AWS_SESSION_TOKEN:t0ken-9",
+    );
+    expect(result.err).not.toContain("k3ypass");
+    expect(result.err).not.toContain("t0ken-9");
+  });
+});
+
 describe("the restore script", () => {
   const restore = async (extra: Record<string, string> = {}) => {
     await writeFile(join(data, dump), "x");

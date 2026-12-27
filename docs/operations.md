@@ -42,6 +42,15 @@ docker compose -f deploy/docker-compose.yaml --env-file deploy/.env exec backup 
   backup within 14 days. This needs the service to run: keep it healthy. Losing the
   `backup-data` volume restarts the count for the photos already deleted. Copies taken by hand
   are not covered.
+- **A failed dump** is logged: the last 20 lines `mongodump` wrote, with every
+  connection string, user, password and secret query value shown as `***`
+  (a password of one or two characters is masked inside its URI only). A
+  successful run stays quiet.
+- **Retries**: a failed run, whatever its step, is tried again 10 minutes later,
+  3 times at most and only before the next
+  daily run, which keeps its time. A success ends them. Retries are not kept
+  across a restart of the container. A run is stopped after 6 h, or earlier when
+  the next daily run is due.
 - **No alert**: the container turns `unhealthy` once the last good backup is older than 26 h.
   Check `docker ps` and `docker logs rouvix-backup`.
 - No `--oplog`: writes made during the dump may be half there.

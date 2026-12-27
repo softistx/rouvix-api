@@ -26,6 +26,11 @@ pruned=
 
 cleanup() {
   status=$?
+  # What mongodump said, only when the run failed; never unmasked.
+  if [ "$status" -ne 0 ] && [ -n "${log:-}" ] && [ -s "$log" ]; then
+    mask_secrets < "$log" | tail -n 20 >&2 || true
+  fi
+  [ -z "${log:-}" ] || rm -f "$log"
   rm -f "${dir:?}/${file:?}.part"
   [ -z "$conf" ] || rm -f "${conf:?}"
   # The retention applies even when the backup failed.
@@ -44,7 +49,10 @@ mc_aliases
 echo "backup: dumping to $dir/$file"
 conf="$(mktemp "${TMPBASE:-/tmp}/backup.XXXXXX")"
 printf "uri: '%s'\n" "$MONGO_URI" > "$conf"
-run mongodump --config="$conf" --gzip --archive="$dir/$file.part" --quiet
+log="$(mktemp "${TMPBASE:-/tmp}/backup.XXXXXX")"
+run mongodump --config="$conf" --gzip --archive="$dir/$file.part" > "$log" 2>&1
+rm -f "$log"
+log=
 mv "$dir/$file.part" "$dir/$file"
 run mc cp --quiet "$dir/$file" "$dest/mongo/$file"
 echo "backup: mirroring media"
