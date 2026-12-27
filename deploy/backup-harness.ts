@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-// The harness of backup.spec.ts and prune.spec.ts: the
+// The harness of backup.spec.ts, backup-loop.spec.ts and prune.spec.ts: the
 // container's scripts with stubs of mc, mongodump and mongorestore first in
 // PATH. Each stub appends its arguments to calls.log, so the specs also
 // check what reaches a command line.
@@ -50,7 +50,8 @@ esac`,
   );
   await stub(
     "mongodump",
-    `[ -z "$DUMP_FAIL" ] || exit 3
+    `[ -z "$DUMP_SAYS" ] || printf '%s\\n' "$DUMP_SAYS" >&2
+[ -z "$DUMP_FAIL" ] || exit 3
 for a in "$@"; do case "$a" in
   --config=*) cat "\${a#--config=}" > "${root}/conf"; ls -l "\${a#--config=}" | cut -c1-10 > "${root}/mode" ;;
   --archive=*) echo dump > "\${a#--archive=}" ;;
@@ -127,3 +128,64 @@ export const stamp = (days: number) =>
 export const dumpOf = (days: number) => `mongo-${stamp(days)}.archive.gz`;
 export const prune = (extra?: Record<string, string>) =>
   sh([join(scripts, "backup-prune")], extra);
+
+/** A day far from the real one, at 00:00 UTC, for the loop's fake clock. */
+export const day = 86_400 * 20_000;
+
+// backup-loop with a fake clock: `sleep` moves it forward and stops the loop once
+// it reaches UNTIL, `backup-run` takes TAKES seconds and exits with the next
+// code of RESULTS (0 once they are used up), `timeout` only records its limit.
+const clockStubs = async () => {
+  await stub(
+    "date",
+    `now="$(cat "${root}/clock")"
+case "$2" in
+  +%s) echo "$now" ;;
+  -d) case "$3" in
+      @*) echo "\${3#@}" ;;
+      *) h="\${3#today }"; h="\${h%:00}"
+        echo $((now - now % 86400 + \${h#0} * 3600)) ;;
+    esac ;;
+esac`,
+  );
+  await stub(
+    "sleep",
+    `now=$(($(cat "${root}/clock") + $1))
+echo "$now" > "${root}/clock"
+[ "$now" -lt "$UNTIL" ] || kill -KILL "$PPID"`,
+  );
+  await stub("timeout", `shift 3; exec "$@"`);
+  await stub(
+    "backup-run",
+    `now="$(cat "${root}/clock")"
+echo "$now" >> "${root}/runs"
+echo $((now + \${TAKES:-0})) > "${root}/clock"
+n="$(wc -l < "${root}/runs")"
+rc="$(echo "$RESULTS" | cut -d ' ' -f "$((n))")"
+[ "\${rc:-0}" -eq 0 ] || echo "backup: FAILED (exit $rc)" >&2
+exit "\${rc:-0}"`,
+  );
+};
+
+/** Runs the loop from `start` until `until`; `runs` are the run times. */
+export async function loop(options: {
+  start: number;
+  until: number;
+  results: string;
+  takes?: number;
+  env?: Record<string, string>;
+}) {
+  await clockStubs();
+  await writeFile(join(root, "clock"), `${options.start}\n`);
+  const result = await sh([join(scripts, "backup-loop")], {
+    UNTIL: String(options.until),
+    RESULTS: options.results,
+    TAKES: String(options.takes ?? 0),
+    ...options.env,
+  });
+  const read = await readFile(join(root, "runs"), "utf8").catch(() => "");
+  return {
+    ...result,
+    runs: read.split("\n").filter(Boolean).map(Number),
+  };
+}

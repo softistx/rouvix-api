@@ -1,28 +1,54 @@
 #!/bin/sh
 # Runs backup-run every day at BACKUP_HOUR (UTC, default 03). A failed run is
-# logged and tried again the next day; the container stays up and its healthcheck
-# turns unhealthy once /backups/last-success is older than 26 h.
+# tried again after BACKUP_RETRY_DELAY seconds (default 600), 3 times at most and
+# only before the next scheduled run. The container stays up and its healthcheck
+# turns unhealthy once $BACKUP_DIR/last-success is older than 26 h.
 hour="${BACKUP_HOUR:-03}"
 case "$hour" in
   00|01|02|03|04|05|06|07|08|09|10|11|12|13|14|15|16|17|18|19|20|21|22|23) ;;
   *) echo "backup: BACKUP_HOUR must be 00 to 23 (got '$hour')" >&2; exit 1 ;;
 esac
-# Clear what a killed run or restore left behind (literal paths only).
-rm -rf /backups/*.part /tmp/backup.* /tmp/restore.*
+delay="${BACKUP_RETRY_DELAY:-600}"
+dir="${BACKUP_DIR:-/backups}"
+tmp="${TMPBASE:-/tmp}"
+# Clear what a killed run or restore left behind.
+rm -rf "$dir"/*.part "$tmp"/backup.* "$tmp"/restore.*
 # Healthy until the first run is due: a fresh volume starts the clock now.
-[ -f /backups/last-success ] || date -u +%s > /backups/last-success
-while true; do
-  now="$(date -u +%s)"
-  next="$(date -u -d "today ${hour}:00" +%s)"
-  [ "$next" -le "$now" ] && next=$((next + 86400))
-  echo "backup: next run at $(date -u -d "@$next" +%FT%TZ)"
-  sleep $((next - now))
-  # A hung run is stopped after 6 h. A TERM (docker stop) is forwarded to it.
-  timeout -k 60 6h backup-run &
+[ -f "$dir/last-success" ] || date -u +%s > "$dir/last-success"
+
+# One run, stopped after $1 seconds. A TERM (docker stop) is forwarded to it.
+attempt() {
+  timeout -k 60 "${1}s" backup-run &
   runner=$!
   trap 'kill -TERM "$runner" 2>/dev/null; wait "$runner"; exit 143' TERM INT
   rc=0
   wait "$runner" || rc=$?
   trap - TERM INT
   [ "$rc" -eq 0 ] || echo "backup: run failed or timed out (exit $rc)" >&2
+  return "$rc"
+}
+
+next="$(date -u -d "today ${hour}:00" +%s)"
+[ "$next" -le "$(date -u +%s)" ] && next=$((next + 86400))
+while true; do
+  # A run a whole day late is dropped; a later one starts at once.
+  now="$(date -u +%s)"
+  while [ $((next + 86400)) -le "$now" ]; do next=$((next + 86400)); done
+  echo "backup: next run at $(date -u -d "@$next" +%FT%TZ)"
+  [ "$next" -le "$now" ] || sleep $((next - now))
+  next=$((next + 86400))
+  retry=0
+  while true; do
+    # A hung run is stopped after 6 h, and never runs into the next daily one.
+    limit=$((next - $(date -u +%s)))
+    [ "$limit" -le 21600 ] || limit=21600
+    # timeout reads 0 as "no limit".
+    [ "$limit" -ge 1 ] || limit=1
+    attempt "$limit" && break
+    [ "$retry" -lt 3 ] || break
+    [ $(($(date -u +%s) + delay)) -lt "$next" ] || break
+    retry=$((retry + 1))
+    echo "backup: retry $retry of 3 in $delay s"
+    sleep "$delay"
+  done
 done
