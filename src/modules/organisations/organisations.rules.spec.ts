@@ -54,6 +54,7 @@ describe("reserved slugs", () => {
       "organisation",
       "register",
       "members",
+      "administration",
       "listings",
       "geocode",
       "webhooks",
