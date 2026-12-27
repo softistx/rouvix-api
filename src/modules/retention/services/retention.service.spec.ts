@@ -21,6 +21,7 @@ function sweeps(over: Partial<Record<string, () => Promise<number>>> = {}) {
       revertStaleAccepts: make("accepts"),
     },
     handovers: { settleConfirmed: make("settle") },
+    logos: { sweepOrphans: make("logos") },
     register: { proposeDestructions: make("destruction") },
     conversations: { purge: make("chats") },
     trust: { refreshStale: make("trust") },

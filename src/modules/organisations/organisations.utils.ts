@@ -47,12 +47,27 @@ export interface ProfileInput {
   contactPhone?: string | null | undefined;
   contactEmail?: string | null | undefined;
   destructionDelayDays?: number | null | undefined;
+  logoKey?: string | null | undefined;
+  iconName?: string | null | undefined;
+}
+
+// The organisation's mark as the input states it: setting the picture clears
+// the symbol and the other way round; null removes the one named; neither
+// named changes nothing.
+export function markChanges({ logoKey, iconName }: ProfileInput) {
+  if (typeof logoKey === "string") return { logoKey, iconName: null };
+  if (typeof iconName === "string") return { iconName, logoKey: null };
+  return {
+    ...(logoKey === null && { logoKey: null }),
+    ...(iconName === null && { iconName: null }),
+  };
 }
 
 // The stored fields the input states, the point as GeoJSON.
 export function profileChanges(input: ProfileInput) {
-  const { location, ...rest } = input;
+  const { location, logoKey, iconName, ...rest } = input;
   return {
+    ...markChanges({ logoKey, iconName }),
     ...Object.fromEntries(
       Object.entries(rest).filter(([, value]) => value !== undefined),
     ),

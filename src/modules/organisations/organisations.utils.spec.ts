@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import {
   hashToken,
   INVITATION_DAYS,
+  markChanges,
   newInvitation,
   organisationOfToken,
   relationOf,
@@ -55,5 +56,26 @@ describe("relationOf", () => {
   test("an admin is held through `admins`, an agent through `agents`", () => {
     expect(relationOf("ADMIN")).toBe("admins");
     expect(relationOf("AGENT")).toBe("agents");
+  });
+});
+
+describe("markChanges", () => {
+  const input = (mark: object) => mark as Parameters<typeof markChanges>[0];
+
+  test("a picture clears the symbol, a symbol the picture", () => {
+    expect(markChanges(input({ logoKey: "k" }))).toEqual({
+      logoKey: "k",
+      iconName: null,
+    });
+    expect(markChanges(input({ iconName: "a/b/c" }))).toEqual({
+      iconName: "a/b/c",
+      logoKey: null,
+    });
+  });
+
+  test("null removes the one named; neither named changes nothing", () => {
+    expect(markChanges(input({ logoKey: null }))).toEqual({ logoKey: null });
+    expect(markChanges(input({ iconName: null }))).toEqual({ iconName: null });
+    expect(markChanges(input({}))).toEqual({});
   });
 });

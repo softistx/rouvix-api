@@ -4,6 +4,7 @@ import type { ConversationsRetention } from "@/modules/conversations";
 import type { HandoversRetention } from "@/modules/handovers";
 import type { ListingRetention } from "@/modules/listings";
 import type { TrustService } from "@/modules/moderation";
+import type { OrganisationLogos } from "@/modules/organisations";
 import type { RegisterRetention } from "@/modules/register";
 import {
   EMBEDDING_BATCH,
@@ -18,6 +19,7 @@ export interface RetentionSweeps {
   >;
   claims: Pick<ClaimsRetention, "revertStaleAccepts" | "sweepSelfies">;
   handovers: Pick<HandoversRetention, "settleConfirmed">;
+  logos: Pick<OrganisationLogos, "sweepOrphans">;
   register: Pick<RegisterRetention, "proposeDestructions">;
   conversations: Pick<ConversationsRetention, "purge">;
   trust: Pick<TrustService, "refreshStale">;
@@ -48,7 +50,7 @@ export class RetentionService {
   private dispatch(job: RetentionJob): Promise<number> {
     const { listings, claims, handovers, register, conversations } =
       this.sweeps;
-    const { trust, embeddings } = this.sweeps;
+    const { trust, embeddings, logos } = this.sweeps;
     switch (job) {
       case "expiry-reminder":
         return listings.remind();
@@ -60,6 +62,8 @@ export class RetentionService {
         return listings.purgeEnded();
       case "selfies":
         return claims.sweepSelfies();
+      case "logos":
+        return logos.sweepOrphans();
       case "destruction":
         return register.proposeDestructions();
       case "chats":

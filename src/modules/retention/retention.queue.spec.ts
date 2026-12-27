@@ -17,7 +17,7 @@ describe("retentionQueue", () => {
     expect(SCHEDULES.accepts).toEqual({ every: "5m" });
     expect(SCHEDULES.settle).toEqual({ every: "10m" });
     const crons = retentionQueue.schedules.filter((s) => s.kind === "cron");
-    expect(crons.length).toBe(9);
+    expect(crons.length).toBe(10);
     for (const schedule of crons) {
       expect(schedule.timezone).toBe(TIME_ZONE);
     }

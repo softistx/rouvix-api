@@ -36,4 +36,29 @@ export const organisationDocuments = defineMediaKind<DocumentRequirements>({
   }),
 });
 
-export const organisationKinds = [organisationDocuments];
+export const LOGO_KIND = "organisation-logos";
+export const LOGO_FULL = "full";
+export const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+export const MAX_LOGO_SIDE = 512;
+
+// An organisation's own picture, shown to its members beside its name. Written
+// like a document (same account rule and hourly upload budget), sniffed,
+// re-encoded as one WebP of 512 px at most with no metadata, the upload itself
+// never kept. Private: read by the uploader until it is attached, then by the
+// organisation's members (`OrganisationMedia`), never public.
+export const organisationLogos = defineMediaKind<DocumentRequirements>({
+  name: LOGO_KIND,
+  accept: ["image/jpeg", "image/png", "image/webp"],
+  maxBytes: MAX_LOGO_BYTES,
+  authorizeWrite: ({ listingMedia }) => listingMedia.mayWrite(),
+  authorizeRead: ({ organisationMedia }, key) =>
+    organisationMedia.mayReadLogo(key),
+  keepOriginal: false,
+  cacheControl: "private, no-store",
+  ...withImageRendition({
+    format: "webp",
+    full: { fit: "inside", maxSide: MAX_LOGO_SIDE },
+  }),
+});
+
+export const organisationKinds = [organisationDocuments, organisationLogos];

@@ -1597,6 +1597,10 @@ type Mutation {
   409 when someone wrote first). Needs an administrator (the refusals of
   `organisationMembers`); throttled (429 `throttle.errors.too-many`).
   Clearing the point of a safe place is `organisations.errors.no-location` (409).
+  `logoKey` and `iconName` both given are `organisations.errors.logo-and-icon`
+  (400); a key that is unknown, of another kind, another account's, over 12 hours
+  old or already worn is `organisations.errors.logo-not-found` (404). The
+  picture it stops wearing is deleted.
   """
   updateOrganisation(input: UpdateOrganisationInput!, slug: String! @constraint(minLength: 2, maxLength: 63), version: Int!): Organisation!
   """
@@ -1767,10 +1771,19 @@ type Organisation {
   destructionDelayDays: Int!
   """Opening hours, free text."""
   hours: String
+  """
+  Its symbol, `<set>/<style>/<name>`, when it wears one instead of a picture.
+  """
+  iconName: String
   id: ID!
   """Whether the organisation offers itself as a safe place for handovers."""
   isSafePlace: Boolean!
   kind: OrganisationKind!
+  """
+  Its own picture: a media key, read by its members at
+  `/media/organisation-logos/<key>/full`. Null when it has none.
+  """
+  logoKey: String
   name: String!
   """Where the register is; a safe place needs it."""
   point: GeoPoint
@@ -2805,6 +2818,15 @@ input UpdateOrganisationInput {
   contactPhone: String @constraint(minLength: 1, maxLength: 30)
   destructionDelayDays: Int @constraint(min: 30, max: 730)
   hours: String @constraint(minLength: 1, maxLength: 400)
+  """
+  A symbol, `<set>/<style>/<name>`; it clears `logoKey`. Null removes it.
+  """
+  iconName: String @constraint(maxLength: 100, pattern: "^[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+$")
+  """
+  A key the caller uploaded to `/media/organisation-logos` in the last 12 hours;
+  it clears `iconName`. Null removes the picture.
+  """
+  logoKey: String @constraint(maxLength: 36)
   name: String @constraint(minLength: 2, maxLength: 120)
   point: GeoPointInput
 }

@@ -21,6 +21,8 @@ export const codes = defineCodes("organisations", [
   "no-location",
   "verification-not-requested",
   "verification-not-verified",
+  "logo-and-icon",
+  "logo-not-found",
 ]);
 
 // A slug that names no organisation, and one the viewer is no member of: the
@@ -107,6 +109,23 @@ export const verificationNotVerified = (status: string) =>
     status: 409,
     params: { status },
   });
+
+// A picture and a symbol both given: an organisation wears one of them.
+export const logoAndIcon = () =>
+  failOnFields(
+    "organisations.errors.logo-and-icon",
+    [{ path: "iconName", code: "organisations.errors.logo-and-icon" }],
+    { status: 400 },
+  );
+
+// A logo key unknown, of another kind, another account's, too old or already
+// attached: one answer for them all.
+export const logoNotFound = () =>
+  failOnFields(
+    "organisations.errors.logo-not-found",
+    [{ path: "logoKey", code: "organisations.errors.logo-not-found" }],
+    { status: 404 },
+  );
 
 export const staleVersion = () =>
   fail("organisations.errors.stale-version", { status: 409 });

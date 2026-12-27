@@ -14,6 +14,8 @@ import {
   alreadyVerified,
   locked,
   lockedOn,
+  logoAndIcon,
+  logoNotFound,
   noLocation,
   notVerified,
   organisationNotFound,
@@ -30,6 +32,7 @@ import {
   profileIssues,
 } from "../organisations.rules";
 import { type ProfileInput, profileChanges } from "../organisations.utils";
+import type { OrganisationLogos } from "./organisation-logos.service";
 
 export type OrganisationDocument = ReadDocumentOf<typeof organisations>;
 
@@ -47,6 +50,9 @@ export interface OrganisationsDeps {
   deposits: {
     documentKeysCarried(keys: readonly string[]): Promise<ReadonlySet<string>>;
   };
+  // Which upload may become the organisation's logo, and the removal of the
+  // one it wore.
+  logos: Pick<OrganisationLogos, "attachable" | "drop">;
   now: Now;
 }
 
@@ -90,10 +96,49 @@ export class OrganisationsService {
     return found;
   }
 
+  // The locked write of `update`, with the logo the organisation wore before.
+  private async writeProfile(
+    viewer: Viewer,
+    organisationId: ObjectId,
+    input: ProfileInput,
+    version: number,
+  ) {
+    const { logoKey } = input;
+    let worn: string | null | undefined;
+    const updated = await lockedOn(async () => {
+      const found = await this.mongo.db.organisations.findById(organisationId);
+      if (found === undefined) throw organisationNotFound();
+      if (input.location === null && found.isSafePlace) throw noLocation();
+      if (
+        typeof logoKey === "string" &&
+        logoKey !== found.logoKey &&
+        !(await this.deps.logos.attachable(viewer, logoKey))
+      ) {
+        throw logoNotFound();
+      }
+      worn = found.logoKey;
+      const updated = await this.mongo
+        .as(viewer.id)
+        .db.organisations.update(organisationId, {
+          ...profileChanges(input),
+          version,
+        })
+        // One upload attached to two organisations at once: the unique index
+        // stops the second.
+        .catch((error: unknown) => {
+          throw isDuplicate(error) ? logoNotFound() : error;
+        });
+      if (updated.isSafePlace) await this.syncPartner(updated);
+      return updated;
+    });
+    return { updated, worn };
+  }
+
   // Changes the profile the administrator states, under the `version` they
   // read: a lost version is the 409 `stale-version` at once. A safe place keeps
-  // its partner place in step, and cannot lose its point.
-  update(
+  // its partner place in step, and cannot lose its point. A logo it stops
+  // wearing is removed once the write is in.
+  async update(
     viewer: Viewer,
     organisationId: ObjectId,
     input: ProfileInput,
@@ -101,19 +146,20 @@ export class OrganisationsService {
   ) {
     const issues = profileIssues({ ...input });
     if (issues.length > 0) throw invalidInput(issues);
-    return lockedOn(async () => {
-      const found = await this.mongo.db.organisations.findById(organisationId);
-      if (found === undefined) throw organisationNotFound();
-      if (input.location === null && found.isSafePlace) throw noLocation();
-      const updated = await this.mongo
-        .as(viewer.id)
-        .db.organisations.update(organisationId, {
-          ...profileChanges(input),
-          version,
-        });
-      if (updated.isSafePlace) await this.syncPartner(updated);
-      return updated;
-    });
+    const { logoKey, iconName } = input;
+    if (typeof logoKey === "string" && typeof iconName === "string") {
+      throw logoAndIcon();
+    }
+    const { updated, worn } = await this.writeProfile(
+      viewer,
+      organisationId,
+      input,
+      version,
+    );
+    if (typeof worn === "string" && worn !== updated.logoKey) {
+      await this.deps.logos.drop(worn);
+    }
+    return updated;
   }
 
   // Asks the platform for the badge: the documents (one to five private
