@@ -11,6 +11,7 @@ import { codes as matching } from "@/modules/matching/matching.errors";
 import { codes as moderation } from "@/modules/moderation/moderation.errors";
 import { codes as notifications } from "@/modules/notifications/notifications.errors";
 import { codes as organisations } from "@/modules/organisations/organisations.errors";
+import { codes as platform } from "@/modules/platform/platform.errors";
 import { codes as register } from "@/modules/register/register.errors";
 import { codes as throttle } from "@/throttle/throttle.errors";
 import { defineCodes } from "./define-codes";
@@ -55,6 +56,7 @@ export const errorCodes = [
   ...moderation,
   ...notifications,
   ...organisations,
+  ...platform,
   ...register,
   ...throttle,
 ] as const;

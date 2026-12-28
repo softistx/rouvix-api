@@ -8,6 +8,7 @@ export {
 export {
   DEFAULT_DESTRUCTION_DAYS,
   type OrganisationKind,
+  type OrganisationPlan,
   organisationKind,
   organisations,
   type VerificationStatus,

@@ -30,6 +30,9 @@ export interface Viewer {
   // When the request's access token ends (its `exp`); null when no token was
   // read (a fake in a spec).
   sessionExpiresAt?: Date | null;
+  // When the holder last signed in (the token's `auth_time`); null or absent
+  // when the token does not say, which no check of freshness passes.
+  authenticatedAt?: Date | null;
 }
 
 // What a viewer may do, from janus's relations: `platform:main` holds the
@@ -118,7 +121,11 @@ export function janusAccess(auth: Pick<Auth, "permissions">): Access {
 export const viewerOf = (
   user: AccountUser,
   countries: Pick<CountryDirectory, "ofPhone" | "fallback">,
-  token?: { emailVerified: boolean; expiresAt: Date },
+  token?: {
+    emailVerified: boolean;
+    expiresAt: Date;
+    authenticatedAt?: Date | null;
+  },
 ): Viewer => ({
   id: user.id,
   type: user.type,
@@ -137,4 +144,5 @@ export const viewerOf = (
   emailVerified: token?.emailVerified ?? user.emailVerified,
   createdAt: user.createdAt,
   sessionExpiresAt: token?.expiresAt ?? null,
+  authenticatedAt: token?.authenticatedAt ?? null,
 });

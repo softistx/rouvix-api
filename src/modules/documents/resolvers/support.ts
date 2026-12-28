@@ -1,4 +1,4 @@
-import { requireUser } from "@/auth/guards";
+import { requireUser, requireWritable } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { listingIdOf } from "@/modules/listings";
 import { fail } from "@/shared/errors";
@@ -12,6 +12,7 @@ export async function authorOf(ctx: Context, listingId: string) {
   if (listing === undefined || listing.authorId !== viewer.id) {
     throw fail("listings.errors.listing-not-found", { status: 404 });
   }
+  await requireWritable(ctx, listing.orgId);
   return { viewer, listing };
 }
 

@@ -5,9 +5,26 @@ import {
   emailNotVerified,
   phoneRequired,
 } from "@/modules/accounts/accounts.errors";
+import { organisationSuspended } from "@/modules/organisations/organisations.errors";
 import { fail } from "@/shared/errors";
 
-type GuardContext = Pick<Context, "viewer" | "access" | "organisations">;
+type GuardContext = Pick<
+  Context,
+  "viewer" | "access" | "organisations" | "reading"
+>;
+
+// Refuses a write of something that belongs to an organisation the platform
+// suspended (403 `organisations.errors.suspended`); a query passes, and so
+// does what belongs to none. A request not known to be a query is held to be a
+// write. Called after the guard's own refusals.
+export async function requireWritable(
+  ctx: Pick<Context, "organisations" | "reading">,
+  organisationId: ObjectId | null,
+) {
+  if (ctx.reading || organisationId === null) return;
+  const organisation = await ctx.organisations.byId(organisationId);
+  if (organisation?.suspendedAt) throw organisationSuspended();
+}
 
 // The signed-in viewer, or a 401.
 export function requireViewer(ctx: Pick<Context, "viewer">) {
@@ -52,7 +69,16 @@ export function requireVerified(ctx: Pick<Context, "viewer">) {
 // that names no organisation AND for one the viewer is no member of, so
 // nothing tells an outsider an organisation exists. What every read of an
 // organisation's data calls first (an agent's right; an admin has it too).
+// A write of a suspended organisation is refused last (`requireWritable`).
 export async function requireOrgAgent(ctx: GuardContext, slug: string) {
+  const found = await agentOf(ctx, slug);
+  if (!ctx.reading && found.organisation.suspendedAt) {
+    throw organisationSuspended();
+  }
+  return found;
+}
+
+async function agentOf(ctx: GuardContext, slug: string) {
   const viewer = requireUser(ctx);
   const organisation = await ctx.organisations.bySlug(slug);
   if (
@@ -68,9 +94,12 @@ export async function requireOrgAgent(ctx: GuardContext, slug: string) {
 // requireOrgAgent's refusals, then 403 `auth.errors.forbidden` for a member
 // who is only an agent.
 export async function requireOrgAdmin(ctx: GuardContext, slug: string) {
-  const found = await requireOrgAgent(ctx, slug);
+  const found = await agentOf(ctx, slug);
   if (!(await ctx.access.isOrgAdmin(found.viewer, found.organisation._id))) {
     throw fail("auth.errors.forbidden", { status: 403 });
+  }
+  if (!ctx.reading && found.organisation.suspendedAt) {
+    throw organisationSuspended();
   }
   return found;
 }
@@ -121,5 +150,6 @@ export async function requireListingEditor<
   if (listing === undefined || !(await editsOwned(ctx, viewer, listing))) {
     throw fail("listings.errors.listing-not-found", { status: 404 });
   }
+  await requireWritable(ctx, listing.orgId);
   return { viewer, listing };
 }

@@ -70,6 +70,8 @@ type Organisation {
   "Passed back to `updateOrganisation` to lock the write."
   version: Int!
   createdAt: DateTime!
+  "Since when the platform has suspended the organisation, which is then read-only; null while it is active."
+  suspendedAt: DateTime
 }
 
 """

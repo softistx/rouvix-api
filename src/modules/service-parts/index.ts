@@ -6,6 +6,7 @@ export { listingServices, photoServices } from "./listings";
 export { matchingServices } from "./matching";
 export { moderationServices } from "./moderation";
 export { notificationsServices } from "./notifications";
+export { platformServices } from "./platform";
 export { registerServices } from "./register";
 export { retentionServices } from "./retention";
 export { searchServices } from "./search";

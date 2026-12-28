@@ -11,6 +11,7 @@ import { matching } from "./matching";
 import { moderation } from "./moderation";
 import { notifications } from "./notifications";
 import { organisations } from "./organisations";
+import { operatorResolvers, platformOrganisationResolvers } from "./platform";
 import { register } from "./register";
 import { search } from "./search";
 import { translationResolvers } from "./translations";
@@ -30,6 +31,8 @@ export const resolvers = [
   moderation,
   notifications,
   organisations,
+  operatorResolvers,
+  platformOrganisationResolvers,
   register,
   search,
   translationResolvers,

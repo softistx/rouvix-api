@@ -1,4 +1,9 @@
-import { editsOwned, requireListingEditor, requireUser } from "@/auth/guards";
+import {
+  editsOwned,
+  requireListingEditor,
+  requireUser,
+  requireWritable,
+} from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { listingIdOf } from "@/modules/listings";
 import { claimNotFound } from "../claims.errors";
@@ -18,6 +23,8 @@ export async function claimantOf(
     listingIdOf(listingId),
   );
   await rejectOwnListing(ctx, viewer, listing);
+  // No new claim on a suspended organisation's listing.
+  await requireWritable(ctx, listing.orgId);
   return { viewer, listing };
 }
 
@@ -39,5 +46,6 @@ export async function deciderOf(ctx: Context, id: string) {
   if (!claim || !listing || !(await editsOwned(ctx, viewer, listing))) {
     throw claimNotFound();
   }
+  await requireWritable(ctx, listing.orgId);
   return { viewer, claim };
 }

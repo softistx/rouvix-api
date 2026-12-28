@@ -23,6 +23,7 @@ import {
   TranslationUsageService,
 } from "./config";
 import type { AuditLog } from "./moderation";
+import type { PlatformOperators } from "./platform";
 import type { ListingRanker } from "./search";
 import {
   accountServices,
@@ -34,6 +35,7 @@ import {
   moderationServices,
   notificationsServices,
   photoServices,
+  platformServices,
   registerServices,
   searchServices,
   suggestionServices,
@@ -84,6 +86,9 @@ export interface ServiceDeps {
   // The automatic translation of the category and country labels, passed
   // explicitly: off without a translator and Redis.
   translation: LabelTranslation;
+  // The platform's operators and their log (src/config/operators.ts), passed
+  // explicitly and never defaulted below src/app.ts.
+  platform: PlatformOperators;
 }
 
 const pause = (ms: number) =>
@@ -187,6 +192,9 @@ export function services(deps: ServiceDeps & { viewer: Viewer | null }) {
     ...documentServices(mongo, rest),
     safePlaces,
     ...accounts,
+    // The console's services, over `rest.platform`'s operators and log.
+    platform: platformServices(mongo, rest),
+    now: rest.now,
   };
 }
 

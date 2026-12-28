@@ -490,6 +490,17 @@ input CreateOrganisationInput {
   slug: String! @constraint(minLength: 2, maxLength: 63, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$")
 }
 
+input CreatePlatformOrganisationInput {
+  """Invited as the first administrator."""
+  adminEmail: String! @constraint(format: "email", maxLength: 254)
+  city: String! @constraint(minLength: 1, maxLength: 120)
+  """ISO 3166-1 alpha-2."""
+  countryCode: String! @constraint(pattern: "^[A-Z]{2}$")
+  kind: OrganisationKind!
+  name: String! @constraint(minLength: 2, maxLength: 120)
+  slug: String! @constraint(minLength: 2, maxLength: 63, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$")
+}
+
 """
 A cuid2: a lowercase letter, then lowercase letters and digits, 2 to 32 in all.
 """
@@ -1277,12 +1288,19 @@ type Mutation {
   token is `organisations.errors.invitation-invalid` (404). Repeating it is harmless.
   """
   acceptMembership(token: String! @constraint(minLength: 40, maxLength: 128)): OrganisationMembership!
+  """
+  Becomes an operator with the mailed token, signed in with the invited,
+  verified address. Counted per client address first.
+  """
+  acceptOperatorInvitation(token: String! @constraint(minLength: 1, maxLength: 200)): Operator!
   """Names an account a moderator. The platform admin only; idempotent."""
   addModerator(accountId: ID!): Boolean!
   """
   Blocks the conversation for both sides; blocking twice answers it as it is.
   """
   blockConversation(conversationId: ID!): Conversation!
+  """The last owner keeps the role (`platform.errors.last-owner`, 409)."""
+  changeOperatorRole(id: ID!, role: OperatorRole!): Operator!
   """
   Closes a listing for a reason. An ID document's photos, their blurred copies
   and what the OCR read of it are removed with it.
@@ -1329,6 +1347,11 @@ type Mutation {
   unsuspended account with a verified e-mail (`accounts.errors.email-not-verified`, 403). Refusals: `organisations.errors.slug-reserved` (400, on `slug`: the slug is one of the UI's own routes), `organisations.errors.slug-taken` (409, on `slug`).
   """
   createOrganisation(input: CreateOrganisationInput!): Organisation!
+  """
+  Makes an organisation with no member and mails its first administrator the
+  usual invitation. Needs an owner or an admin, as the four operations below.
+  """
+  createPlatformOrganisation(input: CreatePlatformOrganisationInput!): PlatformOrganisation!
   """
   Adds a safe place. Needs the platform admin. A country that is unknown or
   inactive is `config.errors.country-not-found` (400, on `countryCode`).
@@ -1396,6 +1419,12 @@ type Mutation {
   `throttle.errors.too-many` (429).
   """
   inviteMember(email: EmailAddress!, role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): InviteMemberPayload!
+  """
+  Invites an operator by mail. An owner whose sign-in is under 10 minutes old
+  (`platform.errors.sign-in-again`, 403); counted as an organisation's
+  invitations are.
+  """
+  inviteOperator(email: String! @constraint(format: "email", maxLength: 254), role: OperatorRole!): OperatorInvitation!
   """
   The loss receipt of the viewer's own lost listing, issued on the first call
   and returned as it was on the next ones (its `verificationToken` is then
@@ -1489,14 +1518,20 @@ type Mutation {
   on `documents.<i>`; throttled.
   """
   requestVerification(documents: [String!]! @constraint(minItems: 1, maxItems: 5), slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
+  """As `inviteOperator`; the former link stops working."""
+  resendOperatorInvitation(id: ID!): OperatorInvitation!
   """Lifts a suspension. Moderators only."""
   restoreAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
+  """Lifts a suspension (`platform.errors.not-suspended`, 409)."""
+  restoreOrganisation(id: ID!): PlatformOrganisation!
   """
   One review per side, within 14 days of the confirmed handover
   (`handovers.errors.review-closed` 409, `handovers.errors.already-reviewed` 409,
   `handovers.errors.not-confirmed` 409).
   """
   reviewHandover(conversationId: ID!, stars: Int! @constraint(min: 1, max: 5), thanks: String @constraint(maxLength: 300)): Review!
+  revokeOperator(id: ID!): Boolean!
+  revokeOperatorInvitation(id: ID!): Boolean!
   """Takes the badge back; its partner place goes. Moderators only."""
   revokeVerification(organisationId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
   """
@@ -1529,6 +1564,8 @@ type Mutation {
   for the last administrator being demoted.
   """
   setMemberRole(memberId: ID!, role: OrganisationRole!, slug: String! @constraint(minLength: 2, maxLength: 63)): Member!
+  setOrganisationPlan(id: ID!, plan: OrganisationPlan!): PlatformOrganisation!
+  setOrganisationQuotas(id: ID!, quotas: OrganisationQuotasInput!): PlatformOrganisation!
   """
   Offers the organisation as a safe place for handovers, or withdraws it. Needs
   an administrator; `organisations.errors.not-verified` and
@@ -1561,6 +1598,10 @@ type Mutation {
   moderator or the platform admin.
   """
   suspendAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500), reportId: ID): Boolean!
+  """
+  Makes the organisation read-only (`platform.errors.already-suspended`, 409).
+  """
+  suspendOrganisation(id: ID!): PlatformOrganisation!
   """Passes a stored or published entry on; its listing is closed."""
   transferRegisterEntry(id: ID!, slug: String! @constraint(minLength: 2, maxLength: 63), to: TransferTarget!): RegisterEntry!
   """Removes this browser's subscription; whether there was one."""
@@ -1755,6 +1796,46 @@ type ObjectSuggestion {
 }
 
 """
+A person who runs the platform. It gives no right inside an organisation.
+"""
+type Operator {
+  createdAt: DateTime!
+  email: String!
+  id: ID!
+  """Whether this is the viewer."""
+  isSelf: Boolean!
+  """Read live from the identity provider; null when it gives none."""
+  name: String
+  role: OperatorRole!
+}
+
+"""An invitation to become an operator. Its token is only mailed."""
+type OperatorInvitation {
+  email: String!
+  expiresAt: DateTime!
+  id: ID!
+  role: OperatorRole!
+  sentAt: DateTime!
+  status: OperatorInvitationStatus!
+}
+
+enum OperatorInvitationStatus {
+  ACCEPTED
+  PENDING
+  REVOKED
+}
+
+"""What a platform operator may do: each role includes the ones below it."""
+enum OperatorRole {
+  """Reads the console and changes the organisations."""
+  ADMIN
+  """Everything, the operators included."""
+  OWNER
+  """Reads the console."""
+  VIEWER
+}
+
+"""
 An organisation, the tenant of its members and, later, of its register. Its
 `slug` names it in the UI at `/:slug`.
 """
@@ -1788,6 +1869,10 @@ type Organisation {
   """Where the register is; a safe place needs it."""
   point: GeoPoint
   slug: String!
+  """
+  Since when the platform has suspended the organisation, which is then read-only; null while it is active.
+  """
+  suspendedAt: DateTime
   verificationStatus: VerificationStatus!
   """When the platform granted the verified badge; null while unverified."""
   verifiedAt: DateTime
@@ -1823,6 +1908,12 @@ type OrganisationMembership {
   role: OrganisationRole!
 }
 
+enum OrganisationPlan {
+  ENTERPRISE
+  FREE
+  PRO
+}
+
 """What waits for an organisation's agents."""
 type OrganisationQueues {
   """
@@ -1838,6 +1929,20 @@ type OrganisationQueues {
   entriesWithWaitingClaimCount: Int!
   """Claims on the organisation's listings that wait for its decision."""
   waitingClaimCount: Int!
+}
+
+"""The limits of an organisation; null is no limit."""
+type OrganisationQuotas {
+  """Members and live invitations."""
+  maxMembers: Int
+  """Register entries that are not destroyed."""
+  maxRegisterEntries: Int
+}
+
+"""Both limits are replaced; one left out or null is no limit."""
+input OrganisationQuotasInput {
+  maxMembers: Int @constraint(min: 1, max: 100000)
+  maxRegisterEntries: Int @constraint(min: 1, max: 100000000)
 }
 
 """The role of a member inside one organisation."""
@@ -1898,6 +2003,84 @@ enum PhotoStatus {
   Processed: served by `/media/listing-photos/<key>/full` to the author, and to visitors through its blurred copy when it has one.
   """
   READY
+}
+
+"""A line of what operators did. It holds identifiers only."""
+type PlatformLogEntry {
+  """`tenant.create`, `tenant.suspend`, `operator.invite`…"""
+  action: String!
+  """What `platformLog(actor:)` takes."""
+  actor: String!
+  at: DateTime!
+  id: ID!
+  """Null when the actor is no longer an operator."""
+  operator: Operator
+  organisation: PlatformOrganisationRef
+  organisationId: ID
+  role: OperatorRole
+  target: PlatformLogTarget!
+}
+
+type PlatformLogPage {
+  items: [PlatformLogEntry!]! @listSize(assumedSize: 100)
+  nextCursor: String
+}
+
+type PlatformLogTarget {
+  id: String!
+  """`organisation`, `operator` or `operatorInvitation`."""
+  type: String!
+}
+
+"""
+An organisation as the platform's console sees it: its identification, state,
+plan, limits and two counts, and nothing of its members, contacts, public page,
+register or documents.
+"""
+type PlatformOrganisation {
+  city: String!
+  countryCode: String!
+  createdAt: DateTime!
+  id: ID!
+  kind: OrganisationKind!
+  memberCount: Int!
+  name: String!
+  plan: OrganisationPlan!
+  quotas: OrganisationQuotas!
+  registerEntryCount: Int!
+  slug: String!
+  status: PlatformOrganisationStatus!
+  suspendedAt: DateTime
+  verificationStatus: VerificationStatus!
+}
+
+type PlatformOrganisationConnection {
+  edges: [PlatformOrganisationEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PlatformOrganisationEdge {
+  node: PlatformOrganisation!
+}
+
+input PlatformOrganisationFilter {
+  plan: OrganisationPlan
+  """Each word matches inside the name, the slug or the city."""
+  search: String @constraint(maxLength: 120)
+  status: PlatformOrganisationStatus
+}
+
+type PlatformOrganisationRef {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
+enum PlatformOrganisationStatus {
+  ACTIVE
+  """Read-only: its people read, nobody writes for it."""
+  SUSPENDED
 }
 
 """
@@ -2208,6 +2391,20 @@ type Query {
   turned on.
   """
   notificationPreferences: NotificationPreferences!
+  """The invitations still pending."""
+  operatorInvitations: [OperatorInvitation!]! @listSize(assumedSize: 50)
+  """
+  The viewer's role on the platform, null for an account that is no operator.
+  401 without a viewer.
+  """
+  operatorRole: OperatorRole
+  """
+  The operators. Every platform operation but `operatorRole` and
+  `acceptOperatorInvitation` answers `platform.errors.not-found` (404) to an
+  account that is no operator and `platform.errors.forbidden` (403) to a role
+  that does not allow it.
+  """
+  operators: [Operator!]! @listSize(assumedSize: 50)
   """
   An organisation the viewer works in. Needs an agent or an administrator of it:
   401 without a viewer, 403 `accounts.errors.suspended`, and 404
@@ -2230,6 +2427,11 @@ type Query {
   The counts of what waits for the agents. The refusals of `registerEntries`.
   """
   organisationQueues(slug: String! @constraint(minLength: 2, maxLength: 63)): OrganisationQueues!
+  """What operators did, newest first."""
+  platformLog(action: String @constraint(maxLength: 100), actor: String @constraint(maxLength: 600), after: String @constraint(maxLength: 500), limit: Int! = 20 @constraint(min: 1, max: 100), organisationId: ID @constraint(maxLength: 64)): PlatformLogPage!
+  platformOrganisation(id: ID!): PlatformOrganisation!
+  """The organisations of the platform, newest first."""
+  platformOrganisations(after: String, filter: PlatformOrganisationFilter, first: Int! = 50 @constraint(min: 1, max: 100)): PlatformOrganisationConnection!
   """
   The poster of an open or claimed listing. Public: anybody may read what the
   public page shows; any other listing is `listings.errors.listing-not-found`

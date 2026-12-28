@@ -3,11 +3,16 @@ import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import type { AppMongo } from "@/config/db";
 import { dayOfString, PHOTO_KIND } from "@/modules/listings";
-import { DOCUMENT_KIND } from "@/modules/organisations";
+import { DOCUMENT_KIND, quotaExceeded } from "@/modules/organisations";
 import { isDuplicate } from "@/shared/duplicate-key";
 import { invalidInput } from "@/shared/errors";
 import { scoped } from "@/tenancy";
-import { entryNotFound, invalidStatus, lockedOn } from "../register.errors";
+import {
+  entryNotFound,
+  invalidStatus,
+  locked,
+  lockedOn,
+} from "../register.errors";
 import {
   dateIssues,
   entryDocumentIssues,
@@ -75,7 +80,7 @@ export class RegisterEntries {
       await this.check(viewer, { ...input, foundAt });
       const last = await entries.findFirst({}, { sort: { number: -1 } });
       try {
-        return await this.writer(viewer, organisationId).create({
+        return await this.receive(viewer, organisationId, {
           number: (last?.number ?? 0) + 1,
           receivedAt: now,
           receivedFrom: input.receivedFrom ?? null,
@@ -96,6 +101,41 @@ export class RegisterEntries {
         if (!isDuplicate(error) || attempt >= ATTEMPTS) throw error;
       }
     }
+  }
+
+  // Creates the entry, within the organisation's register quota when it has
+  // one: the count and the write are one transaction, and two of them meet on
+  // the organisation's document, so both cannot take the last place. The
+  // destroyed entries take none. No version is bumped: an administrator's
+  // edit of the profile is not made stale by an intake.
+  private async receive(
+    viewer: Viewer,
+    organisationId: ObjectId,
+    fields: Parameters<ReturnType<RegisterEntries["writer"]>["create"]>[0],
+  ) {
+    const found = await this.mongo.db.organisations.findById(organisationId);
+    if ((found?.quotas?.maxRegisterEntries ?? null) === null) {
+      return this.writer(viewer, organisationId).create(fields);
+    }
+    return locked(() =>
+      this.mongo.as(viewer.id).transaction(async (tx) => {
+        await tx.db.organisations.raw.updateOne(
+          { _id: organisationId },
+          { $inc: { quotaSequence: 1 } },
+          tx.session ? { session: tx.session } : {},
+        );
+        const organisation = await tx.db.organisations.findById(organisationId);
+        const max = organisation?.quotas?.maxRegisterEntries ?? null;
+        const entries = scoped(tx.db.registerEntries, organisationId);
+        if (
+          max !== null &&
+          (await entries.count({ status: { $ne: "DESTROYED" } })) >= max
+        ) {
+          throw quotaExceeded(max);
+        }
+        return entries.create(fields);
+      }),
+    );
   }
 
   // Changes what the agents state of the entry, under the `version` they read.

@@ -23,6 +23,8 @@ export const codes = defineCodes("organisations", [
   "verification-not-verified",
   "logo-and-icon",
   "logo-not-found",
+  "suspended",
+  "quota-exceeded",
 ]);
 
 // A slug that names no organisation, and one the viewer is no member of: the
@@ -126,6 +128,18 @@ export const logoNotFound = () =>
     [{ path: "logoKey", code: "organisations.errors.logo-not-found" }],
     { status: 404 },
   );
+
+// A write of an organisation the platform suspended: it is read-only.
+export const organisationSuspended = () =>
+  fail("organisations.errors.suspended", { status: 403 });
+
+// The organisation holds as many members, or register entries, as its quota
+// allows.
+export const quotaExceeded = (limit: number) =>
+  fail("organisations.errors.quota-exceeded", {
+    status: 409,
+    params: { limit },
+  });
 
 export const staleVersion = () =>
   fail("organisations.errors.stale-version", { status: 409 });

@@ -1,5 +1,5 @@
 import { isObjectIdString } from "@softistx/mongo";
-import { editsOwned, requireUser } from "@/auth/guards";
+import { editsOwned, requireUser, requireWritable } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { matchNotFound } from "../matching.errors";
 import type { MatchView } from "../services";
@@ -19,6 +19,7 @@ export async function sideOf(ctx: Context, id: string): Promise<MatchView> {
     ["found", foundListing],
   ] as const) {
     if (listing && (await editsOwned(ctx, viewer, listing))) {
+      await requireWritable(ctx, listing.orgId);
       return ctx.services.matches.viewOf(match, side);
     }
   }

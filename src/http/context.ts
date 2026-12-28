@@ -93,4 +93,8 @@ export type Base = ReturnType<typeof createBase>;
 // A resolver's context: graxia's, the base's, and what src/app.ts's `context`
 // option adds per request: the `services` of that request. The generated
 // `Resolvers` takes it (codegen.ts: `contextType`).
-export type Context = GraphQLContext<Base, { services: Services }>;
+// `reading` is true for a query alone (src/http/reading.ts).
+export type Context = GraphQLContext<
+  Base,
+  { services: Services; reading?: boolean }
+>;
