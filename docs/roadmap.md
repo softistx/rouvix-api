@@ -6,12 +6,14 @@ A direction, not a commitment: entries carry no dates. The issues are the detail
 
 v1 is live at <https://rouvix.softistx.com>.
 
-## Next
-
 - **A platform console**: the people who run rouvix manage the organisations from
   a « Plateforme » area (status and plan, suspension and restore, quotas),
   operators are invited by role, and a log shows what they do. Operators have no
   access to an organisation's content.
+
+## Next
+
+(nothing queued)
 
 ## Later
 

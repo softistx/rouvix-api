@@ -135,6 +135,24 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
 - Specs open a session with a token a local issuer signs (`test/clavix.ts`: `mintToken`, `signedIn` in `test/fixtures.ts`), never a
   sign-in flow; the webhooks are signed with `webhookSecret` (Standard Webhooks).
 
+## Platform console
+
+- `src/modules/platform` over `@softistx/alxia-operators` (`src/config/operators.ts`). Operators are
+  not janus relations: neither the platform `admins` nor the moderators are operators, and an
+  operator has no right in any organisation.
+- Every platform operation calls `requireOperator` first (404 for an account that is no operator);
+  a change to the operators needs a sign-in under 10 minutes old (`requireFreshManager`).
+- `PlatformOrganisation` shows identification, state, plan, quotas and two counts, nothing of an
+  organisation's people or content: `platform.schema.spec.ts` fixes the fields.
+- Each change to an organisation and its log line are one transaction; the log holds identifiers
+  only. A first administrator's invitation token is only mailed.
+- A suspended organisation is read-only. `requireOrgAgent` and `requireOrgAdmin` refuse its writes
+  (a query passes: `ctx.reading`), and `requireWritable` covers the other ways in (listing editor,
+  claim, match, chat and handover of the organisation's side, loss receipt). A new write for an
+  organisation must pass one of them.
+- `bun run db:sync` also prepares the package's collections (`preparePlatform`): the app's database
+  role cannot change a collection's validator.
+
 ## Ports
 
 `SmsSender` (`src/sms`: the log adapter, Africa's Talking), `Mailer` (the bumail Mail API through `@softistx/mail-bumail` when `BUMAIL_KEY_FILE` names the secret file holding the `bumail_` service key (shape-checked, never read or logged; deploy mounts `deploy/secrets/bumail-key`, owned by 1000:1000 (the image runs as `bun`), 0600, git-ignored; `BUMAIL_URL` overrides the endpoint), else SMTP through bumail with `MAIL_URL`, else the console mailer outside production; `MAIL_FROM` and `MAIL_FROM_NAME`, default `Rouvix <rouvix@softistx.com>`; production refuses to boot with no transport), the push sender (`src/config/push.ts`: `@softistx/push` behind `PUSH_VAPID_FILE`, none without it; `createFakePushSender` from `@softistx/notify/testing` in specs), `Geocoder`, `TrustScores` and `Directory` (`src/modules/conversations/conversations.janus.ts`: a low-trust flag and display names and badges, read from janus; a stub in each spec), `Throttle` (`src/throttle`: Redis rate limits, fail open for visitor reads, closed for the sign-in scopes and for `alert-write`, `suggestion-write`, `claim-write`, `message-write`, `report-write`, `handover-write`, `organisation-write`, `verification-write`, `invitation-write` and `receipt-check`; `memoryThrottle` in `test/throttle.ts`), the search's `ListingRanker` (`textRanker`, or `embeddingRanker` of `src/modules/ai` when `OLLAMA_URL` is set), `ObjectDescriber` (`src/describer`: Claude through `@softistx/ai-anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `CLAUDE_DAILY_CAP`; reached through `RemotePhotoGuard` only), `Embedder` (`src/embedder`: Ollama `nomic-embed-text` through `@softistx/ai-ollama`, `OLLAMA_URL` refused unless private; `fakeClaude` and `fakeOllama` in `test/ai.ts`), the photos' `MediaBucket` (`src/storage`), and the ID document pipeline's `Ocr` (`src/ocr`: the Tesseract sidecar of `docker/ocr`, its `OCR_URL` refused unless private; `fakeOcr` in `test/ocr.ts`), `ImageRedactor` (`src/redactor`: the whole photo blurred in process) and `IdVault` (`src/vault`: `ID_FIELDS_KEY`) are passed explicitly
