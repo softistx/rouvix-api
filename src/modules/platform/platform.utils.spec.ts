@@ -58,6 +58,26 @@ describe("the platform's views", () => {
     });
   });
 
+  test("a line about an operator names them while they are one", () => {
+    const view = operatorView(operator, null, "sub-1");
+    const known = byActor([operator], [view]);
+    const about: LogEntry = {
+      ...entry,
+      target: { type: "operator", id: actorOf(operator) },
+      tenantId: null,
+    };
+    expect(logEntryView(about, known, new Map()).target).toEqual({
+      ...about.target,
+      operator: view,
+    });
+    // Revoked since: the line keeps its identifier only.
+    expect(logEntryView(about, new Map(), new Map()).target).toEqual({
+      ...about.target,
+      operator: null,
+    });
+    expect(logEntryView(entry, known, new Map()).target.operator).toBeNull();
+  });
+
   test("a line of a former operator and no organisation names neither", () => {
     const bare = { ...entry, tenantId: null, role: null };
     expect(logEntryView(bare, new Map(), new Map())).toMatchObject({

@@ -74,7 +74,19 @@ describe("PlatformConsoleService", () => {
       after: first.nextCursor,
       limit: 1,
     });
-    expect(next.items).toMatchObject([{ target: { id: "a" } }]);
+    expect(next.items).toMatchObject([{ target: { id: "a", operator: null } }]);
+    await platform.log.record({
+      actor,
+      action: "operator.role",
+      target: { type: "operator", id: actor },
+    });
+    const about = await service.log(owner.account.id, {
+      action: "operator.role",
+      limit: 1,
+    });
+    expect(about.items).toMatchObject([
+      { target: { id: actor, operator: { name: "Operator 1" } } },
+    ]);
     const wrong = await refusal(
       service.log(owner.account.id, { after: first.nextCursor, limit: 1 }),
     );

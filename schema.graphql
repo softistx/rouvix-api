@@ -2028,6 +2028,10 @@ type PlatformLogPage {
 
 type PlatformLogTarget {
   id: String!
+  """
+  The operator the line is about; null for another target, or when they are no longer an operator.
+  """
+  operator: Operator
   """`organisation`, `operator` or `operatorInvitation`."""
   type: String!
 }

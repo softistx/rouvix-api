@@ -40,6 +40,8 @@ type PlatformLogTarget {
   "`organisation`, `operator` or `operatorInvitation`."
   type: String!
   id: String!
+  "The operator the line is about; null for another target, or when they are no longer an operator."
+  operator: Operator
 }
 
 type PlatformOrganisationRef {

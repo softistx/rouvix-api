@@ -50,7 +50,14 @@ export const logEntryView = (
   id: entry.id,
   actor: entry.actor,
   action: entry.action,
-  target: entry.target,
+  target: {
+    ...entry.target,
+    // The package's id of an operator target is its actor string.
+    operator:
+      entry.target.type === "operator"
+        ? (operators.get(entry.target.id) ?? null)
+        : null,
+  },
   role: entry.role === null ? null : apiRoleOf(entry.role as Role),
   at: entry.at,
   operator: operators.get(entry.actor) ?? null,
