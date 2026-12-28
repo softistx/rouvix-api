@@ -17,6 +17,7 @@ const everyScope = (consume: (...args: unknown[]) => Promise<never>) => ({
   "invitation-write": { consume },
   "receipt-check": { consume },
   "suggestion-write": { consume },
+  "operator-accept": { consume },
 });
 
 const verdictOf = (

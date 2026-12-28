@@ -38,6 +38,7 @@ import { serverGeocoder } from "./geocoder";
 import { serverIdVault, serverOcr, serverRedactor } from "./id-documents";
 import { serverMedia } from "./media";
 import { serverNotify } from "./notify";
+import { createPlatformOperators } from "./operators";
 import { serverPush } from "./push";
 import { redis } from "./redis";
 import { serverSms } from "./sms";
@@ -124,6 +125,16 @@ export function appPorts(options: AppOptions) {
     now,
     translation: labelTranslation({
       ...(options.translation ?? serverTranslation()),
+      now,
+    }),
+    platform: createPlatformOperators({
+      mongo,
+      issuer,
+      mailer,
+      from,
+      uiUrl: env.UI_URL,
+      identity,
+      background: auth.background,
       now,
     }),
   };

@@ -1,0 +1,226 @@
+"What a platform operator may do: each role includes the ones below it."
+enum OperatorRole {
+  "Everything, the operators included."
+  OWNER
+  "Reads the console and changes the organisations."
+  ADMIN
+  "Reads the console."
+  VIEWER
+}
+
+enum OperatorInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+"A person who runs the platform. It gives no right inside an organisation."
+type Operator {
+  id: ID!
+  email: String!
+  "Read live from the identity provider; null when it gives none."
+  name: String
+  role: OperatorRole!
+  createdAt: DateTime!
+  "Whether this is the viewer."
+  isSelf: Boolean!
+}
+
+"An invitation to become an operator. Its token is only mailed."
+type OperatorInvitation {
+  id: ID!
+  email: String!
+  role: OperatorRole!
+  status: OperatorInvitationStatus!
+  sentAt: DateTime!
+  expiresAt: DateTime!
+}
+
+type PlatformLogTarget {
+  "`organisation`, `operator` or `operatorInvitation`."
+  type: String!
+  id: String!
+  "The operator the line is about; null for another target, or when they are no longer an operator."
+  operator: Operator
+}
+
+type PlatformOrganisationRef {
+  id: ID!
+  slug: String!
+  name: String!
+}
+
+"A line of what operators did. It holds identifiers only."
+type PlatformLogEntry {
+  id: ID!
+  "What `platformLog(actor:)` takes."
+  actor: String!
+  "`tenant.create`, `tenant.suspend`, `operator.invite`…"
+  action: String!
+  target: PlatformLogTarget!
+  role: OperatorRole
+  at: DateTime!
+  "Null when the actor is no longer an operator."
+  operator: Operator
+  organisationId: ID
+  organisation: PlatformOrganisationRef
+}
+
+type PlatformLogPage {
+  items: [PlatformLogEntry!]! @listSize(assumedSize: 100)
+  nextCursor: String
+}
+
+enum OrganisationPlan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum PlatformOrganisationStatus {
+  ACTIVE
+  "Read-only: its people read, nobody writes for it."
+  SUSPENDED
+}
+
+"The limits of an organisation; null is no limit."
+type OrganisationQuotas {
+  "Members and live invitations."
+  maxMembers: Int
+  "Register entries that are not destroyed."
+  maxRegisterEntries: Int
+}
+
+"""
+An organisation as the platform's console sees it: its identification, state,
+plan, limits and two counts, and nothing of its members, contacts, public page,
+register or documents.
+"""
+type PlatformOrganisation {
+  id: ID!
+  slug: String!
+  name: String!
+  kind: OrganisationKind!
+  city: String!
+  countryCode: String!
+  verificationStatus: VerificationStatus!
+  status: PlatformOrganisationStatus!
+  suspendedAt: DateTime
+  plan: OrganisationPlan!
+  quotas: OrganisationQuotas!
+  memberCount: Int!
+  registerEntryCount: Int!
+  createdAt: DateTime!
+}
+
+type PlatformOrganisationEdge {
+  node: PlatformOrganisation!
+}
+
+type PlatformOrganisationConnection {
+  edges: [PlatformOrganisationEdge!]! @listSize(assumedSize: 100)
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+input PlatformOrganisationFilter {
+  status: PlatformOrganisationStatus
+  plan: OrganisationPlan
+  "Each word matches inside the name, the slug or the city."
+  search: String @constraint(maxLength: 120)
+}
+
+input CreatePlatformOrganisationInput {
+  name: String! @constraint(minLength: 2, maxLength: 120)
+  kind: OrganisationKind!
+  slug: String!
+    @constraint(
+      minLength: 2
+      maxLength: 63
+      pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+    )
+  city: String! @constraint(minLength: 1, maxLength: 120)
+  "ISO 3166-1 alpha-2."
+  countryCode: String! @constraint(pattern: "^[A-Z]{2}$")
+  "Invited as the first administrator."
+  adminEmail: String! @constraint(format: "email", maxLength: 254)
+}
+
+"Both limits are replaced; one left out or null is no limit."
+input OrganisationQuotasInput {
+  maxMembers: Int @constraint(min: 1, max: 100000)
+  maxRegisterEntries: Int @constraint(min: 1, max: 100000000)
+}
+
+extend type Query {
+  """
+  The viewer's role on the platform, null for an account that is no operator.
+  401 without a viewer.
+  """
+  operatorRole: OperatorRole
+  """
+  The operators. Every platform operation but `operatorRole` and
+  `acceptOperatorInvitation` answers `platform.errors.not-found` (404) to an
+  account that is no operator and `platform.errors.forbidden` (403) to a role
+  that does not allow it.
+  """
+  operators: [Operator!]! @listSize(assumedSize: 50)
+  "The invitations still pending."
+  operatorInvitations: [OperatorInvitation!]! @listSize(assumedSize: 50)
+  "What operators did, newest first."
+  platformLog(
+    actor: String @constraint(maxLength: 600)
+    action: String @constraint(maxLength: 100)
+    organisationId: ID @constraint(maxLength: 64)
+    after: String @constraint(maxLength: 500)
+    limit: Int! = 20 @constraint(min: 1, max: 100)
+  ): PlatformLogPage!
+  "The organisations of the platform, newest first."
+  platformOrganisations(
+    filter: PlatformOrganisationFilter
+    first: Int! = 50 @constraint(min: 1, max: 100)
+    after: String
+  ): PlatformOrganisationConnection!
+  platformOrganisation(id: ID!): PlatformOrganisation!
+}
+
+extend type Mutation {
+  """
+  Invites an operator by mail. An owner whose sign-in is under 10 minutes old
+  (`platform.errors.sign-in-again`, 403); counted as an organisation's
+  invitations are.
+  """
+  inviteOperator(
+    email: String! @constraint(format: "email", maxLength: 254)
+    role: OperatorRole!
+  ): OperatorInvitation!
+  "As `inviteOperator`; the former link stops working."
+  resendOperatorInvitation(id: ID!): OperatorInvitation!
+  revokeOperatorInvitation(id: ID!): Boolean!
+  """
+  Becomes an operator with the mailed token, signed in with the invited,
+  verified address. Counted per client address first.
+  """
+  acceptOperatorInvitation(
+    token: String! @constraint(minLength: 1, maxLength: 200)
+  ): Operator!
+  "The last owner keeps the role (`platform.errors.last-owner`, 409)."
+  changeOperatorRole(id: ID!, role: OperatorRole!): Operator!
+  revokeOperator(id: ID!): Boolean!
+  """
+  Makes an organisation with no member and mails its first administrator the
+  usual invitation. Needs an owner or an admin, as the four operations below.
+  """
+  createPlatformOrganisation(
+    input: CreatePlatformOrganisationInput!
+  ): PlatformOrganisation!
+  "Makes the organisation read-only (`platform.errors.already-suspended`, 409)."
+  suspendOrganisation(id: ID!): PlatformOrganisation!
+  "Lifts a suspension (`platform.errors.not-suspended`, 409)."
+  restoreOrganisation(id: ID!): PlatformOrganisation!
+  setOrganisationPlan(id: ID!, plan: OrganisationPlan!): PlatformOrganisation!
+  setOrganisationQuotas(
+    id: ID!
+    quotas: OrganisationQuotasInput!
+  ): PlatformOrganisation!
+}

@@ -125,11 +125,14 @@ export function clavixViewerOf(
       row,
       { email, verified: principal.claims["email_verified"] },
     );
-    const { exp } = principal.claims;
+    const { exp, auth_time: signedInAt } = principal.claims;
     await ports.countries.loaded();
     return viewerOf(account, ports.countries, {
       emailVerified,
       expiresAt: typeof exp === "number" ? new Date(exp * 1000) : new Date(),
+      authenticatedAt: Number.isFinite(signedInAt)
+        ? new Date((signedInAt as number) * 1000)
+        : null,
     });
   };
 }

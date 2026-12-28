@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
 
 // How a guard finds the organisation a slug names: the tenant collection read
@@ -6,6 +7,7 @@ import type { AppMongo } from "@/config/db";
 export function organisationDirectory(mongo: AppMongo) {
   return {
     bySlug: (slug: string) => mongo.db.organisations.findFirst({ slug }),
+    byId: (id: ObjectId) => mongo.db.organisations.findById(id),
   };
 }
 

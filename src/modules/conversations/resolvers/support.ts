@@ -1,4 +1,4 @@
-import { requireUser } from "@/auth/guards";
+import { requireUser, requireWritable } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { notParticipant } from "../conversations.errors";
 import { sideOf } from "../conversations.guards";
@@ -12,12 +12,10 @@ import type { MessageDocument } from "../services";
 export async function conversationOf(ctx: Context, conversationId: string) {
   const viewer = requireUser(ctx);
   const conversation = await ctx.services.conversations.find(conversationId);
-  if (
-    conversation === undefined ||
-    (await sideOf(ctx.access, viewer, conversation)) === null
-  ) {
-    throw notParticipant();
-  }
+  const side = conversation && (await sideOf(ctx.access, viewer, conversation));
+  if (!conversation || !side) throw notParticipant();
+  // The finder side acts for the organisation; the claimant for themselves.
+  if (side === "FINDER") await requireWritable(ctx, conversation.orgId);
   return { viewer, conversation };
 }
 

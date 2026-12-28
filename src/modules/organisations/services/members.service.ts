@@ -12,6 +12,8 @@ import {
   lastAdmin,
   locked,
   memberNotFound,
+  organisationSuspended,
+  quotaExceeded,
 } from "../organisations.errors";
 import type { OrganisationRelations } from "../organisations.janus";
 import { holdsAdmin, mayTake } from "../organisations.rules";
@@ -83,6 +85,7 @@ export class MembersService {
         const members = this.of(tx, organisationId);
         const held = await members.findFirst({ email });
         if (held?.status === "ACTIVE") throw alreadyMember();
+        await this.assertSeat(tx, organisation, held);
         const invitation = newInvitation(organisationId, this.now());
         const fields = {
           role: input.role,
@@ -137,6 +140,8 @@ export class MembersService {
         ) {
           throw invitationInvalid();
         }
+        const current = await tx.db.organisations.findById(organisationId);
+        if (current?.suspendedAt) throw organisationSuspended();
         if (invited.status === "ACTIVE") return invited;
         // One active row per account: a second invitation (another address of
         // the same account) never makes a duplicate member.
@@ -145,7 +150,9 @@ export class MembersService {
         ) {
           throw invitationInvalid();
         }
-        await this.touch(tx, organisationId);
+        // The touch is what a suspension committing meanwhile conflicts with.
+        const touched = await this.touch(tx, organisationId);
+        if (touched.suspendedAt) throw organisationSuspended();
         return members.update(invited._id, {
           accountId: viewer.id,
           status: "ACTIVE",
@@ -208,6 +215,27 @@ export class MembersService {
         return found._id.toHexString();
       }),
     );
+  }
+
+  // Refuses an invitation past the members quota, which counts the members and
+  // the live invitations. An invitation that is still live holds its place
+  // already.
+  private async assertSeat(
+    tx: AppMongo,
+    organisation: { _id: ObjectId; quotas?: { maxMembers: number | null } },
+    held: MemberDocument | undefined,
+  ) {
+    const max = organisation.quotas?.maxMembers ?? null;
+    if (max === null) return;
+    const now = this.now();
+    if (held?.expiresAt && held.expiresAt >= now) return;
+    const taken = await this.of(tx, organisation._id).count({
+      $or: [
+        { status: "ACTIVE" },
+        { status: "INVITED", expiresAt: { $gte: now } },
+      ],
+    });
+    if (taken >= max) throw quotaExceeded(max);
   }
 
   // Refuses when `member` is the organisation's only active administrator.

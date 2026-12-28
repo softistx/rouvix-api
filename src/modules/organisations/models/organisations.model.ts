@@ -25,6 +25,11 @@ export type VerificationStatus = z.infer<typeof verificationStatus>;
 
 export const DEFAULT_DESTRUCTION_DAYS = 180;
 
+// The plan an organisation is on: a label the platform's operators set, which
+// changes nothing of what the organisation may do.
+export const organisationPlan = z.enum(["FREE", "PRO", "ENTERPRISE"]);
+export type OrganisationPlan = z.infer<typeof organisationPlan>;
+
 // A symbol's name in the client's icon set, `<set>/<style>/<name>`.
 export const ICON_NAME = /^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/;
 export const MAX_ICON_NAME = 100;
@@ -88,6 +93,19 @@ export const organisations = defineCollection({
       .min(30)
       .max(730)
       .default(DEFAULT_DESTRUCTION_DAYS),
+    // Set by the platform's operators (src/modules/platform). While
+    // `suspendedAt` is set the organisation is read-only. A quota that is null
+    // is no limit; `quotaSequence` is what two writes counted against one
+    // meet on. A document written before these has none of them.
+    suspendedAt: z.date().nullable().default(null),
+    plan: organisationPlan.default("FREE"),
+    quotas: z
+      .object({
+        maxMembers: z.number().int().min(1).nullable(),
+        maxRegisterEntries: z.number().int().min(1).nullable(),
+      })
+      .default({ maxMembers: null, maxRegisterEntries: null }),
+    quotaSequence: z.number().int().default(0),
   }),
   timestamps: true,
   softDelete: true,

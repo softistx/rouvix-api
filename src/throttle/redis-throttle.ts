@@ -118,6 +118,13 @@ export const limits = {
     per: 86_400_000,
     burst: 5,
   }),
+  "operator-accept": defineRateLimit({
+    name: "operator-accept",
+    key: (p: { key: string }) => p.key,
+    limit: 20,
+    per: 900_000,
+    burst: 5,
+  }),
 };
 
 // The scopes that refuse when the counter cannot answer.
@@ -133,6 +140,7 @@ export const failClosed: ReadonlySet<ThrottleScope> = new Set([
   "invitation-write",
   "receipt-check",
   "suggestion-write",
+  "operator-accept",
 ]);
 // What a refused-for-an-outage call is told to wait, in seconds.
 const OUTAGE_WAIT = 30;
@@ -196,5 +204,6 @@ export function boundCounters(
     "invitation-write": bindRateLimit(client, limits["invitation-write"]),
     "receipt-check": bindRateLimit(client, limits["receipt-check"]),
     "suggestion-write": bindRateLimit(client, limits["suggestion-write"]),
+    "operator-accept": bindRateLimit(client, limits["operator-accept"]),
   };
 }

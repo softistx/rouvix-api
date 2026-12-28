@@ -11,7 +11,7 @@ export function appLifecycle(
   { deps }: Pick<AppPorts, "deps">,
   { ownNotify }: { ownNotify: boolean },
 ) {
-  const { mongo, translation, notify, countryDirectory } = deps;
+  const { mongo, translation, notify, countryDirectory, platform } = deps;
   const worker = retentionStarter(redis, {
     ...deps,
     background: deps.auth.background,
@@ -22,6 +22,14 @@ export function appLifecycle(
   return {
     start: () => {
       void countryDirectory.refresh();
+      // The operators' and the log's indexes; a first write tries again.
+      void Promise.all([
+        platform.operators.prepare(),
+        platform.log.prepare(),
+      ]).catch((error: unknown) => {
+        const name = error instanceof Error ? error.name : "error";
+        console.error(`rouvix-api: platform collections not ready (${name})`);
+      });
       retention = worker?.();
       labels = startLabelWorker(mongo, translation);
       if (redis && !ownNotify) deliveries = notifyWorkers(redis, notify);

@@ -175,3 +175,26 @@ docker compose -f deploy/docker-compose.yaml --env-file deploy/.env run --rm api
 ```
 
 It makes the account (or finds it) and names it the platform's admin; it sends nothing.
+
+## The first platform operator
+
+Operators run the platform console (organisations, suspension, plan, quotas). They are not the
+platform admin: neither role gives the other. The first one is made from a verified address of an
+account that already signed in:
+
+```sh
+docker compose -f deploy/docker-compose.yaml --env-file deploy/.env run --rm api-migrate \
+  bun --no-install src/scripts/operators-grant.ts --email <address>
+```
+
+It makes the account an `owner` (`--role admin|viewer` for another role) and sends nothing. Every
+later operator is invited from the console by an owner. Exit 0 done, 1 refused, 2 bad arguments.
+`bun run db:sync` (the `api-migrate` step) prepares the operators' and the log's collections.
+
+## Suspending an organisation
+
+`suspendOrganisation` in the console makes an organisation read-only: its members read, and every
+write for it is refused (`organisations.errors.suspended`). A citizen who claimed one of its items
+keeps their own side (chat, withdrawal, review). Retention proposes no destruction of its register
+entries meanwhile. `restoreOrganisation` opens everything again; nothing was changed or removed.
+Both write a line in the platform log, with identifiers only.

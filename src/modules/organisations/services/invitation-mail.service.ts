@@ -16,7 +16,8 @@ export type InvitationMailDeps = {
 export type Invitation = {
   to: string;
   organisation: string;
-  inviterId: string;
+  // Null when the mail names nobody (an invitation from the platform).
+  inviterId: string | null;
   role: MemberRole;
   token: string;
   tokenHash: string;
@@ -33,7 +34,10 @@ export class InvitationMailService {
     const { mailer, from, uiUrl, identity, background } = this.deps;
     background.run("invitation mail", async () => {
       try {
-        const inviter = (await identity.of(invitation.inviterId)).name ?? null;
+        const inviter =
+          invitation.inviterId === null
+            ? null
+            : ((await identity.of(invitation.inviterId)).name ?? null);
         await mailer.send({
           from,
           to: invitation.to,

@@ -338,11 +338,16 @@ export class OrganisationsService {
     });
   }
 
-  // Every organisation's id and destruction delay, in pages: what the
+  // Every active organisation's id and destruction delay, in pages: what the
   // retention sweep of the register walks, one organisation at a time.
   async destructionDelays(page: { after: ObjectId | null; limit: number }) {
     const found = await this.mongo.db.organisations.findMany({
-      filter: page.after === null ? {} : { _id: { $gt: page.after } },
+      filter: {
+        // A suspended organisation is read-only: nothing is proposed for it.
+        // `null` matches a document without the field.
+        suspendedAt: null,
+        ...(page.after === null ? {} : { _id: { $gt: page.after } }),
+      },
       sort: { _id: 1 },
       limit: page.limit,
     });

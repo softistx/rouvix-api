@@ -15,6 +15,7 @@ import {
   PARSE_CACHE_MAX,
 } from "./graphql-limits";
 import { noStore } from "./no-store";
+import { marksReads } from "./reading";
 import { type ContextDeps, requestContext } from "./request-context";
 import { schema } from "./schema";
 
@@ -59,7 +60,7 @@ export function graphqlOptions(
     context: requestContext(deps),
     maskError,
     onUnexpected: (error: unknown, info: UnexpectedInfo) => report(error, info),
-    plugins: [noStore, requireClientHeader, apiErrors],
+    plugins: [noStore, requireClientHeader, marksReads, apiErrors],
     bodyLimit: BODY_LIMIT,
     limits: {
       tokens: MAX_TOKENS,
