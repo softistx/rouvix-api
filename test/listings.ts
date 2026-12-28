@@ -2,6 +2,7 @@ import type { MediaBucket } from "@softistx/alxia-media";
 import { viewerOf } from "@/auth/access";
 import { mongo } from "@/config/db";
 import { serverNotify } from "@/config/notify";
+import { createPlatformOperators } from "@/config/operators";
 import type { Embedder } from "@/embedder";
 import { services } from "@/modules";
 import { CountriesService, labelTranslation } from "@/modules/config";
@@ -53,6 +54,16 @@ export async function listingsAs(
     }),
     issuer: clavixIssuer(),
     identity: kit.identity,
+    platform: createPlatformOperators({
+      mongo,
+      issuer: clavixIssuer(),
+      mailer: kit.mailer,
+      from: "no-reply@rouvix.test",
+      uiUrl: options.uiUrl ?? "http://localhost:5173",
+      identity: kit.identity,
+      background: kit.auth.background,
+      now: () => new Date(kit.clock.now()),
+    }),
     countryDirectory: cameroon,
     mail: { from: "no-reply@rouvix.test", uiUrl: "http://localhost:5173" },
     geocoder: kit.geocoder,

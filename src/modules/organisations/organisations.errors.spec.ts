@@ -13,6 +13,8 @@ import {
   noLocation,
   notVerified,
   organisationNotFound,
+  organisationSuspended,
+  quotaExceeded,
   slugReserved,
   slugTaken,
   staleVersion,
@@ -41,6 +43,8 @@ describe("codes", () => {
       "organisations.errors.verification-not-verified",
       "organisations.errors.logo-and-icon",
       "organisations.errors.logo-not-found",
+      "organisations.errors.suspended",
+      "organisations.errors.quota-exceeded",
     ]);
   });
 });
@@ -50,6 +54,12 @@ describe("refusals", () => {
     expect(statusOf(organisationNotFound())).toEqual({ status: 404 });
     expect(statusOf(memberNotFound())).toEqual({ status: 404 });
     expect(statusOf(invitationInvalid())).toEqual({ status: 404 });
+  });
+
+  test("a suspension is 403, a reached quota 409 with its limit", () => {
+    expect(statusOf(organisationSuspended())).toEqual({ status: 403 });
+    expect(statusOf(quotaExceeded(3))).toEqual({ status: 409 });
+    expect(quotaExceeded(3).extensions["params"]).toEqual({ limit: 3 });
   });
 
   test("a taken slug is 409 on `slug`, with the slug as a param", () => {

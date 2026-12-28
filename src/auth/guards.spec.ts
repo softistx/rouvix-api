@@ -49,6 +49,7 @@ const ctx = (
   organisations: {
     bySlug: async (slug: string) =>
       slug === "mairie" ? (organisation as never) : undefined,
+    byId: async () => undefined,
   },
 });
 
@@ -153,6 +154,42 @@ describe("requireOrgAgent and requireOrgAdmin", () => {
   test("an anonymous request is a 401 before the organisation is read", async () => {
     expect(await codeOf(requireOrgAgent(ctx(null), "mairie"))).toBe(
       "auth.errors.unauthenticated",
+    );
+  });
+});
+
+describe("a suspended organisation", () => {
+  const closed = { ...organisation, suspendedAt: new Date() };
+  const of = (
+    reading: boolean,
+    held: Partial<Record<keyof Access, boolean>>,
+  ) => {
+    const base = ctx(viewer(), held);
+    return {
+      ...base,
+      reading,
+      organisations: {
+        ...base.organisations,
+        bySlug: async () => closed as never,
+      },
+    };
+  };
+  const member = { isOrgAgent: true, isOrgAdmin: true };
+
+  test("both guards refuse its members' writes and let their reads pass", async () => {
+    for (const guard of [requireOrgAgent, requireOrgAdmin]) {
+      expect(await codeOf(guard(of(false, member), "mairie"))).toBe(
+        "organisations.errors.suspended",
+      );
+      expect((await guard(of(true, member), "mairie")).organisation).toBe(
+        closed as never,
+      );
+    }
+  });
+
+  test("an outsider still gets the 404, not the suspension", async () => {
+    expect(await codeOf(requireOrgAgent(of(false, {}), "mairie"))).toBe(
+      "organisations.errors.organisation-not-found",
     );
   });
 });
