@@ -96,7 +96,9 @@ describe("the pending handover of an entry", () => {
     expect(Object.keys(type.getFields()).sort()).toEqual([
       "at",
       "claimantName",
+      "claimantPictureVersion",
       "codeExpiresAt",
+      "conversationId",
       "id",
       "placeCity",
       "placeName",

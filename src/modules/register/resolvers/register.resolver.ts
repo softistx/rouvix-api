@@ -16,11 +16,14 @@ export const registerResolvers: Resolvers = {
     handover: async (entry, _, ctx) => {
       const pending = await ctx.services.register.pendingHandover(entry);
       if (!pending) return null;
-      const { handover, claimantName } = pending;
+      const { handover, claimant } = pending;
       return {
         id: handover._id.toHexString(),
         status: handover.status,
-        claimantName: claimantName ?? anonymousName(ctx.viewer?.locale ?? "fr"),
+        claimantName:
+          claimant.name ?? anonymousName(ctx.viewer?.locale ?? "fr"),
+        claimantPictureVersion: claimant.pictureVersion,
+        conversationId: handover.conversationId.toHexString(),
         placeName: handover.placeName,
         placeCity: handover.placeCity,
         at: handover.at,

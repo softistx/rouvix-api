@@ -39,3 +39,37 @@ export async function sideOf(
   if (sides.claimantId === viewer.id) return "CLAIMANT";
   return (await access.isOrgAgent(viewer, sides.orgId)) ? "FINDER" : null;
 }
+
+// Who is across the conversation from `side`: the organisation, for the
+// claimant of its item, else an account. The one place the rule is written:
+// the name the other side shows and its photo both follow it.
+export async function partyAcross<T>(
+  side: Side | null,
+  conversation: Sides & { orgId: ObjectId | null },
+  organisationOf: (id: ObjectId) => Promise<T | undefined>,
+): Promise<{ organisation: T } | { accountId: string }> {
+  if (side === "CLAIMANT" && conversation.orgId !== null) {
+    const organisation = await organisationOf(conversation.orgId);
+    if (organisation !== undefined) return { organisation };
+  }
+  return {
+    accountId:
+      side === "CLAIMANT" ? conversation.finderId : conversation.claimantId,
+  };
+}
+
+// The account whose photo the viewer is shown as the other side of the
+// conversation: null for an outsider, and when an organisation is shown.
+export async function otherAccountOf(
+  deps: {
+    access: Pick<Access, "isOrgAgent">;
+    organisationOf: (id: ObjectId) => Promise<unknown>;
+  },
+  viewer: Viewer,
+  conversation: Sides & { orgId: ObjectId | null },
+): Promise<string | null> {
+  const side = await sideOf(deps.access, viewer, conversation);
+  if (side === null) return null;
+  const party = await partyAcross(side, conversation, deps.organisationOf);
+  return "accountId" in party ? party.accountId : null;
+}

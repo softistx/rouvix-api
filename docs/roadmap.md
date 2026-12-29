@@ -6,11 +6,6 @@ A direction, not a commitment: entries carry no dates. The issues are the detail
 
 v1 is live at <https://rouvix.softistx.com>.
 
-- **A platform console**: the people who run rouvix manage the organisations from
-  a « Plateforme » area (status and plan, suspension and restore, quotas),
-  operators are invited by role, and a log shows what they do. Operators have no
-  access to an organisation's content.
-
 ## Next
 
 (nothing queued)
@@ -26,6 +21,13 @@ v1 is live at <https://rouvix.softistx.com>.
 
 ## Shipped
 
+- People are shown with their photo, to those who may already see their name: the other
+  side of a chat, the claimant of an agreed handover, a reported or looked-up account
+  and the platform's operators.
+- **A platform console**: the people who run rouvix manage the organisations from
+  a « Plateforme » area (status and plan, suspension and restore, quotas),
+  operators are invited by role, and a log shows what they do. Operators have no
+  access to an organisation's content.
 - An organisation has its own mark: a picture or a symbol its administrator chooses, seen by
   its members.
 - More countries of francophone Africa are ready by configuration: the platform admin opens

@@ -140,10 +140,10 @@ type Account {
   """
   givenName: String
   """
-  Whether the account has a profile photo. The photo's bytes are served by the
-  holder's own `GET /media/accounts/<id>/picture?v=<pictureVersion>` (the BFF
-  relays it on its `/media`); the Clavix URL never leaves the API. Of another account it is
-  always false.
+  Whether the account has a profile photo. The bytes are served by
+  `GET /media/accounts/<id>/picture?v=<pictureVersion>` (the BFF relays it on
+  its `/media`) to the holder, and to a moderator or a platform admin who is
+  not suspended; anyone else reads a 404. The Clavix URL never leaves the API.
   """
   hasPicture: Boolean!
   id: ID!
@@ -157,10 +157,9 @@ type Account {
   """
   phone: String
   """
-  The version of the holder's own photo, the `v` of
+  The version of the account's photo, the `v` of
   `GET /media/accounts/<id>/picture?v=<version>` (it changes with the photo, so
-  the year-long cache never shows an old one); null when there is none, and
-  always null for another account.
+  the year-long cache never shows an old one); null when there is none.
   """
   pictureVersion: String
   """
@@ -1806,6 +1805,11 @@ type Operator {
   isSelf: Boolean!
   """Read live from the identity provider; null when it gives none."""
   name: String
+  """
+  The version of their photo, served to operators at
+  `/media/operators/<id>/picture?v=<version>`; null without one.
+  """
+  pictureVersion: String
   role: OperatorRole!
 }
 
@@ -1968,12 +1972,18 @@ type PageInfo {
 
 """
 The other side of a conversation, as far as the viewer may know it: a display
-name and whether it holds the finder badge. Never an id, a phone number or an
-organisation.
+name, whether it holds the finder badge and the version of its photo. Never an
+id, a phone number or an organisation.
 """
 type Participant {
   displayName: String!
   finderBadge: Boolean!
+  """
+  The `v` of `GET /media/conversations/<conversationId>/picture?v=<version>`,
+  served to whoever reads the conversation; null when the other side has no
+  photo, or is an organisation.
+  """
+  pictureVersion: String
 }
 
 """A phone number in E.164 form, such as +33612345678."""
@@ -2652,9 +2662,18 @@ type RegisterHandover {
   """The claimant's name, as the entry's conversation shows it."""
   claimantName: String!
   """
+  The version of the claimant's photo, served at
+  `/media/conversations/<conversationId>/picture?v=<version>`; null without one.
+  """
+  claimantPictureVersion: String
+  """
   Until when the claimant's current code confirms; null while no code was issued.
   """
   codeExpiresAt: DateTime
+  """
+  The conversation with the claimant: every agent of the organisation reads it.
+  """
+  conversationId: ID!
   """Passed to `handOverRegisterEntry` as `handoverId`."""
   id: ID!
   placeCity: String!
@@ -2796,6 +2815,10 @@ type ReportedAccount {
   displayName: String
   id: ID!
   phone: String
+  """
+  The `v` of `GET /media/accounts/<id>/picture?v=<version>`; null without a photo.
+  """
+  pictureVersion: String
   suspendedAt: DateTime
   trustScore: Int!
 }

@@ -31,6 +31,9 @@ const entry: LogEntry = {
   at: new Date("2026-12-28T00:00:00Z"),
 };
 
+const unknown = { name: null, pictureUrl: null };
+const one = { name: "One", pictureUrl: "https://issuer.test/one.png" };
+
 describe("the platform's views", () => {
   test("roles are said in capitals and read back", () => {
     expect(apiRoleOf("owner")).toBe("OWNER");
@@ -38,16 +41,20 @@ describe("the platform's views", () => {
   });
 
   test("an operator says whether it is the viewer", () => {
-    expect(operatorView(operator, null, "sub-1").isSelf).toBe(true);
-    expect(operatorView(operator, "One", "sub-2")).toMatchObject({
+    expect(operatorView(operator, unknown, "sub-1").isSelf).toBe(true);
+    expect(operatorView(operator, one, "sub-2")).toMatchObject({
       isSelf: false,
       name: "One",
       role: "ADMIN",
     });
+    expect(operatorView(operator, one, "sub-2").pictureVersion).toMatch(
+      /^\d+$/,
+    );
+    expect(operatorView(operator, unknown, "sub-2").pictureVersion).toBeNull();
   });
 
   test("a line names the operator and the organisation it knows", () => {
-    const view = operatorView(operator, null, "sub-1");
+    const view = operatorView(operator, unknown, "sub-1");
     const known = byActor([operator], [view]);
     const organisations = new Map([["x", { id: "x", slug: "s", name: "N" }]]);
     expect(logEntryView(entry, known, organisations)).toMatchObject({
@@ -59,7 +66,7 @@ describe("the platform's views", () => {
   });
 
   test("a line about an operator names them while they are one", () => {
-    const view = operatorView(operator, null, "sub-1");
+    const view = operatorView(operator, unknown, "sub-1");
     const known = byActor([operator], [view]);
     const about: LogEntry = {
       ...entry,

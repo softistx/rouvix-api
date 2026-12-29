@@ -58,6 +58,13 @@ type RegisterHandover {
   status: HandoverStatus!
   "The claimant's name, as the entry's conversation shows it."
   claimantName: String!
+  """
+  The version of the claimant's photo, served at
+  `/media/conversations/<conversationId>/picture?v=<version>`; null without one.
+  """
+  claimantPictureVersion: String
+  "The conversation with the claimant: every agent of the organisation reads it."
+  conversationId: ID!
   placeName: String!
   placeCity: String!
   at: DateTime!

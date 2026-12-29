@@ -8,7 +8,7 @@ import {
 import { schema } from "@/http/schema";
 
 // The leak spec of the masked chat (spec §5.10, §8): a side reads display
-// names and a badge, never the other side's account, phone or id, and a
+// names, a badge and a photo, never the other side's account, phone or id, and a
 // message never names its sender.
 const reachable = (root: string) => {
   const seen = new Map<string, GraphQLObjectType>();
@@ -35,8 +35,12 @@ const leaks = (roots: string[], banned: RegExp) =>
   );
 
 describe("what a conversation returns", () => {
-  test("the other side is a display name and a badge", () => {
-    expect(fieldsOf("Participant")).toEqual(["displayName", "finderBadge"]);
+  test("the other side is a display name, a badge and a photo version", () => {
+    expect(fieldsOf("Participant")).toEqual([
+      "displayName",
+      "finderBadge",
+      "pictureVersion",
+    ]);
   });
 
   test("a message names no sender", () => {

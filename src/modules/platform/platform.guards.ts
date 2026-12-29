@@ -1,4 +1,8 @@
-import { OperatorError, type Permission } from "@softistx/alxia-operators";
+import {
+  OperatorError,
+  type Operators,
+  type Permission,
+} from "@softistx/alxia-operators";
 import { requireUser } from "@/auth/guards";
 import type { Context } from "@/http/context";
 import { tooMany } from "@/throttle/throttle.errors";
@@ -42,6 +46,24 @@ export async function requireOperator(
     }
     throw error.reason === "not-operator" ? notOperator() : operatorForbidden();
   }
+}
+
+// The account whose photo an operator is shown for the operator `operatorId`:
+// null for an account that is no operator (whatever its role elsewhere), and
+// for an id that names none.
+export async function operatorAccountOf(
+  platform: {
+    operators: Pick<Operators, "roleOf" | "list">;
+    issuer: string;
+  },
+  viewer: { id: string },
+  operatorId: string,
+): Promise<string | null> {
+  const { operators, issuer } = platform;
+  const role = await operators.roleOf({ issuer, subject: viewer.id });
+  if (role === null) return null;
+  const found = (await operators.list()).find((one) => one.id === operatorId);
+  return found?.issuer === issuer ? found.subject : null;
 }
 
 // A change to the operators: an owner who signed in within the last minutes

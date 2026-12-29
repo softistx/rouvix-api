@@ -1,19 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { claimantNameLoader } from "./register.data-loader";
+import { claimantLoader } from "./register.data-loader";
 
-describe("claimantNameLoader", () => {
-  test("reads each account once, null for one with no profile", async () => {
+describe("claimantLoader", () => {
+  test("reads each account once, neither name nor photo without a profile", async () => {
     const asked: string[] = [];
-    const loader = claimantNameLoader({
+    const loader = claimantLoader({
       profile: async (id: string) => {
         asked.push(id);
-        return id === "gone" ? null : { displayName: id, finderBadge: null };
+        return id === "gone"
+          ? null
+          : { displayName: id, finderBadge: false, pictureVersion: `v-${id}` };
       },
     } as never);
-    const names = await Promise.all(
+    const read = await Promise.all(
       ["a", "b", "a", "gone"].map((id) => loader.load(id)),
     );
-    expect(names).toEqual(["a", "b", "a", null]);
+    const person = (id: string) => ({ name: id, pictureVersion: `v-${id}` });
+    expect(read).toEqual([
+      person("a"),
+      person("b"),
+      person("a"),
+      { name: null, pictureVersion: null },
+    ]);
     expect(asked).toEqual(["a", "b", "gone"]);
   });
 });

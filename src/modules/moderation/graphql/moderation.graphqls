@@ -75,6 +75,8 @@ type ReportedMessage {
 type ReportedAccount {
   id: ID!
   displayName: String
+  "The `v` of `GET /media/accounts/<id>/picture?v=<version>`; null without a photo."
+  pictureVersion: String
   phone: String
   trustScore: Int!
   suspendedAt: DateTime

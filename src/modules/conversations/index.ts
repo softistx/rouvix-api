@@ -3,7 +3,11 @@ export {
   conversationBlocked,
   notParticipant,
 } from "./conversations.errors";
-export { sideOf, throttleReportWrite } from "./conversations.guards";
+export {
+  otherAccountOf,
+  sideOf,
+  throttleReportWrite,
+} from "./conversations.guards";
 export {
   type Directory,
   janusDirectory,

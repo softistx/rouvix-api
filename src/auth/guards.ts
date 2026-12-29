@@ -32,12 +32,17 @@ export function requireViewer(ctx: Pick<Context, "viewer">) {
   return ctx.viewer;
 }
 
+// Whether the account is suspended, or disabled: it passes no guard of an
+// account, and its moderator rights show nothing (a picture's included).
+export const isSuspended = (viewer: Pick<Viewer, "suspendedAt">) =>
+  viewer.suspendedAt !== null;
+
 // The signed-in viewer, when the account is not suspended: 401 without one,
 // 403 `accounts.errors.suspended` for a suspended account, which passes no
 // guard of this file. What every operation of an account calls first.
 export function requireUser(ctx: Pick<Context, "viewer">) {
   const viewer = requireViewer(ctx);
-  if (viewer.suspendedAt !== null) {
+  if (isSuspended(viewer)) {
     throw fail("accounts.errors.suspended", { status: 403 });
   }
   return viewer;

@@ -28,7 +28,11 @@ const service = () =>
     directory: {
       profile: async (id) =>
         id in names
-          ? { displayName: names[id] ?? null, finderBadge: id === F }
+          ? {
+              displayName: names[id] ?? null,
+              finderBadge: id === F,
+              pictureVersion: id === F ? "7" : null,
+            }
           : null,
       setFinderBadge: async () => undefined,
     },
@@ -88,16 +92,18 @@ describe("openedClaims", () => {
 });
 
 describe("otherSide", () => {
-  test("shows a display name and a badge, never an id", async () => {
+  test("shows a display name, a badge and a photo, never an id", async () => {
     const chat = await service().open(F, claim(), null);
     expect(await service().otherSide(as(C), chat)).toEqual({
       displayName: "Awa",
       finderBadge: true,
+      pictureVersion: "7",
     });
     names[C] = null;
     expect(await service().otherSide(as(F), chat)).toEqual({
       displayName: "Utilisateur Rouvix",
       finderBadge: false,
+      pictureVersion: null,
     });
     expect((await service().otherSide(as(F, "en"), chat)).displayName).toBe(
       "Rouvix user",

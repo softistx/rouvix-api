@@ -26,11 +26,12 @@ export function createApp(options: AppOptions = {}) {
   const lifecycle = appLifecycle(ports, {
     ownNotify: options.notify !== undefined,
   });
+  const organisations = options.organisations ?? organisationDirectory(mongo);
   return createBase({
     ...(clavix && { clavix }),
     ...(options.resolveViewer && { resolveViewer: options.resolveViewer }),
     access,
-    organisations: options.organisations ?? organisationDirectory(mongo),
+    organisations,
     throttle: options.throttle ?? serverThrottle(),
     trusted: env.TRUSTED_PROXIES,
     proxySecret: options.proxySecret ?? env.PROXY_SECRET,
@@ -47,10 +48,15 @@ export function createApp(options: AppOptions = {}) {
           now,
           audit,
           evidence: new ReportEvidenceService(mongo, access),
-          picture: lazyPictureHandler(
-            options.picture?.machine ?? machine,
-            options.picture,
-          ),
+          pictures: {
+            handler: lazyPictureHandler(
+              options.picture?.machine ?? machine,
+              options.picture,
+            ),
+            organisations,
+            platform: deps.platform,
+            issuer: deps.issuer,
+          },
         },
         media,
       ),

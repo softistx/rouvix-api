@@ -20,7 +20,12 @@ const service = (over: Partial<ReportSubjectsDeps> = {}) =>
     messages: { messageById: () => undefined },
     accounts: { lookup: async () => null },
     organisations: { find: async () => undefined },
-    identity: { of: async () => ({ name: "Awa" }) },
+    identity: {
+      of: async () => ({
+        name: "Awa",
+        pictureUrl: "https://clavix.test/awa.png",
+      }),
+    },
     countries: cameroon,
     trust: { scoreOf: async () => 55 },
     audit: {
@@ -126,9 +131,11 @@ describe("a reported account and organisation", () => {
       __typename: "ReportedAccount",
       id: PERSON,
       displayName: "Awa",
+      pictureVersion: expect.stringMatching(/^\d+$/),
       trustScore: 55,
       suspendedAt: null,
     });
+    expect(JSON.stringify(subject)).not.toContain("clavix.test");
     expect(JSON.stringify(subject)).not.toContain("600000001");
     expect(JSON.stringify(subject)).not.toContain("awa@rouvix.test");
   });

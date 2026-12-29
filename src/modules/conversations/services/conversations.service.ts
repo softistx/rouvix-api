@@ -12,7 +12,7 @@ import {
   conversationBlocked,
   notParticipant,
 } from "../conversations.errors";
-import { sideOf } from "../conversations.guards";
+import { partyAcross, sideOf } from "../conversations.guards";
 import type { Directory, TrustScores } from "../conversations.janus";
 import {
   asksForMoney,
@@ -65,8 +65,8 @@ export interface AcceptedClaim {
 }
 
 // The masked chat of an accepted claim (spec §5.10). One conversation per
-// claim; the two sides see display names only, never an id or a phone number
-// of the other. Links and phone numbers are refused in the first messages and
+// claim; the two sides see a display name and a photo only, never an id or a
+// phone number of the other. Links and phone numbers are refused in the first messages and
 // always for a low-trust account; a message that asks for money is delivered
 // with a warning for the other side and opens a report. A blocked conversation
 // takes no message from either side. Who may read a conversation is the
@@ -161,27 +161,37 @@ export class ConversationsService {
     return toConnection(page.after, items, total);
   }
 
-  // What the viewer may know of the other side: a display name and a badge.
-  // The claimant of an organisation's item sees the organisation's name and
-  // its verified badge, never the agent's account; the organisation's agents
-  // see the claimant's display name.
+  // What the viewer may know of the other side: a display name, a badge, and
+  // the version of the photo served at the conversation's own address. The
+  // claimant of an organisation's item sees the organisation's name and its
+  // verified badge, never the agent's account or photo; the organisation's
+  // agents see the claimant's display name and photo.
   async otherSide(
     viewer: Viewer,
     conversation: ConversationDocument,
-  ): Promise<{ displayName: string; finderBadge: boolean }> {
-    const side = await this.sideOf(viewer, conversation);
-    if (side === "CLAIMANT" && conversation.orgId !== null) {
-      const org = await this.deps.organisations.publicOf(conversation.orgId);
-      if (org !== undefined) {
-        return { displayName: org.name, finderBadge: org.verified };
-      }
-    }
-    const profile = await this.deps.directory.profile(
-      side === "CLAIMANT" ? conversation.finderId : conversation.claimantId,
+  ): Promise<{
+    displayName: string;
+    finderBadge: boolean;
+    pictureVersion: string | null;
+  }> {
+    const party = await partyAcross(
+      await this.sideOf(viewer, conversation),
+      conversation,
+      (id) => this.deps.organisations.publicOf(id),
     );
+    if ("organisation" in party) {
+      const { name, verified } = party.organisation;
+      return {
+        displayName: name,
+        finderBadge: verified,
+        pictureVersion: null,
+      };
+    }
+    const profile = await this.deps.directory.profile(party.accountId);
     return {
       displayName: profile?.displayName ?? anonymousName(viewer.locale),
       finderBadge: profile?.finderBadge ?? false,
+      pictureVersion: profile?.pictureVersion ?? null,
     };
   }
 

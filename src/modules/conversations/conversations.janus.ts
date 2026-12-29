@@ -1,13 +1,17 @@
+import { pictureVersionOf } from "@softistx/alxia-clavix/picture";
 import type { AccountsService, IdentityDirectory } from "../accounts";
 
 // What the chat asks of janus: the display name of a side (never the phone),
-// its finder badge, and its trust score. Ports, passed explicitly to the
+// its photo's version, its finder badge, and its trust score. Ports, passed explicitly to the
 // services, so a spec gives its own.
 export interface Directory {
-  // The display name Clavix holds, or null when none (or unreachable).
-  profile(
-    accountId: string,
-  ): Promise<{ displayName: string | null; finderBadge: boolean } | null>;
+  // The display name Clavix holds, or null when none (or unreachable), and
+  // the version of its picture (null without one).
+  profile(accountId: string): Promise<{
+    displayName: string | null;
+    finderBadge: boolean;
+    pictureVersion: string | null;
+  } | null>;
   setFinderBadge(accountId: string, badge: boolean): Promise<void>;
 }
 
@@ -24,9 +28,14 @@ export const janusDirectory = (
   async profile(accountId) {
     const account = await accounts.find(accountId);
     if (account === null) return null;
-    // The name is Clavix's, read live (cached 5 minutes), never stored.
-    const { name } = await identity.of(accountId);
-    return { displayName: name, finderBadge: account.finderBadge };
+    // Name and picture are Clavix's, read live (cached 5 minutes), never
+    // stored.
+    const { name, pictureUrl } = await identity.of(accountId);
+    return {
+      displayName: name,
+      finderBadge: account.finderBadge,
+      pictureVersion: pictureVersionOf(pictureUrl),
+    };
   },
   setFinderBadge: (accountId, badge) =>
     accounts.setFinderBadge(accountId, badge),
