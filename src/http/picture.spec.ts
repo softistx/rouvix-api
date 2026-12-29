@@ -1,11 +1,33 @@
 import { describe, expect, test } from "bun:test";
+import type { Viewer } from "../auth/access";
 import { lazyPictureHandler, mayViewPicture } from "./picture";
 
+const viewer = (id: string, suspendedAt: Date | null = null) =>
+  ({ id, suspendedAt }) as Viewer;
+
 describe("mayViewPicture", () => {
-  test("only the signed-in caller sees their own picture", () => {
-    expect(mayViewPicture({ id: "a" }, "a")).toBe(true);
-    expect(mayViewPicture({ id: "a" }, "b")).toBe(false);
-    expect(mayViewPicture(null, "a")).toBe(false);
+  // "mod" is a moderator or a platform admin, whatever the port says it is.
+  const access = {
+    isModerator: async (asked: { id: string }) => asked.id === "mod",
+  };
+
+  test("the signed-in caller sees their own picture, suspended or not", async () => {
+    expect(await mayViewPicture(access, viewer("a"), "a")).toBe(true);
+    expect(await mayViewPicture(access, viewer("a", new Date()), "a")).toBe(
+      true,
+    );
+  });
+
+  test("a moderator sees another account's, a suspended one none", async () => {
+    expect(await mayViewPicture(access, viewer("mod"), "a")).toBe(true);
+    expect(await mayViewPicture(access, viewer("mod", new Date()), "a")).toBe(
+      false,
+    );
+  });
+
+  test("nobody else does, and no session sees nothing", async () => {
+    expect(await mayViewPicture(access, viewer("b"), "a")).toBe(false);
+    expect(await mayViewPicture(access, null, "a")).toBe(false);
   });
 });
 
@@ -27,16 +49,12 @@ describe("lazyPictureHandler", () => {
   );
   const request = () =>
     new Request("https://api.test/media/accounts/a/picture");
-  const context = (viewer: { id: string } | null) =>
-    ({ viewer }) as Parameters<typeof handler>[2] & object;
+  const context = (allowed: boolean) =>
+    ({ mayView: () => allowed }) as unknown as Parameters<typeof handler>[2] &
+      object;
 
-  test("reads the viewer from the route's context", async () => {
-    expect((await handler(request(), "a", context({ id: "a" }))).status).toBe(
-      200,
-    );
-    expect((await handler(request(), "a", context({ id: "b" }))).status).toBe(
-      404,
-    );
-    expect((await handler(request(), "a", context(null))).status).toBe(404);
+  test("streams only what the route's context allows", async () => {
+    expect((await handler(request(), "a", context(true))).status).toBe(200);
+    expect((await handler(request(), "a", context(false))).status).toBe(404);
   });
 });

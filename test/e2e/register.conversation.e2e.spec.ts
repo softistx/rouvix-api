@@ -33,7 +33,8 @@ const PENDING = graphql(`
   query RegConvPending($slug: String!) {
     registerEntries(slug: $slug) {
       edges { node { number handover {
-        id status claimantName placeName placeCity codeExpiresAt
+        id status claimantName claimantPictureVersion conversationId
+        placeName placeCity codeExpiresAt
       } } }
     }
   }
@@ -357,6 +358,9 @@ describe("what waits at the counter", () => {
       id: handoverId,
       status: "AGREED",
       claimantName: thread.data?.conversation.other.displayName,
+      // This kit's Clavix holds no photo; the address takes the conversation.
+      claimantPictureVersion: null,
+      conversationId: org.conversationId,
       placeCity: "Douala",
     });
     const raw = JSON.stringify(read);

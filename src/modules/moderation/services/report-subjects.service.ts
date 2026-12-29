@@ -1,3 +1,4 @@
+import { pictureVersionOf } from "@softistx/alxia-clavix/picture";
 import type { ObjectId } from "mongodb";
 import type { Viewer } from "@/auth/access";
 import { type ListingDocument, publicPhotoKeys } from "@/modules/listings";
@@ -27,7 +28,9 @@ export interface ReportSubjectsDeps {
   organisations: {
     find(id: ObjectId): Promise<OrganisationDocument | undefined>;
   };
-  identity: { of(id: string): Promise<{ name: string | null }> };
+  identity: {
+    of(id: string): Promise<{ name: string | null; pictureUrl: string | null }>;
+  };
   trust: { scoreOf(id: string): Promise<number> };
   countries: { dialCodeOf(phone: string): string | null };
   audit: Pick<AuditWriter, "recordRead">;
@@ -97,6 +100,7 @@ export class ReportSubjectsService {
       __typename: "ReportedAccount" as const,
       id,
       displayName: identity.name,
+      pictureVersion: pictureVersionOf(identity.pictureUrl),
       phone:
         found.phone === null
           ? null

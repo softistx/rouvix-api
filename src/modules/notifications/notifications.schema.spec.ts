@@ -69,7 +69,7 @@ describe("notifications in the schema", () => {
     ]);
   });
 
-  test("the only field called email is Account.email, the holder's own, and an organisation's contact", () => {
+  test("the only fields called email are the holder's own, an organisation's contact and the operators'", () => {
     const emails = objectTypes.flatMap((type) =>
       Object.keys(type.getFields())
         .filter((name) => /mail/i.test(name))
@@ -78,10 +78,14 @@ describe("notifications in the schema", () => {
     // `Organisation.contactEmail` is the organisation's own address, read by
     // its members only (`PublicOrganisation` has none: its leak spec).
     // `Member.emailMasked` is masked, read by the organisation's members.
+    // `Operator` and `OperatorInvitation` are read by the operators only
+    // (`requireOperator`).
     expect(emails.sort()).toEqual([
       "Account.email",
       "Account.emailVerified",
       "Member.emailMasked",
+      "Operator.email",
+      "OperatorInvitation.email",
       "Organisation.contactEmail",
     ]);
   });

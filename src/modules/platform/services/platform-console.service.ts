@@ -18,8 +18,8 @@ export interface LogFilter {
   limit: number;
 }
 
-// The operators as the API shows them, their names read live from Clavix, and
-// the log with what its lines name. Who may call is the resolvers' guard's.
+// The operators as the API shows them, names and photo versions read live from
+// Clavix, and the log with what its lines name. Who may call is the resolvers' guard's.
 export class PlatformConsoleService {
   constructor(
     private readonly platform: PlatformOperators,
@@ -41,8 +41,8 @@ export class PlatformConsoleService {
   }
 
   async view(operator: Operator, viewerId: string) {
-    const { name } = await this.identity.of(operator.subject);
-    return operatorView(operator, name ?? null, viewerId);
+    const identity = await this.identity.of(operator.subject);
+    return operatorView(operator, identity, viewerId);
   }
 
   async list(viewerId: string) {

@@ -1,8 +1,4 @@
 import { definePlugin } from "@softistx/alxia";
-import {
-  type ClavixPictureHandler,
-  clavixPictureRoute,
-} from "@softistx/alxia-clavix/picture";
 import { type MediaBucket, mediaRoutes } from "@softistx/alxia-media";
 import type { Access, Viewer } from "../auth/access";
 import type { AppMongo } from "../config/db";
@@ -22,7 +18,7 @@ import {
 import { RegisterAttachments } from "../modules/register";
 import type { Now } from "../shared/dates";
 import { requireClientMiddleware } from "./csrf";
-import type { PictureContext } from "./picture";
+import { type PictureRoutesDeps, pictureRoutes } from "./picture-routes";
 
 export const MEDIA_PREFIX = "/media";
 
@@ -38,9 +34,8 @@ export const mediaApp = (
     now: Now;
     audit: AuditWriter;
     evidence: Pick<ReportEvidenceService, "mayOpenListing">;
-    // `GET /media/accounts/:accountId/picture` (`picture.ts`); its `authorize`
-    // reads the viewer from the route's context.
-    picture: ClavixPictureHandler<PictureContext>;
+    // The people's photos (`picture-routes.ts`).
+    pictures: Omit<PictureRoutesDeps, "access" | "mongo">;
   },
   bucket: MediaBucket,
 ) =>
@@ -67,8 +62,14 @@ export const mediaApp = (
             organisationMedia: new OrganisationMedia(options),
           };
         })
-        // The account's Clavix picture, shared route, the caller's own only.
-        .plugin(clavixPictureRoute(deps.picture))
+        // The Clavix photos of the people the viewer is shown.
+        .plugin(
+          pictureRoutes({
+            ...deps.pictures,
+            access: deps.access,
+            mongo: deps.mongo,
+          }),
+        )
         .plugin(
           mediaRoutes<ChatMediaRequirements & DocumentRequirements>(
             [

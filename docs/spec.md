@@ -257,7 +257,8 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
 ### 5.10 `conversations` (masked chat)
 
 - One conversation per accepted claim (or per match both sides opened). Participants
-  see each other's display names only, never a phone number.
+  see each other's display name and photo only, never a phone number (an organisation
+  is shown by its name, with no photo of its agents).
 - `sendMessage(conversationId, text, photoKey?)`. Guards on every message:
   - links and phone numbers are blocked in the first 10 messages of a conversation, and
     always for an account whose trust score is low (`conversations.errors.blocked-content`);
@@ -302,7 +303,7 @@ See §6. `matchesFor(listingId)` for its author; `dismissMatch(matchId)`.
     the first four words, in any order, each anywhere inside the title, the description,
     who brought it, the category's name or the number, whatever the accents and case. A
     search of punctuation alone is no search.
-  - A published entry shows its agreed handover (claimant's display name, place, time,
+  - A published entry shows its agreed handover (claimant's display name and photo, place, time,
     code expiry), never the code, a phone, an e-mail or an account id.
   - `organisationQueues` counts, for agents, the claims waiting for a decision on the
     organisation's found listings, the entries holding one (as many as the queue lists),

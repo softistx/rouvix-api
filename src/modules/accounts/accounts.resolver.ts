@@ -33,7 +33,7 @@ export const accountResolvers: Resolvers = {
         : maskPhone(account.phone, ctx.services.countryDirectory),
     email: (account, _, ctx) =>
       ctx.viewer?.id === account.id ? account.email : null,
-    // Another account's name parts and photo are not read through this type.
+    // Another account's name parts are not read through this type.
     givenName: async (account, _, ctx) =>
       ctx.viewer?.id === account.id
         ? (await ctx.services.identity.of(account.id)).givenName
@@ -42,15 +42,12 @@ export const accountResolvers: Resolvers = {
       ctx.viewer?.id === account.id
         ? (await ctx.services.identity.of(account.id)).familyName
         : null,
+    // The photo goes with the name: whoever reaches an `Account` sees both
+    // (the holder, and the moderators' guarded lookups).
     hasPicture: async (account, _, ctx) =>
-      ctx.viewer?.id === account.id &&
       (await ctx.services.identity.of(account.id)).pictureUrl !== null,
     pictureVersion: async (account, _, ctx) =>
-      ctx.viewer?.id === account.id
-        ? pictureVersionOf(
-            (await ctx.services.identity.of(account.id)).pictureUrl,
-          )
-        : null,
+      pictureVersionOf((await ctx.services.identity.of(account.id)).pictureUrl),
     trustScore: (account, _, ctx) => ctx.services.trust.scoreOf(account.id),
     emailVerified: (account) => account.emailVerified,
     // Clavix's locale when it holds one, else the app's own.

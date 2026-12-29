@@ -20,6 +20,11 @@ type Operator {
   email: String!
   "Read live from the identity provider; null when it gives none."
   name: String
+  """
+  The version of their photo, served to operators at
+  `/media/operators/<id>/picture?v=<version>`; null without one.
+  """
+  pictureVersion: String
   role: OperatorRole!
   createdAt: DateTime!
   "Whether this is the viewer."

@@ -73,7 +73,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   passed explicitly) reads the user through the machine client (`machine.user({ id: sub })`) and caches it per `sub` for 5 minutes
   at most, in process; a failed read logs and answers empty fields, never an error. `Account.displayName`, `givenName`,
   `familyName`, `hasPicture` and `locale` (Clavix's when it holds one, else the row's) and the other side's name in a chat read it;
-  the picture is the shared route `GET /media/accounts/:accountId/picture?v=<pictureVersion>` (`clavixPictureRoute` of `@softistx/alxia-clavix/picture`, `src/http/picture.ts`; `pictureVersion` in GraphQL is a hash of the picture URL; only the caller's own photo, any other account or none is a 404; streamed from Clavix's origin, 2 MiB, never the Clavix URL). `user.profileUpdated`, `user.avatarChanged` and `user.avatarRemoved` only drop that sub's cache entry. There
+  the picture is the shared route `GET /media/accounts/:accountId/picture?v=<pictureVersion>` (`clavixPictureRoute` of `@softistx/alxia-clavix/picture`, `src/http/picture.ts`; `pictureVersion` in GraphQL is a hash of the picture URL; streamed from Clavix's origin, 2 MiB, never the Clavix URL). A person named to a viewer shows their photo: the account route serves the holder and a moderator or platform admin who is not suspended; `GET /media/conversations/:conversationId/picture` the other side of a conversation the viewer reads (`otherAccountOf`, the same `partyAcross` as the name; an organisation has none), and `GET /media/operators/:operatorId/picture` an operator to operators (`src/http/picture-routes.ts`). The last two take no account id and tell none; every refusal is the same 404. Organisation members, invitations and log lines name nobody, so they carry no photo. `user.profileUpdated`, `user.avatarChanged` and `user.avatarRemoved` only drop that sub's cache entry. There
   is no in-app edit of the name (`UpdateProfileInput` keeps `locale` and `phone`), and moderators find an account by phone, not name.
 - An organisation's guard answers `organisations.errors.organisation-not-found` (404) both for
   an unknown slug and for one the viewer is no member of, then 403 for an agent calling an admin
@@ -150,6 +150,7 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   (a query passes: `ctx.reading`), and `requireWritable` covers the other ways in (listing editor,
   claim, match, chat and handover of the organisation's side, loss receipt). A new write for an
   organisation must pass one of them.
+- An operator's photo is read by the operator's own id, never its Clavix subject (`operatorAccountOf`).
 - `bun run db:sync` also prepares the package's collections (`preparePlatform`): the app's database
   role cannot change a collection's validator.
 

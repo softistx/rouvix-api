@@ -1,7 +1,7 @@
 import type { OrganisationDocument } from "@/modules/organisations";
 import { invalidInput } from "@/shared/errors";
 import { toConnection } from "@/shared/pagination";
-import { claimantNameLoader } from "../register.data-loader";
+import { claimantLoader } from "../register.data-loader";
 import { rangeIssues } from "../register.rules";
 import {
   dueForDestruction,
@@ -16,7 +16,7 @@ import type { RegisterEntries } from "./register-entries.service";
 // What the agents look through: the register's list and its search, what waits
 // for them (the queues) and the handover agreed on a published entry.
 export class RegisterQueues {
-  private readonly names: ReturnType<typeof claimantNameLoader>;
+  private readonly claimants: ReturnType<typeof claimantLoader>;
 
   constructor(
     private readonly entries: Pick<RegisterEntries, "of">,
@@ -25,7 +25,7 @@ export class RegisterQueues {
       "listings" | "handovers" | "categories" | "claims" | "directory" | "now"
     >,
   ) {
-    this.names = claimantNameLoader(deps.directory);
+    this.claimants = claimantLoader(deps.directory);
   }
 
   // The entries a queue stands for, by the rules `queues` counts with.
@@ -72,8 +72,8 @@ export class RegisterQueues {
     return toConnection(page.after, items, total);
   }
 
-  // The handover agreed on a published entry, with the name its conversation
-  // shows: what an agent needs to hand the item over. `null` when none.
+  // The handover agreed on a published entry, with the claimant as its
+  // conversation shows them: what an agent needs to hand the item over. `null` when none.
   async pendingHandover(entry: RegisterEntryDocument) {
     if (entry.status !== "PUBLISHED" || !entry.listingId) return null;
     const handover = await this.deps.handovers.agreedOfListing(
@@ -81,8 +81,8 @@ export class RegisterQueues {
       entry.listingId,
     );
     if (!handover) return null;
-    const claimantName = await this.names.load(handover.claimantId);
-    return { handover, claimantName };
+    const claimant = await this.claimants.load(handover.claimantId);
+    return { handover, claimant };
   }
 
   // What waits for the organisation's agents. "Due" is the rule `destroy`

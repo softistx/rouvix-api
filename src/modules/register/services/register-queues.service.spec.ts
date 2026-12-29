@@ -87,7 +87,7 @@ describe("pendingHandover", () => {
     kit.state.agreed = { claimantId: "claimant-1" };
     expect(await register.pendingHandover(entry)).toMatchObject({
       handover: { claimantId: "claimant-1" },
-      claimantName: "claimant-1",
+      claimant: { name: "claimant-1" },
     });
   });
 
