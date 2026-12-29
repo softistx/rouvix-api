@@ -112,7 +112,9 @@ describe("phone numbers in the schema", () => {
         .filter((name) => banned.test(name))
         .map((name) => `${type.name}.${name}`),
     );
-    expect(found).toEqual([]);
+    // The console's log names the organisation an operator acted on; every
+    // read of it calls `requireOperator` first.
+    expect(found).toEqual(["PlatformLogEntry.organisationId"]);
   });
 });
 
