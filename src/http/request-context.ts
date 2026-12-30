@@ -16,7 +16,6 @@ import type { ListingRanker } from "../modules/search";
 import type { Ocr } from "../ocr";
 import type { ImageRedactor } from "../redactor";
 import type { Now } from "../shared/dates";
-import type { SmsSender } from "../sms";
 import type { IdVault } from "../vault";
 
 // What a request's context is built from: everything passed explicitly by
@@ -24,7 +23,6 @@ import type { IdVault } from "../vault";
 export interface ContextDeps {
   mongo: AppMongo;
   auth: Auth;
-  sms: SmsSender;
   mailer: Mailer;
   notify: Notifier;
   issuer: string;

@@ -30,7 +30,7 @@ type Account {
   """
   The account's own number, E.164: the one set through `updateProfile`, or the
   one of an account made before the e-mail sign-up. Null while none is set.
-  Not verified until SMS exists. Never public: a moderator reading another
+  Not verified. Never public: a moderator reading another
   account gets it masked (`+237••••••••01`). Declaring an item and claiming
   a listing need one (`accounts.errors.phone-required`).
   """

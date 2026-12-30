@@ -32,7 +32,7 @@ export function readBumailKey(file: string): string {
 // The server's `Mailer`: the bumail Mail API when BUMAIL_KEY_FILE is set, else
 // SMTP when MAIL_URL is set, else the console (mails printed, link tokens
 // redacted outside development; production refuses it, src/config/env.ts).
-// Wired in `createApp` beside `SmsSender`.
+// Wired in `createApp`.
 export function serverMailer(settings: MailerSettings): Mailer {
   if (settings.keyFile) {
     return createBumailMailer({

@@ -6,7 +6,7 @@ import { normalizePhone } from "@/shared/phone";
 import { invalidPhone, unknownCountry } from "../accounts.errors";
 
 // The signed-in account's own profile: its language, country and contact
-// phone (not unique, not verified until SMS exists; declaring and claiming
+// phone (not unique, not verified; declaring and claiming
 // need one: `accounts.errors.phone-required`).
 export class ProfileService {
   constructor(

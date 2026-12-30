@@ -12,7 +12,6 @@ import type { Ocr } from "@/ocr";
 import type { ImageRedactor } from "@/redactor";
 import type { Background } from "@/shared/background";
 import type { Now } from "@/shared/dates";
-import type { SmsSender } from "@/sms";
 import type { IdVault } from "@/vault";
 import {
   CategoriesService,
@@ -48,10 +47,7 @@ export interface ServiceDeps {
   now: Now;
   // The one audit log of the process (the media routes write it too).
   audit: AuditLog;
-  // The ports the sign-in sends its code through and the notifications' mail
-  // goes by, passed explicitly and never defaulted: the SMS provider and the
-  // mailer.
-  sms: SmsSender;
+  // The port the mail goes by, passed explicitly and never defaulted.
   mailer: Mailer;
   // The geocoding provider, passed explicitly and never defaulted.
   geocoder: Geocoder;

@@ -11,7 +11,7 @@ const replSet = await MongoMemoryReplSet.create({
   binary: { version: "8.0.40" },
 });
 Bun.env["MONGO_URI"] = replSet.getUri("rouvix-test");
-// Specs never reach a Redis of the developer's .env, nor a real SMS provider:
+// Specs never reach a Redis of the developer's .env, nor a real provider:
 // they inject their own ports.
 delete Bun.env["REDIS_URL"];
 // Nor the developer's OCR sidecar: the ID document specs inject a fake OCR, and
@@ -26,7 +26,6 @@ delete Bun.env["TRANSLATION_MONTHLY_TOKEN_CAP"];
 delete Bun.env["OLLAMA_URL"];
 // Nor Web Push keys: the push specs inject a fake sender.
 delete Bun.env["PUSH_VAPID_FILE"];
-Bun.env["SMS_PROVIDER"] = "log";
 // Clavix: the resource server's settings (specs build theirs against a local
 // issuer, test/clavix.ts) and no secret file.
 Bun.env["CLAVIX_ISSUER"] = "http://localhost:3100";

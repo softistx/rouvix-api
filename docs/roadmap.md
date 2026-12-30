@@ -40,7 +40,8 @@ v1 is live at <https://rouvix.softistx.com>.
 - Listings published while search by meaning was unavailable catch up on their own, within
   the hour, and are matched then.
 - A daily limit per account on descriptions suggested from a photo.
-- Browser push notifications, once an operator installs the push key.
+- Notifications go by push and mail (no SMS): browser push once an operator installs the
+  push key.
 - Each notice worded by the API, marking them all read at once, and choosing per type between
   the app, push and e-mail.
 - Category labels and country names filled automatically in the languages that are missing: a

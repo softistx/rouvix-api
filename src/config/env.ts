@@ -112,27 +112,6 @@ const parsed = defineEnv({
         .transform((url) => url || undefined)
         .pipe(redisUrl.optional())
         .optional(),
-  // The SMS adapter: `log` prints the message (development, the default
-  // outside production), `africastalking` sends it over Africa's Talking.
-  // Required in production, where the log adapter is refused unless
-  // SMS_LOG_IN_PRODUCTION=accept-no-delivery: a code that only reaches a log
-  // signs nobody in.
-  SMS_PROVIDER: production
-    ? z.enum(["log", "africastalking"])
-    : z.enum(["log", "africastalking"]).default("log"),
-  // Temporary, until rouvix-api#59 (Africa's Talking account).
-  // The explicit opt-in for the log adapter in production.
-  SMS_LOG_IN_PRODUCTION: optionalEmpty(z.literal("accept-no-delivery")),
-  // Africa's Talking: required when SMS_PROVIDER=africastalking (checked below).
-  // Its username, API key, the sender id registered for the
-  // country, and the API base URL (the sandbox one for tests).
-  AT_USERNAME: optionalEmpty(z.string().min(1)),
-  AT_API_KEY: optionalEmpty(z.string().min(1)),
-  AT_SENDER_ID: optionalEmpty(z.string().min(1).max(11)),
-  AT_BASE_URL: z
-    .url()
-    .default("https://api.africastalking.com")
-    .transform((url) => url.replace(/\/+$/, "")),
   // The private bucket the photos live in (an S3 API: SeaweedFS in the
   // stack), reached by the API alone through the media routes: no public
   // endpoint, no presigned URL. Required in production; outside it all unset
@@ -247,26 +226,6 @@ if (s3Missing.length > 0 && s3Missing.length < s3Required.length) {
 }
 
 assertMailTransport(parsed, production);
-
-// Temporary, until rouvix-api#59 (Africa's Talking account).
-if (
-  production &&
-  parsed.SMS_PROVIDER === "log" &&
-  parsed.SMS_LOG_IN_PRODUCTION !== "accept-no-delivery"
-) {
-  throw new Error(
-    "SMS_PROVIDER=log is refused in production: a sign-in code that only reaches a log signs nobody in. Use africastalking, or set SMS_LOG_IN_PRODUCTION=accept-no-delivery to run without SMS (rouvix-api#59).",
-  );
-}
-
-if (parsed.SMS_PROVIDER === "africastalking") {
-  const missing = (["AT_USERNAME", "AT_API_KEY"] as const).filter(
-    (name) => parsed[name] === undefined,
-  );
-  if (missing.length > 0) {
-    throw new Error(`SMS_PROVIDER=africastalking needs ${missing.join(", ")}`);
-  }
-}
 
 if (parsed.PROXY_SECRET !== undefined && parsed.TRUSTED_PROXIES !== undefined) {
   throw new Error(

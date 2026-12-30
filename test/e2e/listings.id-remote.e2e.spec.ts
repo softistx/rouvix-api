@@ -11,7 +11,7 @@ import { fakeCniLines } from "~/ocr";
 // AGENTS.md, "ID documents never leave the VPS": an ID document's photo goes
 // to the local OCR and blur only. At run time, a document declared through
 // the API is processed while every port that reaches out of the process is a
-// spy (the geocoder, the SMS sender, the mailer, and `fetch` itself), and none
+// spy (the geocoder, the mailer, and `fetch` itself), and none
 // is called; the OCR is the one given the photo. In the code, the pipeline's
 // files import no remote adapter, and no source file imports a provider SDK
 // or the house AI SDK outside the gate.
@@ -71,7 +71,6 @@ describe("an ID document's photo, at run time", () => {
     expect(kit.storage.objects.size).toBe(uploaded + 1);
     expect(fetched).toEqual([]);
     expect(kit.geocoder.asked).toEqual([]);
-    expect(kit.sms.sent).toEqual([]);
     expect(kit.mailer.sent).toEqual([]);
   });
 
@@ -104,7 +103,6 @@ const PIPELINE = [
 ];
 const REMOTE = [
   "@/geocoder",
-  "@/sms",
   "@/mail",
   "@softistx/mail",
   "@softistx/ai-",
