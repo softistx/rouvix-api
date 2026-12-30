@@ -17,7 +17,8 @@ describe(id, () => {
     await migrate(db, [platformErrors]);
     const keys = await keysIn(db);
     const expected = [
-      ...platform,
+      // `first-admin-joined` came later, with its own migration.
+      ...platform.filter((code) => !code.endsWith("first-admin-joined")),
       ...organisations.filter((code) => /suspended$|quota/.test(code)),
     ];
     expect(keys.map(String).sort()).toEqual(expected.map(String).sort());

@@ -97,6 +97,16 @@ type OrganisationQuotas {
 }
 
 """
+The invitation of an organisation's first administrator, who has not joined
+yet. It never tells the invited address.
+"""
+type PlatformFirstAdminInvitation {
+  expiresAt: DateTime!
+  "Whether it is past `expiresAt`: nobody can accept it any more."
+  expired: Boolean!
+}
+
+"""
 An organisation as the platform's console sees it: its identification, state,
 plan, limits and two counts, and nothing of its members, contacts, public page,
 register or documents.
@@ -115,6 +125,8 @@ type PlatformOrganisation {
   quotas: OrganisationQuotas!
   memberCount: Int!
   registerEntryCount: Int!
+  "Null once an administrator has joined."
+  firstAdminInvitation: PlatformFirstAdminInvitation
   createdAt: DateTime!
 }
 
@@ -214,10 +226,21 @@ extend type Mutation {
   revokeOperator(id: ID!): Boolean!
   """
   Makes an organisation with no member and mails its first administrator the
-  usual invitation. Needs an owner or an admin, as the four operations below.
+  usual invitation. Needs an owner or an admin, as the five operations below.
   """
   createPlatformOrganisation(
     input: CreatePlatformOrganisationInput!
+  ): PlatformOrganisation!
+  """
+  Mails the first administrator a new invitation, while no administrator has
+  joined (`platform.errors.first-admin-joined`, 409): to the same address, or
+  to `adminEmail` when it corrects it. The former link stops working. Refused
+  on a suspended organisation (`organisations.errors.suspended`, 403); counted
+  as an organisation's invitations are.
+  """
+  resendPlatformOrganisationInvitation(
+    id: ID!
+    adminEmail: String @constraint(format: "email", maxLength: 254)
   ): PlatformOrganisation!
   "Makes the organisation read-only (`platform.errors.already-suspended`, 409)."
   suspendOrganisation(id: ID!): PlatformOrganisation!

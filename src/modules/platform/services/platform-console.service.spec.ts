@@ -20,7 +20,7 @@ const consoleOf = () =>
     platformOf(kit),
     clavixIssuer(),
     kit.identity,
-    new PlatformOrganisationsService(mongo),
+    new PlatformOrganisationsService(mongo, () => new Date()),
   );
 
 describe("PlatformConsoleService", () => {

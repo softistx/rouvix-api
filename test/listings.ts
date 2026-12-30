@@ -39,7 +39,6 @@ export async function listingsAs(
     mongo,
     auth: kit.auth,
     now: () => new Date(kit.clock.now()),
-    sms: kit.sms,
     mailer: kit.mailer,
     notify: serverNotify({
       mongo,

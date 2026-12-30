@@ -25,7 +25,6 @@ import type { Ocr } from "@/ocr";
 import type { ImageRedactor } from "@/redactor";
 import { clavixIssuer } from "@/shared/clavix-issuer";
 import type { Now } from "@/shared/dates";
-import type { SmsSender } from "@/sms";
 import type { IdVault } from "@/vault";
 import { serverDescriber, serverEmbedder } from "./ai";
 import { serverAuth } from "./auth";
@@ -41,12 +40,10 @@ import { serverNotify } from "./notify";
 import { createPlatformOperators } from "./operators";
 import { serverPush } from "./push";
 import { redis } from "./redis";
-import { serverSms } from "./sms";
 import { serverTranslation } from "./translation";
 
 export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
   auth?: Auth;
-  sms?: SmsSender;
   geocoder?: Geocoder;
   ranker?: ListingRanker;
   describer?: ObjectDescriber;
@@ -82,8 +79,8 @@ export type AppOptions = Partial<Omit<BaseOptions, "trusted">> & {
 };
 
 // The ports of `createApp`, each the spec's own where it gives one, else the
-// server's (Clavix for the viewer, janus's relations for its access, the SMS
-// adapter and the mailer chosen by the environment, the local OCR, blur and
+// server's (Clavix for the viewer, janus's relations for its access, the mailer
+// chosen by the environment, the local OCR, blur and
 // vault of the ID documents, Claude's describer and the local embedder). Only
 // `createApp` calls it; everything below receives them explicitly.
 export function appPorts(options: AppOptions) {
@@ -110,7 +107,6 @@ export function appPorts(options: AppOptions) {
   const deps = {
     mongo,
     auth,
-    sms: options.sms ?? serverSms(),
     mailer,
     notify,
     issuer,

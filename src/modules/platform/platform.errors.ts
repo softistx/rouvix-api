@@ -24,6 +24,7 @@ export const codes = defineCodes("platform", [
   "accounts-timeout",
   "already-suspended",
   "not-suspended",
+  "first-admin-joined",
 ]);
 
 // What an account that is no operator gets on every platform operation: the
@@ -43,6 +44,15 @@ export const alreadySuspended = () =>
 
 export const notSuspended = () =>
   fail("platform.errors.not-suspended", { status: 409 });
+
+// The first administrator's invitation sent again once one has joined: the
+// organisation manages its own members from then on.
+export const firstAdminJoined = () =>
+  fail("platform.errors.first-admin-joined", { status: 409 });
+
+// Sent again with no address and none pending to take it from.
+export const adminEmailRequired = () =>
+  invalidInput([{ path: "adminEmail", code: "validation.errors.required" }]);
 
 const CODE_OF: Record<OperatorErrorCode, ErrorCode> = {
   FORBIDDEN: "platform.errors.forbidden",

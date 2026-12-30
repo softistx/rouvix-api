@@ -14,10 +14,17 @@ import {
   type OrganisationKind,
   type OrganisationPlan,
   organisationNotFound,
+  organisationSuspended,
   slugReserved,
   slugTaken,
 } from "../../organisations";
-import { alreadySuspended, notSuspended } from "../platform.errors";
+import {
+  adminEmailRequired,
+  alreadySuspended,
+  firstAdminJoined,
+  notSuspended,
+} from "../platform.errors";
+import { latestInvitation } from "../platform.rules";
 
 // The operator who acts: the log's actor and their role.
 export interface Actor {
@@ -97,6 +104,60 @@ export class PlatformChangesService {
       language,
     });
     return _id.toHexString();
+  }
+
+  // Invites the first administrator again, while none has joined: at
+  // `adminEmail`, or at the address already invited. The pending invitations
+  // are withdrawn in the same transaction, so of two calls at once, or a call
+  // and an acceptance, one token at most stays good: all three write the
+  // organisation's document first.
+  async resendInvitation(
+    by: Actor,
+    id: string,
+    adminEmail: string | null | undefined,
+    language: MailLanguage,
+  ) {
+    if (!ObjectId.isValid(id)) throw organisationNotFound();
+    const _id = new ObjectId(id);
+    const invitation = newInvitation(_id, this.now());
+    await this.log.prepare();
+    const sent = await lockedOrganisation(() =>
+      this.mongo.transaction(async (tx) => {
+        const found = await tx.db.organisations.findById(_id);
+        if (!found) throw organisationNotFound();
+        if (found.suspendedAt) throw organisationSuspended();
+        await tx.db.organisations.update(_id, { updatedAt: this.now() });
+        const members = scoped(tx.db.members, _id);
+        const admins = await members.findMany({ filter: { role: "ADMIN" } });
+        if (admins.some((one) => one.status === "ACTIVE")) {
+          throw firstAdminJoined();
+        }
+        const email =
+          adminEmail?.trim().toLowerCase() || latestInvitation(admins)?.email;
+        if (!email) throw adminEmailRequired();
+        for (const former of admins) await members.delete(former._id);
+        await members.create({
+          email,
+          role: "ADMIN",
+          status: "INVITED",
+          invitedBy: by.accountId,
+          tokenHash: invitation.tokenHash,
+          expiresAt: invitation.expiresAt,
+        });
+        await this.log.record(this.event(by, "tenant.invite", _id), {
+          ...(tx.session && { session: tx.session }),
+        });
+        return { to: email, organisation: found.name };
+      }),
+    );
+    this.mail.send({
+      ...sent,
+      inviterId: null,
+      role: "ADMIN",
+      token: invitation.token,
+      tokenHash: invitation.tokenHash,
+      language,
+    });
   }
 
   suspend(by: Actor, id: string) {

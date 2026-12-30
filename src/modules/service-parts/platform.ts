@@ -10,7 +10,7 @@ import type { ServiceDeps } from "../services";
 // The platform console: its operators, and what they read and change of the
 // organisations.
 export function platformServices(mongo: AppMongo, deps: ServiceDeps) {
-  const organisations = new PlatformOrganisationsService(mongo);
+  const organisations = new PlatformOrganisationsService(mongo, deps.now);
   const invitationMail = new InvitationMailService({
     mailer: deps.mailer,
     from: deps.mail.from,

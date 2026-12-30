@@ -21,11 +21,10 @@ import { memoryBucket } from "~/bucket";
 import { testResource, webhookSecret } from "~/clavix";
 import { fakeGeocoder } from "~/geocoder";
 import { fakeOcr } from "~/ocr";
-import { memorySmsSender } from "~/sms";
 
 // The app with the REAL accounts and relations, its stores in the test
 // database, and a Clavix resource server over a local issuer (test/clavix.ts):
-// a memory mailer and SMS sender whose outboxes a spec reads, a fixed clock it
+// a memory mailer whose outbox a spec reads, a fixed clock it
 // moves; the fake OCR (it reads no word
 // unless told), the real in-process blur and a vault of its own key. Each call
 // builds its own, so a spec moving its clock moves no other's.
@@ -44,7 +43,6 @@ export function authApp(
 ) {
   const clock = fixedClock(Date.now());
   const mailer = createMemoryMailer();
-  const sms = memorySmsSender();
   const push = createFakePushSender({
     keys: { kid: "spec-key", publicKey: "BPublicKeyForSpecs" },
   });
@@ -81,7 +79,6 @@ export function authApp(
         options.notifications ??
         new ErasedNotifications(mongo.db, clavixIssuer()),
     }),
-    sms,
     mailer,
     push,
     geocoder,
@@ -133,7 +130,6 @@ export function authApp(
     names,
     app,
     mailer,
-    sms,
     push,
     geocoder,
     storage,

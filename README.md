@@ -21,7 +21,7 @@ the UI generates its client from.
 - the error inventory with its French and English messages, `Query.errorCatalogue`;
 - `bun run admin:create <email>`, the Dockerfile, the local and deploy compose files.
 
-Not here yet: SMS (a phone is not verified).
+No SMS: notifications go by push and mail, and a phone is not verified.
 
 ## Run it
 

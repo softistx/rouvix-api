@@ -151,7 +151,7 @@ type Account {
   """
   The account's own number, E.164: the one set through `updateProfile`, or the
   one of an account made before the e-mail sign-up. Null while none is set.
-  Not verified until SMS exists. Never public: a moderator reading another
+  Not verified. Never public: a moderator reading another
   account gets it masked (`+237••••••••01`). Declaring an item and claiming
   a listing need one (`accounts.errors.phone-required`).
   """
@@ -1348,7 +1348,7 @@ type Mutation {
   createOrganisation(input: CreateOrganisationInput!): Organisation!
   """
   Makes an organisation with no member and mails its first administrator the
-  usual invitation. Needs an owner or an admin, as the four operations below.
+  usual invitation. Needs an owner or an admin, as the five operations below.
   """
   createPlatformOrganisation(input: CreatePlatformOrganisationInput!): PlatformOrganisation!
   """
@@ -1519,6 +1519,14 @@ type Mutation {
   requestVerification(documents: [String!]! @constraint(minItems: 1, maxItems: 5), slug: String! @constraint(minLength: 2, maxLength: 63)): Organisation!
   """As `inviteOperator`; the former link stops working."""
   resendOperatorInvitation(id: ID!): OperatorInvitation!
+  """
+  Mails the first administrator a new invitation, while no administrator has
+  joined (`platform.errors.first-admin-joined`, 409): to the same address, or
+  to `adminEmail` when it corrects it. The former link stops working. Refused
+  on a suspended organisation (`organisations.errors.suspended`, 403); counted
+  as an organisation's invitations are.
+  """
+  resendPlatformOrganisationInvitation(adminEmail: String @constraint(format: "email", maxLength: 254), id: ID!): PlatformOrganisation!
   """Lifts a suspension. Moderators only."""
   restoreAccount(accountId: ID!, reason: String! @constraint(minLength: 1, maxLength: 500)): Boolean!
   """Lifts a suspension (`platform.errors.not-suspended`, 409)."""
@@ -2015,6 +2023,16 @@ enum PhotoStatus {
   READY
 }
 
+"""
+The invitation of an organisation's first administrator, who has not joined
+yet. It never tells the invited address.
+"""
+type PlatformFirstAdminInvitation {
+  """Whether it is past `expiresAt`: nobody can accept it any more."""
+  expired: Boolean!
+  expiresAt: DateTime!
+}
+
 """A line of what operators did. It holds identifiers only."""
 type PlatformLogEntry {
   """`tenant.create`, `tenant.suspend`, `operator.invite`…"""
@@ -2055,6 +2073,8 @@ type PlatformOrganisation {
   city: String!
   countryCode: String!
   createdAt: DateTime!
+  """Null once an administrator has joined."""
+  firstAdminInvitation: PlatformFirstAdminInvitation
   id: ID!
   kind: OrganisationKind!
   memberCount: Int!

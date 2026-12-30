@@ -1,5 +1,8 @@
 import type { Resolvers } from "@/generated/graphql/resolvers";
-import { requireOperator } from "../platform.guards";
+import {
+  requireOperator,
+  throttleOperatorInvitation,
+} from "../platform.guards";
 
 // The organisations as the console sees them. Any operator reads; an owner or
 // an admin changes.
@@ -22,6 +25,17 @@ export const platformOrganisationResolvers: Resolvers = {
       const { by } = await requireOperator(ctx, "tenants");
       const { changes, organisations } = ctx.services.platform;
       const id = await changes.create(by, input, ctx.language);
+      return organisations.find(id);
+    },
+    resendPlatformOrganisationInvitation: async (
+      _,
+      { id, adminEmail },
+      ctx,
+    ) => {
+      const { by } = await requireOperator(ctx, "tenants");
+      await throttleOperatorInvitation(ctx, by.accountId);
+      const { changes, organisations } = ctx.services.platform;
+      await changes.resendInvitation(by, id, adminEmail, ctx.language);
       return organisations.find(id);
     },
     suspendOrganisation: async (_, { id }, ctx) => {

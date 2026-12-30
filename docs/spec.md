@@ -58,7 +58,8 @@ are in `../.handover/design-decisions.md` (settled with the owner on 2026-11-25)
   account passes no guard (`accounts.errors.suspended`).
 - Bootstrap: `bun run admin:create <email>` makes the first platform admin.
 - **Platform operators** (`owner`, `admin`, `viewer`) are apart from the roles above: they run the
-  platform console (organisations' status, plan and quotas, the operators, their log) and get no
+  platform console (organisations' status, plan and quotas, the first administrator's invitation sent again, the
+  operators, their log) and get no
   right inside an organisation. A platform admin is not an operator until granted
   (`bun run operators:grant --email <address>`).
 
@@ -69,15 +70,14 @@ with a fake in specs.
 
 | Port              | v1 adapter                                                                                            | Notes                                                                                |
 | ----------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `SmsSender`       | Africa's Talking (HTTP)                                                                               | sends the sign-in code; per-country sender id; a log adapter in development          |
-| `Mailer`          | `@softistx/mail` + `@softistx/mail-smtp`                                                              | fallback for the sign-in code once an e-mail is verified; notifications              |
+| `Mailer`          | `@softistx/mail` + `@softistx/mail-smtp`                                                              | notifications                                                                        |
 | `Ocr`             | a Tesseract HTTP sidecar on the VPS (`ocr` service, fra + eng)                                        | text and boxes of an ID photo; never a remote service                                |
 | `ImageRedactor`   | local, in the worker process                                                                          | strong blur of an ID photo, EXIF stripped from every photo                           |
 | `ObjectDescriber` | Claude through `@softistx/ai-anthropic` (`generateObject`)                                            | photos of objects only (§4.3)                                                        |
 | `Embedder`        | Ollama `nomic-embed-text` on the VPS through `@softistx/ai-ollama` (embeddings port, softistx/ai#205) | 768 dimensions                                                                       |
 | `Geocoder`        | Nominatim (OpenStreetMap), cached in Redis                                                            | place search and reverse geocoding; usage policy respected (1 req/s, own User-Agent) |
 | `PushSender`      | Web Push (VAPID keys from the environment)                                                            |                                                                                      |
-| `Throttle`        | `@softistx/redis`                                                                                     | fail closed for sign-in codes, open elsewhere                                        |
+| `Throttle`        | `@softistx/redis`                                                                                     | fail closed for writes, open elsewhere                                               |
 | `Clock`           | system clock                                                                                          | passed to every job and rule                                                         |
 
 ## 4. The AI pipeline
@@ -137,11 +137,7 @@ Each module: model, collections, SDL, service with spec, resolver, error codes, 
   yet): `signUpWithEmail` (no password; the password is chosen at the verify link through `verifyEmail`'s `passwordToken` and `resetPassword`), `signInWithPassword`, `verifyEmail`, `requestEmailVerification`,
   `requestPasswordReset`, `resetPassword`, the links mailed through bumail. The phone is an
   optional profile field (`updateProfile`), not unique, not verified; declaring and claiming
-  need it and a verified address. The phone-code sign-in stays for legacy accounts that hold a
-  janus phone. Throttled per client address first, then per address (fail closed).
-- The slice first checks that janus supports a phone identifier with a sign-in code
-  sent through the app's `SmsSender`; a gap is filed on softistx/janus and the slice
-  waits for it (no app-side session code).
+  need it and a verified address. Throttled per client address first, then per address (fail closed).
 - `Account { id, displayName, phone (never public), email?, locale, countryCode,
   trustScore, finderBadge, suspendedAt, createdAt }`. `viewer` returns the account, its
   roles and its organisations.
@@ -219,8 +215,8 @@ embedding job. Usage of Claude counted per day; a daily cap from settings.
 ### 5.6 `notifications` and settings
 
 - In-app notices (`notifications` connection, `markRead`), Web Push
-  (`subscribePush`, `unsubscribePush`), e-mail when verified. SMS carries the sign-in
-  code only in v1 (SMS and WhatsApp alerts come later).
+  (`subscribePush`, `unsubscribePush`), e-mail when verified. Notifications go by push and
+  mail; the API sends no SMS.
 - `Settings { locale, notifyMatch, notifyMessage, notifyClaim, notifyAlert, emailCopies, pushPreviews }`.
   Push payloads carry no item detail unless previews are on.
 
@@ -377,7 +373,7 @@ Scheduled jobs, daily unless said (worker, `Clock` passed in, idempotent, logged
 - Phone OTP (fail closed throttles per phone, address and country), claim limits
   (§5.9), the report button on every listing, message and account, money-request
   detection and link blocking (§5.10), the trust score (§5.13), scam warnings.
-- Secrets (`idFields` key, VAPID, SMS and Claude keys) from the environment, never
+- Secrets (`idFields` key, VAPID and Claude keys) from the environment, never
   returned. Selfies and ID originals live in a separate private bucket prefix, read only
   through an audited route.
 - ID photos never reach a remote service (§4); a spec fails if `ObjectDescriber` is

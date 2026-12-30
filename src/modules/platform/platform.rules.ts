@@ -40,3 +40,25 @@ export function organisationFilter({
   if (Object.keys(words).length > 0) clauses.push(words);
   return clauses.length > 0 ? { $and: clauses } : {};
 }
+
+interface AdminRow {
+  status: "INVITED" | "ACTIVE";
+  expiresAt: Date | null;
+}
+
+// The pending invitation that runs the longest, among an organisation's
+// administrator rows.
+export const latestInvitation = <T extends AdminRow>(rows: readonly T[]) =>
+  rows
+    .filter((row) => row.status === "INVITED")
+    .sort(
+      (a, b) => (b.expiresAt?.getTime() ?? 0) - (a.expiresAt?.getTime() ?? 0),
+    )[0];
+
+// The invitation an organisation's first administrator has still to take, from
+// its administrator rows; null once one is active, or when none is pending.
+export function firstAdminInvitation(rows: readonly AdminRow[], now: Date) {
+  if (rows.some((row) => row.status === "ACTIVE")) return null;
+  const expiresAt = latestInvitation(rows)?.expiresAt;
+  return expiresAt ? { expiresAt, expired: expiresAt < now } : null;
+}
