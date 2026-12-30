@@ -25,6 +25,22 @@ describe("aiTranslator", () => {
     ).rejects.toThrow();
   });
 
+  test("throws when it is aborted before anything was billed", async () => {
+    const translator = aiTranslator(fakeModel(down));
+    await expect(
+      translator.translate(request, AbortSignal.abort()),
+    ).rejects.toThrow();
+  });
+
+  test("answers what a failed call reported it was billed", async () => {
+    const error = new AiError("MODEL_ERROR", "cut", { usage });
+    const translator = aiTranslator(fakeModel(() => ({ error })));
+    expect(await translator.translate(request)).toEqual({
+      text: null,
+      tokens: 110,
+    });
+  });
+
   test("answers no text, not a throw, when tokens were billed", async () => {
     const model = fakeModel(() => ({ object: { translations: [] }, usage }));
     const answer = await aiTranslator(model).translate(request);
