@@ -140,13 +140,14 @@ describe("revoke", () => {
 
   test("grant and revoke at once leave a coherent state", async () => {
     const id = await organisationAt("REQUESTED");
-    await Promise.allSettled([
+    const [grant, revoke] = await Promise.allSettled([
       verification.grant(MOD, id),
       verification.revoke(MOD, id),
     ]);
-    const stored = await mongo.db.organisations.findById(id);
-    expect(["VERIFIED", "REQUESTED"]).toContain(
-      stored?.verificationStatus ?? "",
+    // The grant always finds the request; the revocation wins only after it.
+    expect(grant.status).toBe("fulfilled");
+    expect(await statusOf(id)).toBe(
+      revoke.status === "fulfilled" ? "REJECTED" : "VERIFIED",
     );
   });
 });
