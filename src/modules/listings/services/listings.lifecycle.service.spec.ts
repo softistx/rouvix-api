@@ -83,6 +83,8 @@ describe("extend, close and remove", () => {
       null,
     );
     await me.listings.close(me.viewer, declared._id.toHexString(), "RECOVERED");
+    // The check started by the publish removes the blurred copy it made.
+    await kit.auth.background.settled();
     expect(kit.storage.objects.size).toBe(0);
     expect(
       (await me.listings.find(declared._id.toHexString()))?.photos,

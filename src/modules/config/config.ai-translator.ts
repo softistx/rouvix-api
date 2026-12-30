@@ -1,4 +1,9 @@
-import { budgetExceeded, type ModelAdapter } from "@softistx/ai-core";
+import {
+  budgetExceeded,
+  errorUsage,
+  type ModelAdapter,
+  type Usage,
+} from "@softistx/ai-core";
 import { translate } from "@softistx/ai-core/translate";
 import type {
   TranslationRequest,
@@ -24,6 +29,11 @@ function meter() {
   };
 }
 
+// Whether the provider reported tokens. The meter cannot tell: a call that
+// failed without a report is recorded at its reservation.
+const reported = (usage?: Usage) =>
+  usage !== undefined && usage.inputTokens + usage.outputTokens > 0;
+
 async function answer(
   model: ModelAdapter,
   { from, to, text }: TranslationRequest,
@@ -46,11 +56,11 @@ async function answer(
     });
     const translated = result.translations[target]?.texts[0]?.text;
     // Nothing billed, nothing translated: a throw, so that the job retries.
-    if (result.error && budget.billed() === 0) throw result.error;
+    if (result.error && !reported(result.usage)) throw result.error;
     return { text: translated?.trim() || null, tokens: budget.billed() };
   } catch (error) {
     // What was billed must be answered, not thrown.
-    if (budget.billed() === 0) throw error;
+    if (!reported(errorUsage(error))) throw error;
     return { text: null, tokens: budget.billed() };
   }
 }
