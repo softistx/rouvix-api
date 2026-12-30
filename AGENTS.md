@@ -177,7 +177,7 @@ and never defaulted but by `createApp`, from the environment. A spec passes the 
 ## Checks
 
 `bun run verify` is the green bar: `generate`, `schema:print --check` (commit `schema.graphql`
-after any `.graphqls` change), `biome ci`, `bun check`, `bun test`. A GraphQL document in a spec
+after any `.graphqls` change), `biome ci`, `lint:promises` (no floating promise: await it, or `void` it on purpose), `bun check --no-script`, `bun test`. A GraphQL document in a spec
 is held in a SCREAMING_SNAKE_CASE constant. Assert `extensions.code`, never the message.
 
 ## Configuration data and geocoding
