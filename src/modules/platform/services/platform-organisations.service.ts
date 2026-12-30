@@ -1,18 +1,27 @@
 import { ObjectId } from "mongodb";
 import type { AppMongo } from "@/config/db";
+import type { Now } from "@/shared/dates";
 import { toConnection } from "@/shared/pagination";
 import { scoped } from "@/tenancy";
 import {
   type OrganisationDocument,
   organisationNotFound,
 } from "../../organisations";
-import { type OrganisationFilter, organisationFilter } from "../platform.rules";
+import {
+  firstAdminInvitation,
+  type OrganisationFilter,
+  organisationFilter,
+} from "../platform.rules";
 
 // What the console reads of the organisations: their identification, state,
-// plan, quotas and two counts. Nothing else of an organisation leaves through
-// here (platform.graphqls).
+// plan, quotas, two counts and whether the first administrator is still
+// awaited. Nothing else of an organisation leaves through here
+// (platform.graphqls).
 export class PlatformOrganisationsService {
-  constructor(private readonly mongo: AppMongo) {}
+  constructor(
+    private readonly mongo: AppMongo,
+    private readonly now: Now,
+  ) {}
 
   async list(
     filter: OrganisationFilter,
@@ -56,12 +65,15 @@ export class PlatformOrganisationsService {
   }
 
   private async view(organisation: OrganisationDocument) {
-    const [memberCount, registerEntryCount] = await Promise.all([
+    const [memberCount, registerEntryCount, admins] = await Promise.all([
       scoped(this.mongo.db.members, organisation._id).count({
         status: "ACTIVE",
       }),
       scoped(this.mongo.db.registerEntries, organisation._id).count({
         status: { $ne: "DESTROYED" },
+      }),
+      scoped(this.mongo.db.members, organisation._id).findMany({
+        filter: { role: "ADMIN" },
       }),
     ]);
     const suspendedAt = organisation.suspendedAt ?? null;
@@ -82,6 +94,7 @@ export class PlatformOrganisationsService {
       },
       memberCount,
       registerEntryCount,
+      firstAdminInvitation: firstAdminInvitation(admins, this.now()),
       createdAt: organisation.createdAt,
     };
   }

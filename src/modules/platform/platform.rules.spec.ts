@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { FRESH_FOR_MS, isFresh, organisationFilter } from "./platform.rules";
+import {
+  FRESH_FOR_MS,
+  firstAdminInvitation,
+  isFresh,
+  organisationFilter,
+} from "./platform.rules";
 
 describe("isFresh", () => {
   const now = new Date("2026-12-28T12:00:00Z");
@@ -44,5 +49,33 @@ describe("organisationFilter", () => {
     const filter = JSON.stringify(organisationFilter({ search: "a.*(" }));
     expect(filter).toContain("$and");
     expect(filter).not.toContain('"a.*("');
+  });
+});
+
+describe("firstAdminInvitation", () => {
+  const now = new Date("2026-12-01T12:00:00Z");
+  const at = (day: number) => new Date(`2026-12-0${day}T12:00:00Z`);
+  const invited = (expiresAt: Date | null) => ({
+    status: "INVITED" as const,
+    expiresAt,
+  });
+
+  test("tells the latest pending invitation, expired or not", () => {
+    expect(firstAdminInvitation([invited(at(3)), invited(at(5))], now)).toEqual(
+      {
+        expiresAt: at(5),
+        expired: false,
+      },
+    );
+    expect(firstAdminInvitation([invited(at(1))], at(2))).toEqual({
+      expiresAt: at(1),
+      expired: true,
+    });
+  });
+
+  test("is null once an administrator is active, or with none pending", () => {
+    const active = { status: "ACTIVE" as const, expiresAt: null };
+    expect(firstAdminInvitation([active, invited(at(5))], now)).toBeNull();
+    expect(firstAdminInvitation([], now)).toBeNull();
   });
 });

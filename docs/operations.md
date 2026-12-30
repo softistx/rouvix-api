@@ -178,7 +178,8 @@ It makes the account (or finds it) and names it the platform's admin; it sends n
 
 ## The first platform operator
 
-Operators run the platform console (organisations, suspension, plan, quotas). They are not the
+Operators run the platform console (organisations, suspension, plan, quotas, the first
+administrator's invitation sent again while nobody has joined). They are not the
 platform admin: neither role gives the other. The first one is made from a verified address of an
 account that already signed in:
 

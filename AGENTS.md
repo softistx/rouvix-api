@@ -142,7 +142,11 @@ of a service, a resolver or a data-loader: it goes to the module's `utils`, `rul
   operator has no right in any organisation.
 - Every platform operation calls `requireOperator` first (404 for an account that is no operator);
   a change to the operators needs a sign-in under 10 minutes old (`requireFreshManager`).
-- `PlatformOrganisation` shows identification, state, plan, quotas and two counts, nothing of an
+- `resendPlatformOrganisationInvitation` invites the first administrator again while none is
+  active (to the same or a corrected address): the pending invitations are withdrawn in the same
+  transaction, which writes the organisation's document first, as `acceptMembership` does.
+- `PlatformOrganisation` shows identification, state, plan, quotas, two counts and whether the
+  first administrator is awaited (dates only), nothing of an
   organisation's people or content: `platform.schema.spec.ts` fixes the fields.
 - Each change to an organisation and its log line are one transaction; the log holds identifiers
   only. A first administrator's invitation token is only mailed.

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { createPlatformLog } from "@softistx/alxia-operators";
 import { ObjectId } from "mongodb";
 import { mongo } from "@/config/db";
+import { hashToken } from "@/modules/organisations/organisations.utils";
 import { clearDatabase } from "~/db";
 import { refusal } from "~/refusals";
 import { type Actor, PlatformChangesService } from "./platform-changes.service";
@@ -94,6 +95,75 @@ describe("PlatformChangesService", () => {
       maxMembers: null,
       maxRegisterEntries: null,
     });
+  });
+
+  const invitations = async () =>
+    (await mongo.db.members.raw.find({}).toArray()).filter(
+      (row) => !row["deletedAt"],
+    );
+
+  test("invites the first administrator again, at the same or another address", async () => {
+    const service = serviceWith(realLog());
+    const id = await service.create(by, input, "fr");
+    await service.resendInvitation(by, id, undefined, "fr");
+    expect(sent.at(-1)?.to).toBe("admin@rouvix.test");
+    expect(sent.at(-1)?.token).not.toBe(sent[0]?.token);
+    await service.resendInvitation(by, id, " Other@Rouvix.test ", "en");
+    const pending = await invitations();
+    expect(pending).toMatchObject([
+      {
+        email: "other@rouvix.test",
+        tokenHash: hashToken(sent[2]?.token ?? ""),
+      },
+    ]);
+    expect((await lines()).map((line) => line.action)).toEqual([
+      "tenant.invite",
+      "tenant.invite",
+      "tenant.create",
+    ]);
+    expect(JSON.stringify(await lines())).not.toContain("@rouvix");
+  });
+
+  test("two resends at once leave one invitation", async () => {
+    const service = serviceWith(realLog());
+    const id = await service.create(by, input, "fr");
+    await Promise.all([
+      service.resendInvitation(by, id, "one@rouvix.test", "fr"),
+      service.resendInvitation(by, id, "two@rouvix.test", "fr"),
+    ]);
+    const pending = await invitations();
+    expect(pending).toHaveLength(1);
+    const live = sent.filter(
+      (one) => hashToken(one.token) === pending[0]?.["tokenHash"],
+    );
+    expect(live).toHaveLength(1);
+  });
+
+  test("is refused once joined, when suspended, unknown or unwritten", async () => {
+    const service = serviceWith(realLog());
+    const id = await service.create(by, input, "fr");
+    const resend = (on = service, organisation = id) =>
+      on.resendInvitation(by, organisation, "x@rouvix.test", "fr");
+    await expect(resend(serviceWith(failing))).rejects.toThrow(
+      "the log is down",
+    );
+    expect(await invitations()).toMatchObject([{ email: "admin@rouvix.test" }]);
+
+    const unknown = await refusal(resend(service, "nope"));
+    expect(unknown.extensions["code"]).toBe(
+      "organisations.errors.organisation-not-found",
+    );
+    await service.suspend(by, id);
+    const suspended = await refusal(resend());
+    expect(suspended.extensions["code"]).toBe("organisations.errors.suspended");
+    await service.restore(by, id);
+
+    await mongo.db.members.raw.updateMany({}, { $set: { status: "ACTIVE" } });
+    const joined = await refusal(resend());
+    expect(joined.extensions["code"]).toBe(
+      "platform.errors.first-admin-joined",
+    );
+    expect(sent).toHaveLength(1);
   });
 
   test("suspends once and restores once", async () => {

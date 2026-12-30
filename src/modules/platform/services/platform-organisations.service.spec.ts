@@ -7,7 +7,7 @@ import { PlatformOrganisationsService } from "./platform-organisations.service";
 
 beforeEach(clearDatabase);
 
-const service = () => new PlatformOrganisationsService(mongo);
+const service = () => new PlatformOrganisationsService(mongo, () => new Date());
 const make = (slug: string, city: string) =>
   mongo.db.organisations.create({
     name: `Mairie ${slug}`,

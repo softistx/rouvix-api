@@ -58,7 +58,8 @@ are in `../.handover/design-decisions.md` (settled with the owner on 2026-11-25)
   account passes no guard (`accounts.errors.suspended`).
 - Bootstrap: `bun run admin:create <email>` makes the first platform admin.
 - **Platform operators** (`owner`, `admin`, `viewer`) are apart from the roles above: they run the
-  platform console (organisations' status, plan and quotas, the operators, their log) and get no
+  platform console (organisations' status, plan and quotas, the first administrator's invitation sent again, the
+  operators, their log) and get no
   right inside an organisation. A platform admin is not an operator until granted
   (`bun run operators:grant --email <address>`).
 

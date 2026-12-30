@@ -32,6 +32,7 @@ describe("what an operator reaches of an organisation", () => {
       "city",
       "countryCode",
       "createdAt",
+      "firstAdminInvitation",
       "id",
       "kind",
       "memberCount",
@@ -44,12 +45,17 @@ describe("what an operator reaches of an organisation", () => {
       "suspendedAt",
       "verificationStatus",
     ]);
+    expect(fieldsOf("PlatformFirstAdminInvitation")).toEqual([
+      "expired",
+      "expiresAt",
+    ]);
     expect(fieldsOf("PlatformOrganisationRef")).toEqual(["id", "name", "slug"]);
   });
 
-  test("it reaches the quotas and nothing else", () => {
+  test("it reaches the quotas and the awaited invitation, nothing else", () => {
     expect([...reachable("PlatformOrganisation").keys()].sort()).toEqual([
       "OrganisationQuotas",
+      "PlatformFirstAdminInvitation",
       "PlatformOrganisation",
     ]);
   });

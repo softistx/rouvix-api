@@ -25,6 +25,7 @@ const OPERATION = {
   changeOperatorRole: `mutation { changeOperatorRole(id: "${ID}", role: ADMIN) { id } }`,
   revokeOperator: `mutation { revokeOperator(id: "${ID}") }`,
   createPlatformOrganisation: `mutation { createPlatformOrganisation(input: { name: "Mairie neuve", kind: TOWN_HALL, slug: "mairie-neuve", city: "Douala", countryCode: "CM", adminEmail: "admin@rouvix.test" }) { id } }`,
+  resendPlatformOrganisationInvitation: `mutation { resendPlatformOrganisationInvitation(id: "${ID}") { id } }`,
   suspendOrganisation: `mutation { suspendOrganisation(id: "${ID}") { id } }`,
   restoreOrganisation: `mutation { restoreOrganisation(id: "${ID}") { id } }`,
   setOrganisationPlan: `mutation { setOrganisationPlan(id: "${ID}", plan: PRO) { id } }`,
@@ -249,6 +250,71 @@ describe("the organisations", () => {
         totalCount: 1,
         edges: [{ node: { slug: "mairie-neuve" } }],
       },
+    });
+  });
+});
+
+describe("the first administrator's invitation", () => {
+  const RESEND = `mutation($id: ID!, $adminEmail: String) { resendPlatformOrganisationInvitation(id: $id, adminEmail: $adminEmail) { firstAdminInvitation { expiresAt expired } } }`;
+  const READ = `query($id: ID!) { platformOrganisation(id: $id) { firstAdminInvitation { expired } } }`;
+  const ACCEPT = `mutation($token: String!) { acceptMembership(token: $token) { role } }`;
+  const mailed = async () => {
+    await kit.auth.background.settled();
+    const last = kit.mailer.sent.at(-1);
+    const code = /join\?code=([^\s"<]+)/.exec(last?.text ?? "")?.[1] ?? "";
+    return { to: last?.to, token: decodeURIComponent(code) };
+  };
+
+  test("is sent again until an administrator joins, the former link dead", async () => {
+    const operator = await operatorOf(kit, 1, "admin");
+    const made = await ask(
+      kit,
+      operator.token,
+      OPERATION.createPlatformOrganisation,
+    );
+    const { id } = taken<{ id: string }>(made, "createPlatformOrganisation");
+    const first = await mailed();
+
+    kit.clock.advance(8 * 86_400_000);
+    const fresh = await operatorOf(kit, 2, "admin");
+    const read = await ask(kit, fresh.token, READ, { id });
+    expect(read.data).toMatchObject({
+      platformOrganisation: { firstAdminInvitation: { expired: true } },
+    });
+    const same = await ask(kit, fresh.token, RESEND, { id });
+    expect(same.data).toMatchObject({
+      resendPlatformOrganisationInvitation: {
+        firstAdminInvitation: { expired: false },
+      },
+    });
+    const second = await mailed();
+    expect(second.to).toBe(first.to);
+    expect(second.token).not.toBe(first.token);
+
+    const adminEmail = fakeEmail(fakeE164(8));
+    await ask(kit, fresh.token, RESEND, { id, adminEmail });
+    const third = await mailed();
+    expect(third.to).toBe(adminEmail);
+
+    const invited = await signedIn(kit, { phone: fakeE164(8) });
+    for (const token of [first.token, second.token]) {
+      expect((await ask(kit, invited.token, ACCEPT, { token })).code).toBe(
+        "organisations.errors.invitation-invalid",
+      );
+    }
+    const accepted = await ask(kit, invited.token, ACCEPT, {
+      token: third.token,
+    });
+    expect(accepted.data).toMatchObject({
+      acceptMembership: { role: "ADMIN" },
+    });
+
+    expect((await ask(kit, fresh.token, RESEND, { id })).code).toBe(
+      "platform.errors.first-admin-joined",
+    );
+    const after = await ask(kit, fresh.token, READ, { id });
+    expect(after.data).toMatchObject({
+      platformOrganisation: { firstAdminInvitation: null },
     });
   });
 });

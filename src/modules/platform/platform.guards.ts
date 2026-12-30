@@ -77,8 +77,9 @@ export async function requireFreshManager(
   return caller;
 }
 
-// An operator's invitation mails an address the caller chose: counted as an
-// organisation's invitations are.
+// An invitation an operator sends (to an operator, or again to an
+// organisation's first administrator) mails an address the caller chose:
+// counted as an organisation's invitations are.
 export async function throttleOperatorInvitation(
   ctx: Pick<Context, "throttle">,
   accountId: string,
