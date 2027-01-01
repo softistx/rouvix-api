@@ -56,7 +56,7 @@ services:
         done
 
   redis:
-    image: redis:7.4
+    image: redis:8.12
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     deploy:
