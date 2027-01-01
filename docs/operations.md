@@ -18,9 +18,46 @@ cp deploy/.env.example deploy/.env         # fill every CHANGE_ME, chmod 600
 bun deploy/deploy.ts                       # build, migrate, up, prune the old image tags
 ```
 
+Before the first deployment, also put these in place on the host:
+
+- the two Clavix secrets ("Identity: Clavix") and the mail key ("Mail") below: three files the
+  containers mount;
+- the read token of the `@softistx` packages, for the image build only: `NPM_SOFTISTX_READ_TOKEN`,
+  or the file `~/.config/secrets/npm-sofistx-read-token`. It is a build secret, never in a layer.
+
 `bun deploy/deploy.ts` is idempotent: a rerun with nothing changed rebuilds from cache, migrates
 nothing and recreates no container. The `api` refuses to start on a pending migration, so a
 deployment is not zero-downtime.
+
+## Identity: Clavix
+
+Sign-in and accounts are Clavix's. The API verifies its access tokens and calls it as a machine
+client. The compose file holds the production values; another installation sets its own in
+`deploy/.env`:
+
+| Variable | Default |
+|---|---|
+| `CLAVIX_ISSUER` | `https://rouvix.clavixid.com` |
+| `CLAVIX_AUDIENCE` | `https://rouvix.softistx.com/` |
+| `CLAVIX_API_ORIGIN` | `https://rouvix.softistx.com` |
+| `CLAVIX_SCOPE` | `rouvix:api` |
+| `CLAVIX_MACHINE_CLIENT_ID` | `rouvix-machine` |
+
+Two secrets are files, never variables, in `~/.config/secrets/rouvix-clavix/` of the user who
+deploys, owned by uid 1000 (the image's user), mode 0400, mounted read-only:
+
+- `rouvix-machine-client-secret`: the machine client's secret;
+- `rouvix-webhook-secret`: what signs Clavix's webhooks (an account disabled, deleted, its photo
+  changed).
+
+Create both before `deploy.ts`: docker makes a folder in place of a missing file it mounts.
+
+## Mail
+
+Mail goes through bumail's Mail API. Its service key is the file `deploy/secrets/bumail-key`, owned
+by 1000:1000, mode 0600; `deploy/.env.example` gives the command that writes it from a prompt.
+`MAIL_FROM` and `MAIL_FROM_NAME` are the sender (default `Rouvix <rouvix@softistx.com>`), whose
+domain bumail must have verified.
 
 ## Backups
 
@@ -151,7 +188,8 @@ Two AI services, both optional: the API runs, the declare form and the search wo
 
 - **Claude** suggests an object's description from its photo (`suggestFromPhoto`, spec §4.3). Set
   `ANTHROPIC_API_KEY` in `deploy/.env` (empty means no suggestion: `ai.errors.suggestion-unavailable`).
-  `ANTHROPIC_MODEL` defaults to `claude-sonnet-5-6`, the newest Sonnet. The call is
+  The model is `claude-sonnet-5-6`, the default of `ANTHROPIC_MODEL`; the compose file does not pass
+  that variable, so setting it in `deploy/.env` changes nothing. The call is
   counted in `aiUsage` (one document per UTC day: calls and tokens) and refused past
   `CLAUDE_DAILY_CAP` calls a day for the whole platform (default 200, `0` turns it off), and each
   account may ask 20 times a day, 5 at once (`suggestion-write`, refused while redis is down). Read the day's
@@ -184,10 +222,12 @@ but unknown to the build, and, outside production, applies them itself.
 
 ```sh
 docker compose -f deploy/docker-compose.yaml --env-file deploy/.env run --rm api-migrate \
-  bun --no-install src/scripts/admin-create/index.ts "+237 ..." --name Owner
+  bun --no-install src/scripts/admin-create/index.ts <email> --name Owner
 ```
 
-It makes the account (or finds it) and names it the platform's admin; it sends nothing.
+It makes the Clavix user of that address (or finds it) and its account, and names it the platform's
+admin. The person then signs in with Clavix as usual. `--phone "+237 ..."` adds a contact phone and
+`--country CM` the country.
 
 ## The first platform operator
 
