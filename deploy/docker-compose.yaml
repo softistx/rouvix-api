@@ -230,7 +230,7 @@ services:
   redis:
     <<: *common
     networks: [internal]
-    image: redis:7.4
+    image: redis:8.12
     container_name: rouvix-redis
     deploy: *limits-small
     init: true

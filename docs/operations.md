@@ -82,6 +82,27 @@ feature compatibility version (FCV) in the data, which a new image does not chan
 
 A development volume must be at FCV 8.0 or 8.3 before 9.0 opens it.
 
+### Redis's version
+
+The image is pinned (`redis:8.12`) in `deploy/docker-compose.yaml` and the development
+`docker-compose.yml`. Redis 8 reads the files of 7.4 as they are, but 7.4 cannot read them once 8
+has rewritten its append-only file. So a major is changed in an explicit step on the host, before
+the deploy, with the volume copied while Redis is stopped:
+
+```sh
+cd ~/workspace/dev/rouvix/rouvix-api && git pull --ff-only && cd deploy
+docker compose pull redis
+docker compose stop redis
+docker run --rm -v rouvix_redis-data:/from:ro -v rouvix_redis-data-7.4:/to redis:7.4 cp -a /from/. /to/
+docker compose up -d --no-deps --wait redis
+```
+
+While Redis is stopped, the writes it throttles are refused and the queued jobs wait.
+
+Going back: put `redis:7.4` back in the compose file, stop Redis, empty `rouvix_redis-data`, copy
+`rouvix_redis-data-7.4` into it and start Redis. What was written since the copy (throttle counters,
+queued jobs, cached places) is lost. Remove the copy once the new version has proved itself.
+
 ### Another target
 
 Any S3-compatible target works, but **an ID document's photo must never leave the VPS** (below),
