@@ -134,7 +134,7 @@ services:
   mongo:
     <<: *common
     networks: [internal]
-    image: mongo:8.0
+    image: mongo:9.0.9
     container_name: rouvix-mongo
     deploy: *limits-mongo
     # mongod would be PID 1 and never reap what its exec sessions leave: tini,
@@ -182,7 +182,7 @@ services:
   mongo-init:
     <<: *oneshot
     networks: [internal]
-    image: mongo:8.0
+    image: mongo:9.0.9
     container_name: rouvix-mongo-init
     deploy: *limits-small
     depends_on:
