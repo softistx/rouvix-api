@@ -23,7 +23,7 @@ are in `../.handover/design-decisions.md` (settled with the owner on 2026-11-25)
   deleted when the listing closes. Detail goes only to an owner whose proof passed.
 - **No money in v1**: thanks and a finder badge. Rewards and paid org plans are v2.
 - **Stack**: Bun, alxia (`@alxia/core`, `@alxia/graphql`, `@alxia/i18n`), GraphQL Yoga,
-  `@softistx/mongo` (MongoDB 8), `@softistx/redis` (cache, throttles, queues),
+  `@softistx/mongo` (MongoDB 9), `@softistx/redis` (cache, throttles, queues),
   `@softistx/s3`, `@softistx/janus` (multi-tenant), `@softistx/mail`, and the house AI
   SDK `@softistx/ai-*`. Conventions are the `alxia-graphql-api` plugin's (module per
   role, guards first, error codes inventory, committed `schema.graphql`, `scoped()`

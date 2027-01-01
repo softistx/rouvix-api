@@ -69,6 +69,19 @@ replaces the collections in the dump; `--media` copies the photos back with the 
 restore brings back what was erased since the dump (up to 14 days): erase it again before
 `docker start rouvix-api`. Drop a scratch database when done.
 
+### MongoDB's version
+
+The image is pinned (`mongo:9.0.9`) in `deploy/docker-compose.yaml`, `deploy/backup/Dockerfile`, the
+development `docker-compose.yml` and `test/setup.ts`: change the four together. MongoDB also keeps a
+feature compatibility version (FCV) in the data, which a new image does not change. Read it with
+`db.adminCommand({ getParameter: 1, featureCompatibilityVersion: 1 })`.
+
+- While the FCV is still 8.0, going back is deploying `mongo:8.0` again on the same volume.
+- After a quiet period, `db.adminCommand({ setFeatureCompatibilityVersion: "9.0", confirm: true })`
+  turns the new version's features on. Treat it as one way: run a backup first.
+
+A development volume must be at FCV 8.0 or 8.3 before 9.0 opens it.
+
 ### Another target
 
 Any S3-compatible target works, but **an ID document's photo must never leave the VPS** (below),
