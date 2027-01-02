@@ -55,6 +55,9 @@ export class LabelTranslationService {
     try {
       const answer = await translator.translate(request, signal);
       billed = answer.tokens;
+      // Thrown for the job's retry; the tokens are settled below.
+      if (answer.cut && answer.text === null)
+        throw new Error("the translation was cut");
       return answer.text !== null && answer.text.length <= 120
         ? answer.text
         : null;

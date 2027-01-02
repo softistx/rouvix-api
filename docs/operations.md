@@ -35,13 +35,13 @@ Sign-in and accounts are Clavix's. The API verifies its access tokens and calls 
 client. The compose file holds the production values; another installation sets its own in
 `deploy/.env`:
 
-| Variable | Default |
-|---|---|
-| `CLAVIX_ISSUER` | `https://rouvix.clavixid.com` |
-| `CLAVIX_AUDIENCE` | `https://rouvix.softistx.com/` |
-| `CLAVIX_API_ORIGIN` | `https://rouvix.softistx.com` |
-| `CLAVIX_SCOPE` | `rouvix:api` |
-| `CLAVIX_MACHINE_CLIENT_ID` | `rouvix-machine` |
+| Variable                   | Default                        |
+| -------------------------- | ------------------------------ |
+| `CLAVIX_ISSUER`            | `https://rouvix.clavixid.com`  |
+| `CLAVIX_AUDIENCE`          | `https://rouvix.softistx.com/` |
+| `CLAVIX_API_ORIGIN`        | `https://rouvix.softistx.com`  |
+| `CLAVIX_SCOPE`             | `rouvix:api`                   |
+| `CLAVIX_MACHINE_CLIENT_ID` | `rouvix-machine`               |
 
 Two secrets are files, never variables, in `~/.config/secrets/rouvix-clavix/` of the user who
 deploys, owned by uid 1000 (the image's user), mode 0400, mounted read-only:
