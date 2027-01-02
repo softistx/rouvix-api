@@ -63,7 +63,7 @@ async function answer(
     return {
       text: translated?.trim() || null,
       tokens: budget.billed(),
-      ...(result.error && cutOf(result.usage)),
+      ...(result.error ? cutOf(result.usage) : {}),
     };
   } catch (error) {
     // What was billed must be answered, not thrown.
