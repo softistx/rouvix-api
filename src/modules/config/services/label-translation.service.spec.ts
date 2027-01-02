@@ -95,6 +95,14 @@ describe("LabelTranslationService", () => {
     expect(await texts()).toHaveLength(1);
   });
 
+  test("a call that was cut is counted and thrown for the retry", async () => {
+    await expect(
+      run(async () => ({ text: null, tokens: 40, cut: true })),
+    ).rejects.toThrow("cut");
+    expect(await spent()).toBe(40);
+    expect(await texts()).toHaveLength(1);
+  });
+
   test("keeps nothing of an unusable or too long answer", async () => {
     await run(async () => ({ text: "x".repeat(121), tokens: 40 }));
     await run(async () => ({ text: null, tokens: 40 }));

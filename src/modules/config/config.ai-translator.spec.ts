@@ -41,6 +41,16 @@ describe("aiTranslator", () => {
     });
   });
 
+  test("says when a call was cut after a part was billed", async () => {
+    const error = new AiError("MODEL_ERROR", "cut", {
+      usage: { ...usage, partial: true },
+    });
+    const translator = aiTranslator(fakeModel(() => ({ error })));
+    const answer = await translator.translate(request);
+    expect(answer).toMatchObject({ text: null, cut: true });
+    expect(answer.tokens).toBeGreaterThanOrEqual(110);
+  });
+
   test("answers no text, not a throw, when tokens were billed", async () => {
     const model = fakeModel(() => ({ object: { translations: [] }, usage }));
     const answer = await aiTranslator(model).translate(request);

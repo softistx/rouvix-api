@@ -11,6 +11,9 @@ export interface TranslatorAnswer {
   text: string | null;
   // What the provider billed.
   tokens: number;
+  // The call was billed in part, then cut (a shutdown, the network): worth
+  // another try once the tokens are counted.
+  cut?: true;
 }
 
 // The port to what translates a label. A throw means nothing was billed.

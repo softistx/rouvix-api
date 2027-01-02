@@ -34,6 +34,9 @@ function meter() {
 const reported = (usage?: Usage) =>
   usage !== undefined && usage.inputTokens + usage.outputTokens > 0;
 
+// A partial usage is what a call cut on its way had reported.
+const cutOf = (usage?: Usage) => (usage?.partial ? { cut: true as const } : {});
+
 async function answer(
   model: ModelAdapter,
   { from, to, text }: TranslationRequest,
@@ -57,11 +60,16 @@ async function answer(
     const translated = result.translations[target]?.texts[0]?.text;
     // Nothing billed, nothing translated: a throw, so that the job retries.
     if (result.error && !reported(result.usage)) throw result.error;
-    return { text: translated?.trim() || null, tokens: budget.billed() };
+    return {
+      text: translated?.trim() || null,
+      tokens: budget.billed(),
+      ...(result.error && cutOf(result.usage)),
+    };
   } catch (error) {
     // What was billed must be answered, not thrown.
-    if (!reported(errorUsage(error))) throw error;
-    return { text: null, tokens: budget.billed() };
+    const usage = errorUsage(error);
+    if (!reported(usage)) throw error;
+    return { text: null, tokens: budget.billed(), ...cutOf(usage) };
   }
 }
 
